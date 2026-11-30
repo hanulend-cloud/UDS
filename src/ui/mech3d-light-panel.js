@@ -324,7 +324,8 @@ export function obsDetailHtml(O, C, ui) {
       <div class="m3-row"><label>새는 빛 한도</label><input type="number" min="0" max="100" step="5" value="${num(C.maxLeak * 100, 0)}" data-lp-chk="maxLeak" data-lp-pct>%</div>`);
   return `<div class="m3-card"><div class="m3-sub">보는 범위</div>
       <div class="m3-row"><label title="균일도·2D 분포에 적용 · 기본 30 · 좁히면 정면 외관에 가깝지만 계산 노이즈 큼 · 휘도·필요 광속은 항상 ±10°">보는 각도 ±</label><input type="number" min="2" max="90" step="1" value="${O.cone}" data-lp-obs="cone">°</div>
-      <div class="m3-row"><label title="테두리 근처는 균일도 판정에서 뺌 · 폭 5 mm 미만인 좁은 면은 폭의 10% 까지만 뺌">가장자리 제외</label><input type="number" min="0" step="0.1" value="${O.edgeExcl}" data-lp-obs="edgeExcl">mm${narrow ? ` <span class="mut">${ed}</span>` : ''}</div></div>
+      <div class="m3-row"><label title="테두리 근처는 균일도 판정에서 뺌 · 폭 5 mm 미만인 좁은 면은 폭의 10% 까지만 뺌">가장자리 제외</label><input type="number" min="0" step="0.1" value="${O.edgeExcl}" data-lp-obs="edgeExcl">mm${narrow ? ` <span class="mut">${ed}</span>` : ''}</div>
+      <div class="m3-row"><label title="관측면에서 보는 방향으로 띄운 평면(스크린)에서 균일도·2D 분포를 잼 · 빈칸 = 면 위 · 스크린 조도라 보는 각도는 안 거름 · 2D 는 면보다 넓게 그려 퍼짐(Milky 확산 등)을 보여 줌 · 판정은 면 범위 안 · 원통 옆면은 안 됨">관측 거리</label><input type="number" min="0" step="10" value="${O.dist ?? ''}" placeholder="면 위" data-lp-obs="dist" data-lp-auto>mm</div></div>
     <div class="m3-card"><div class="m3-sub" title="빈칸 = 화질에 맞춰 자동">해상도 · 오차</div>
       <div class="m3-row"><label title="해상도 = 칸 크기 길이×폭(빈칸 = 자동) — 균일도 판정과 2D 광량 분포가 같은 해상도로 계산 · 작을수록 자세하지만 오래 걸림 · 2D 광량 제목줄에 지금 값">해상도</label>길이<input type="number" min="0.2" step="0.5" value="${O.cellS ?? ''}" placeholder="${autoPh(ui.auto?.cellS)}" data-lp-obs="cellS" data-lp-auto> × 폭<input type="number" min="0.1" step="0.1" value="${O.cellW ?? ''}" placeholder="${autoPh(ui.auto?.cellW)}" data-lp-obs="cellW" data-lp-auto>mm</div>
       <div class="m3-row"><label title="폭 균일도를 볼 때 길이 방향으로 묶는 길이(빈칸 = 자동)">폭 판정 창</label><input type="number" min="1" step="1" value="${O.winS ?? ''}" placeholder="${autoPh(ui.auto?.winS)}" data-lp-obs="winS" data-lp-auto>mm</div>
@@ -352,7 +353,7 @@ export function renderObserveProps(el, m, ui, h) {
       <div class="m3-row"><label>밝기 목표</label><input type="number" min="0" step="10" value="${O.targetLum ?? ''}" placeholder="없음" data-lp-tgt="targetLum" data-lp-auto aria-label="평균 휘도 목표 cd/m²"> cd/m² <span class="mut" title="선택 · 합격 판정은 LED 밝기(lm) 입력 시">선택</span></div>
       <div class="m3-row" data-lp-now="need">${obsNeedHtml(O, ui.photometry ?? null)}</div></div>`;
   const detail = obsDetailHtml(O, C, ui);
-  const dSum = [O.dir ? '방향 지정' : '', O.cone !== 30 ? `원뿔 ±${O.cone}°` : ''].filter(Boolean).join(' · ');
+  const dSum = [O.dir ? '방향 지정' : '', O.cone !== 30 ? `원뿔 ±${O.cone}°` : '', O.dist > 0 ? `거리 ${O.dist} mm` : ''].filter(Boolean).join(' · ');
   el.innerHTML = `<div class="m3-h">속성 · 관측면</div>${tabsHtml('obs', dSum)}<div class="m3-edit" role="tabpanel">${tab === 'basic' ? basic : detail}</div>`;
   wireTabs(el, 'obs', () => renderObserveProps(el, m, ui, h));
   wireSections(el);   // 보는 방향·점검 기준 접기

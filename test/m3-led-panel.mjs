@@ -162,7 +162,10 @@ const ui = (o = {}) => ({ line, ledList: list, ledGap: 6.25, ...o });
   ok(!/기본 30|폭 균일도용|도달하면 멈춤|판정에서 뺌|빈칸 = 자동/.test(vis), `보이는 글 짧게: ${vis.match(/기본 30|폭 균일도용|도달하면 멈춤|판정에서 뺌|빈칸 = 자동/g)}`);
   ok(/data-m3-sec="obsdir"/.test(h) && /data-m3-sec="obschk"/.test(h), '보는 방향·점검 기준 = 접기');
   ok(/2D 광량/.test(h.match(/title="[^"]*해상도[^"]*"/g)?.join('') ?? '') && />해상도</.test(h) && !/>칸</.test(h) && /해상도 · 오차/.test(h), '칸 → 해상도(2026-11-26 사용자) · 툴팁: 균일도·2D 광량 분포 같은 해상도');
-  ok(/좁은 면/.test(obsDetailHtml(O, C, { auto: { edge: 0.2 } })), '좁은 면이면 실제 가장자리 값은 보임'); }
+  ok(/좁은 면/.test(obsDetailHtml(O, C, { auto: { edge: 0.2 } })), '좁은 면이면 실제 가장자리 값은 보임');
+  // 관측 거리(2026-11-30 사용자) — 보는 범위 안 한 줄, 빈칸 = 면 위(0). 값 = 그대로 다시 보임
+  ok(/data-lp-obs="dist"[^>]*data-lp-auto|data-lp-auto[^>]*data-lp-obs="dist"/.test(h) && />관측 거리</.test(h) && /placeholder="면 위"/.test(h), '관측 거리 칸(빈칸 = 면 위)');
+  ok(/value="100" placeholder="면 위" data-lp-obs="dist"/.test(obsDetailHtml({ ...O, dist: 100 }, C, {})), '관측 거리 값 표시'); }
 done();
 { // 3D 빛 원뿔 크기(2026-11-08): 넓은 지향각도 보이게 — 반각 60° 넘으면 빗변 길이 고정, 최대 89.5°(179°)
   const { coneDims } = await import('../src/ui/m3/cone-dims.js');

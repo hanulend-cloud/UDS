@@ -385,7 +385,7 @@ function afterLine() {
 const tallyObs = (O, dir, line = null) => ({ ...O, dir: line?.data?.surface === 'cylinder' && O.dir == null ? null : dir, localDir: line?.data?.surface === 'cylinder' && O.dir == null, cell: null, cellS: O.cellS ?? null, cellW: O.cellW ?? null, winS: O.winS ?? null });
 // 집계 격자 — (라인, cellS, cellW, winS, 가장자리 제외) 별로 캐시(계산 ≈60ms). 색지도 덧그림도 같은 캐시에 (main.js:286-290)
 function geometry(obs) {
-  const S = A.store.session, key = JSON.stringify([obs.cellS, obs.cellW, obs.quality, obs.winS, obs.edgeExcl]);
+  const S = A.store.session, key = JSON.stringify([obs.cellS, obs.cellW, obs.quality, obs.winS, obs.edgeExcl, obs.dist ?? null]);
   if (!A.Gc || A.Gc.line !== S.line || A.Gc.key !== key) A.Gc = { line: S.line, key, G: tallyGeometry(S.line, obs), overlay: null };
   return A.Gc.G;
 }

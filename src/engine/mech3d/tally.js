@@ -77,6 +77,12 @@ export function tallyGeometry(line, obs) {
     const nb = Math.max(1, Math.round(band / cell)), k = Math.ceil((maxHalf + 2 * cell - band / 2) / cell);
     nw = nb + 2 * k; w0 = -band / 2 - k * cell;
   }
+  // 관측 거리(2026-11-30) — 퍼짐을 보도록 2D 격자를 폭 양쪽으로 min(거리, 5×폭) 넓힘(판정 칸은 면 안 그대로)
+  //   닫힌 라인은 안쪽으로 중심(반경 ≈ L/2π)을 넘으면 반대편 칸과 겹쳐 그려지므로 넘지 않게
+  const dist = distOf(line, obs), wNow = Math.max(Math.abs(w0), Math.abs(w0 + nw * cell));
+  const room = line.closed ? Math.max(0, L / (2 * Math.PI) - wNow) : Infinity;
+  const ext = dist ? Math.floor(Math.min(dist, 5 * Math.max(1, line.width || 2 * maxHalf), room) / cell) : 0;
+  nw += 2 * ext; w0 -= ext * cell;
   const area = new Float64Array(ns * nw), areaAll = new Float64Array(ns * nw), pa = R.cell * R.cell, pixOk = new Uint8Array(R.nx * R.ny);
   // areaAll·validAll = 면 전체(가장자리 제외 없음, 2026-11-02) — 2D 표시·TXT 용. 판정(area·valid·acc)은 그대로
   for (let j = 0; j < R.ny; j++) for (let i = 0; i < R.nx; i++) {
@@ -113,6 +119,7 @@ export function tallyGeometry(line, obs) {
   }
   const validAll = new Uint8Array(ns * nw);
   for (let k = 0; k < validAll.length; k++) if (areaAll[k] >= 0.1 * ds * cell) validAll[k] = 1;   // 면이 칸의 10% 이상 걸치면 값을 냄(더 작은 조각은 노이즈만 큼)
+  if (dist) { areaAll.fill(ds * cell); validAll.fill(1); }   // 띄운 평면 = 빈 곳 없는 스크린(2D 표시 전용)
   // pixOk: 집계 가능한 래스터 픽셀(마스크 안, 경계에서 edgeExcl 이상, 열린 라인이면 끝 제외) — 집계기가 래스터 없이(Worker) 쓰도록 G 에 담음
   return { ns, nw, ds, cell, w0, valid, area, validAll, areaAll, L, closed: line.closed, winS: obs.winS ?? Math.max(5, L / 10), pix: { x0: R.x0, y0: R.y0, cell: R.cell, nx: R.nx, ny: R.ny }, pixOk, pixAll: R.mask };
 }
@@ -122,8 +129,13 @@ export const LUM_CONE = 10;
 
 // rw = { C: rwCoeffs 결과 } | null — 있으면 관측 셀에 집계되는 탈출마다 Milky 격자 j 별 가중 w·f_j 도 더한다(acc 와 같은 셀 배열을 격자 수만큼 이어 붙임)
 // virtual = 관측 부품이 빛 계산에서 빠짐(2026-11-05) — 면을 지나는 출사가 없으니 탈출 광선이 관측 평면을 지나는 점에서 잼(관측면 위치는 라인 인식 값 그대로)
+// obs.dist > 0 = 관측 거리(2026-11-30 사용자: 멀리 떨어진 곳의 광분포) — 관측면 출사 광선을 관측면에서 dist mm 띄운 평면(보는 방향에 수직)까지 곧게 연장해
+//   같은 (s,w) 격자(관측면을 보는 방향으로 옮긴 모양)에 셈. 스크린 조도라서 보는 각도(cone)는 안 거름(휘도 ±10° 는 그대로). 범위 밖에 떨어진 빛은 안 셈
+//   원통 옆면(곡면 관측)은 평면으로 띄울 수 없어 거리를 쓰지 않음
+export const obsDist = (obs) => (Number(obs?.dist) > 0 ? Number(obs.dist) : 0);
+const distOf = (line, obs) => (line?.data?.surface === 'cylinder' ? 0 : obsDist(obs));
 export function makeAccumulator(G, line, obs, rw = null, { virtual = false } = {}) {
-  const nP = line.frame.d, hP = virtual ? (([a, b, c]) => a * nP[0] + b * nP[1] + c * nP[2])(line.to3D(0, 0, 0)) : 0;
+  const dist = distOf(line, obs), nP = line.frame.d, hP = virtual || dist ? (([a, b, c]) => a * nP[0] + b * nP[1] + c * nP[2])(line.to3D(0, 0, 0)) + dist : 0;
   const faces = new Set(obs.faces.map((f) => `${f.part}|${f.face}`)), d = obs.dir ?? line.frame.d, cosC = Math.cos(((obs.cone ?? 10) * Math.PI) / 180), cosL = Math.cos((LUM_CONE * Math.PI) / 180);
   const R = G.pix, nCell = G.ns * G.nw, acc = new Float64Array(nCell), accAll = new Float64Array(nCell), cnt = new Uint32Array(nCell);
   const C = rw?.C ?? null, nJ = C ? C.n : 0, racc = C ? new Float64Array(nJ * nCell) : null, sf = C ? new Float64Array(nJ) : null, sf2 = C ? new Float64Array(nJ) : null;
@@ -139,14 +151,19 @@ export function makeAccumulator(G, line, obs, rw = null, { virtual = false } = {
       if (!has || lp !== p) {
         if (!virtual) return;
         const dn = dx * nP[0] + dy * nP[1] + dz * nP[2];
-        const c = cosTo(x, y, z, dx, dy, dz), inO = c >= cosC, inL = c >= cosL;
+        const c = cosTo(x, y, z, dx, dy, dz), inO = dist ? true : c >= cosC, inL = c >= cosL;
         if (!(dn > 1e-9) || !(inO || inL)) return;
         const t = (hP - (x * nP[0] + y * nP[1] + z * nP[2])) / dn;
         return t >= -1e-6 ? add(x + t * dx, y + t * dy, z + t * dz, w, tL, tK, inO, inL) : undefined;
       }
       has = false;
-      const c = cosTo(lx, ly, lz, dx, dy, dz), inO = c >= cosC, inL = c >= cosL;
+      const c = cosTo(lx, ly, lz, dx, dy, dz), inO = dist ? true : c >= cosC, inL = c >= cosL;
       if (!inO && !inL) return;
+      if (dist) {   // 출사점에서 탈출 방향으로 띄운 평면까지(GPU 도 출사점·탈출 방향을 줌 → CPU 와 같은 규칙)
+        const dn = dx * nP[0] + dy * nP[1] + dz * nP[2]; if (!(dn > 1e-9)) return;
+        const t = (hP - (lx * nP[0] + ly * nP[1] + lz * nP[2])) / dn;
+        return t >= -1e-6 ? add(lx + t * dx, ly + t * dy, lz + t * dz, w, tL, tK, inO, inL) : undefined;
+      }
       return add(lx, ly, lz, w, tL, tK, inO, inL);   // 판정에 집계했으면 true(광경로 집계용)
     },
   };
@@ -155,9 +172,15 @@ export function makeAccumulator(G, line, obs, rw = null, { virtual = false } = {
     let counted = false;
     {
       const [qx, qy] = line.to2D([lx, ly, lz]), pi = Math.floor((qx - R.x0) / R.cell), pj = Math.floor((qy - R.y0) / R.cell);
-      if (pi < 0 || pj < 0 || pi >= R.nx || pj >= R.ny) return;
-      const pk = pj * R.nx + pi, inFace = G.pixAll ? G.pixAll[pk] : G.pixOk[pk];
-      if (!inFace) return;
+      const inR = pi >= 0 && pj >= 0 && pi < R.nx && pj < R.ny, pk = pj * R.nx + pi, inFace = inR && (G.pixAll ? G.pixAll[pk] : G.pixOk[pk]);
+      if (!inFace) {   // 관측 거리: 면 밖에 떨어진 빛 = 넓힌 2D 칸에만(판정 안 함)
+        if (!dist || !inO) return;
+        const [s, ww] = line.toSW(qx, qy); let i = Math.floor(s / G.ds);
+        if (G.closed) i = ((i % G.ns) + G.ns) % G.ns; else if (i < 0 || i >= G.ns) return;
+        const j = Math.floor((ww - G.w0) / G.cell);
+        if (j >= 0 && j < G.nw) accAll[i * G.nw + j] += w;
+        return false;
+      }
       const [s, ww] = line.toSW(R.x0 + (pi + 0.5) * R.cell, R.y0 + (pj + 0.5) * R.cell);
       let i = Math.floor(s / G.ds);
       if (G.closed) i = ((i % G.ns) + G.ns) % G.ns; else if (i < 0 || i >= G.ns) return;

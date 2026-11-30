@@ -217,6 +217,40 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
   const nm = makeAccumulator(G, line, obs); nm.onExit(0, 1, 40, 3, 2, 0, 0, 1, 1, 7); nm.onEscape(40, 3, 2, 0, 0, 1, 1, 7);
   ok(sum(on4) === 1 && on4.acc.findIndex((v) => v > 0) === nm.acc.findIndex((v) => v > 0), '관측면으로 나온 빛은 한 번만 · 보통 집계와 같은 칸');
 }
+{ // 관측 거리(2026-11-30 사용자: 멀리 떨어진 곳의 광분포) — obs.dist > 0 이면 관측면 출사 광선을 그 거리만큼 띄운 평면까지 연장해 같은 (s,w) 격자에 셈
+  const sum = (a) => a.acc.reduce((t, v) => t + v, 0), cellOf = (a) => a.acc.findIndex((v) => v > 0);
+  const shot = (a, x, y, z, dx, dy, dz, p = 1) => { a.onExit(0, 1, x, y, z, dx, dy, dz, 1, p); return a.onEscape(x, y, z + 0.1, dx, dy, dz, 1, p); };
+  const far = { ...obs, dist: 10 }, l = Math.hypot(0.1, 1);
+  const a0 = makeAccumulator(G, line, obs), a1 = makeAccumulator(G, line, far);
+  shot(a0, 40, 3, 2, 0, 0, 1); shot(a1, 40, 3, 2, 0, 0, 1);
+  ok(sum(a1) === 1 && cellOf(a1) === cellOf(a0), '거리: 수직 광선은 같은 칸');
+  const a2 = makeAccumulator(G, line, far); shot(a2, 50.5, 3, 2, 0.1 / l, 0, 1 / l);
+  ok(cellOf(a2) === 48 * G.nw + Math.floor((0 - G.w0) / G.cell), `거리: 기운 광선 = 10 mm 위 평면을 지나는 점(x +1 → s 칸 48), 칸 ${Math.floor(cellOf(a2) / G.nw)}`);
+  const a3 = makeAccumulator(G, line, far); shot(a3, 50, 3, 2, 0.5, 0, Math.sqrt(0.75));
+  const a3b = makeAccumulator(G, line, { ...obs, dist: 1 }); shot(a3b, 50, 3, 2, 0.5, 0, Math.sqrt(0.75));
+  ok(sum(a3b) === 1, '거리: 보는 각도 밖(30°) 빛도 셈 — 스크린 조도는 모든 각도');
+  ok(sum(a3) === 1, '거리 10: 30° 광선이 x +5.8 로 관측면 범위 안이면 셈');
+  const a4 = makeAccumulator(G, line, far); shot(a4, 50, 3, 2, 0, 0.5, Math.sqrt(0.75));
+  ok(sum(a4) === 0, '거리: 관측면 범위(폭 6 mm) 밖에 떨어지면 안 셈');
+  const a5 = makeAccumulator(G, line, far); shot(a5, 50, 3, 2, 0, 0, -1);
+  ok(sum(a5) === 0, '거리: 아래로 가는 빛은 안 셈');
+  const a6 = makeAccumulator(G, line, far, null, { virtual: true }); a6.onEscape(50, 3, 0, 0, 0, 1, 1, 9);
+  ok(sum(a6) === 1, '거리 + 가상 관측면: 탈출 광선을 띄운 평면에서 셈');
+  const a7 = makeAccumulator(G, line, { ...obs, dist: 0 }); shot(a7, 50, 3, 2, 0.5, 0, Math.sqrt(0.75));
+  ok(sum(a7) === 0, '거리 0 = 지금 그대로(보는 각도 밖은 안 셈)');
+  // 퍼짐 표시(2026-11-30 사용자: Milky 확산이 멀리까지 퍼지는지) — 거리 > 0 이면 2D 격자를 폭 방향으로 넓혀(min(거리, 5×폭)) 관측면 밖에 떨어진 빛도 2D 에만 셈. 판정 칸은 그대로
+  const Gf = tallyGeometry(line, far), sumV = (v) => v.reduce((a, b) => a + b, 0);
+  ok(Gf.nw > G.nw && sumV(Gf.valid) === sumV(G.valid), `거리: 2D 격자 폭 ${G.nw}→${Gf.nw}칸, 판정 칸 수 그대로 ${sumV(Gf.valid)}`);
+  ok(Gf.validAll.every((v) => v === 1), '거리: 넓힌 2D 칸은 모두 표시(스크린 = 빈 곳 없는 평면)');
+  const a8 = makeAccumulator(Gf, line, far); shot(a8, 50, 3, 2, 0, 0.5, Math.sqrt(0.75));
+  const kk = a8.accAll.findIndex((v) => v > 0), wj = kk % Gf.nw, wc = Gf.w0 + (wj + 0.5) * Gf.cell;
+  ok(sum(a8) === 0 && kk >= 0 && Math.abs(Math.abs(wc) - 5.77) < Gf.cell, `거리: 관측면 밖(폭 +5.8 mm)에 떨어진 빛은 2D 에만(판정 0), w ${wc.toFixed(2)}`);
+  const Gc = tallyGeometry(line, obs);
+  ok(Gc.nw === G.nw && Gc.validAll.every((v, k) => v === G.validAll[k]), '거리 없음: 격자 그대로');
+  const ringL = recognizeLine([topFaceMesh(annulusTris(0, 0, 33, 39), 2)], [{ part: 0, face: 1 }], [0, 0, 1]), Gr = tallyGeometry(ringL, { ...obs, cellS: null, cellW: null, dist: 200 });
+  const wMax = Math.max(Math.abs(Gr.w0), Math.abs(Gr.w0 + Gr.nw * Gr.cell));
+  ok(wMax <= 36 + 1e-6, `닫힌 링: 넓힌 폭이 링 중심을 넘지 않음(반경 36, |w| ≤ ${wMax.toFixed(2)})`);
+}
 // 2026-11-18 사용자: 길이 방향 밝기 차이가 크면 폭 판정값(노이즈 보정)이 실제보다 낮게 나옴(실제 100% → 93.4%, 보정 전 97.4% 보다도 낮음)
 // 원인 = 폭 칸마다 창 값을 길이 방향으로 보정할 때 공통 경사까지 보정해 끝 창이 칸마다 다르게 틀어짐 → 창 평균으로 나눠 폭 모양만 보정
 { const wid = (grad, N) => {
