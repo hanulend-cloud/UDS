@@ -56,7 +56,7 @@ const ROWS_MAX = 8;   // ① 위치/개수 N열 상한(2026-11-25 사용자 — 
 import { LOAD_LABEL } from '../../engine/shape/step-load-plan.js';
 import { partLook, lineLook } from './part-look.js';
 import { mapShape } from './map-shape.js';
-import { screenPlane } from './screen-plane.js';
+import { screenPlane, buildScreenOverlay } from './screen-plane.js';
 import { caseKey, caseCand, caseFp, mergeCaseRows } from './shape-cases.js';
 import { heightsFor, deformPart, refinedFor, minThickness, pathFromLine, swOnPath, ledEll, lineVarH, splineInput, partFrame, shapeReferenceFrame, bumpCenters, fieldThickness, clampField, fieldRoom, lensCandidates, swingCandidates } from '../../engine/mech3d/shape-opt.js';
 import { interferenceKeys, newInterference, travelDistance } from '../../engine/mech3d/clearance.js';
@@ -458,6 +458,12 @@ export function meshRefined() {
   if (!n) A.store.update('material');   // 계산 시작 · 점검 다시 · 화면 다시 그림
   return n;
 }
+// 관측 거리 — '관측면' 화살표·글자를 가상 관측면 높이로(2026-11-30 사용자: 관측면이 옮겨 간 느낌)
+function liftArrow(a, line, O) {
+  if (!a || !O || !line) return a;
+  const d = line.frame.d, dot = (p) => p[0] * d[0] + p[1] * d[1] + p[2] * d[2], h = dot(line.to3D(0, 0, 0)) + obsDist(O) - dot(a.pos);
+  return { ...a, pos: a.pos.map((x, k) => x + h * d[k]) };
+}
 // 가상 관측면 3D 좌표 — 같은 격자(G)·거리면 다시 안 만듦
 const screenMemo = new WeakMap();
 function screenFor(line, O) {
@@ -568,12 +574,13 @@ function paintObs(snap) {
     return;
   }
   if (A.obsShown !== Gc) {
-    Gc.overlay ??= buildObsOverlay(getMech3d().parts, A.store.mspec.observe.faces, A.store.session.line, Gc.G);
+    // 관측 거리(2026-11-30 사용자: 관측면이 옮겨 간 느낌) — 색지도는 가상 관측면 위 스크린 전체에
+    Gc.overlay ??= (obsDist(A.store.mspec.observe) && buildScreenOverlay(A.store.session.line, Gc.G, A.store.mspec.observe)) || buildObsOverlay(getMech3d().parts, A.store.mspec.observe.faces, A.store.session.line, Gc.G);
     v.setObsSurface({ ...Gc.overlay, dir: A.store.session.line.frame.d });   // dir: 큰 모델에서 덧그림을 더 띄움(buildObsOverlay 와 같은 방향)
     v.setObsStart?.(startSection(Gc.overlay, Gc.G));   // 링 = 시작점 s = 0 단면 흰 점선 + 방향(2026-11-18) · 직선 = 없음
     A.obsShown = Gc; $('#m3-legend').hidden = false;
   }
-  v.setObsColors(cellColors(Gc.overlay.cells, st.map, Gc.G.valid));
+  v.setObsColors(Gc.overlay.screen ? cellColors(Gc.overlay.cells, st.mapAll ?? st.map, Gc.G.validAll) : cellColors(Gc.overlay.cells, st.map, Gc.G.valid));
   // 2D 광량 분포 빨간 점과 같은 최저 칸(전체 칸 지도 · 2D 와 같은 규칙)을 3D 관측면에도(2026-11-17 사용자)
   const FG = Gc.G.validAll ? { ...Gc.G, valid: Gc.G.validAll } : Gc.G, kMin = mapMinCell(FG, st.mapAll ?? st.map);
   const at = (k) => (k >= 0 ? obsPoint(Gc.overlay, Gc.G, (Math.floor(k / Gc.G.nw) + 0.5) * Gc.G.ds, Gc.G.w0 + ((k % Gc.G.nw) + 0.5) * Gc.G.cell) : null);
@@ -2353,7 +2360,7 @@ function renderView() {
   const cones = S.hideLeds ? [] : LS.em.map((e, i) => ({ pos: e.pos, axis: e.axis, half, len: Number.isFinite(gaps[i]) ? Math.min(4, 0.4 * gaps[i]) : 4, n: e.led ?? i })).filter((c) => !hidL.has(c.n));
   // 인식한 라인 중심선은 그리지 않음(가로줄이 결과 색을 가린다는 의견 — 2026-10-26). 라인 정보는 관측면 속성 창 글자로
   const scr = S.line && obsDist(M.observe) ? screenFor(S.line, M.observe) : null;   // 가상 관측면(관측 거리, 2026-11-30)
-  v.setOverlay({ obsFaces: M.observe.faces, line3d: null, cones, coneSel: pv ? null : S.ledSel, obsArrow: obsArrow(M, S.line, cur), screen: scr });
+  v.setOverlay({ obsFaces: M.observe.faces, line3d: null, cones, coneSel: pv ? null : S.ledSel, obsArrow: liftArrow(obsArrow(M, S.line, cur), S.line, scr ? M.observe : null), screen: scr });
   // 선택 모드: LED 발광면/제외 → LED STEP 부품만 클릭되고 기구물은 투시, 관측면·PCB 면 → 기구 부품만 클릭
   const nM = cur.parts.length, led = S.pick === 'led' || S.pick === 'ledx', mech = S.pick === 'obs' || S.pick === 'pcb' || S.pick === 'mled';
   v.setPickMode(led ? (i) => i >= nM : mech ? (i) => i < nM : null, led ? (i) => i < nM : null, S.pick === 'obs');   // 관측면 고를 때만 면 경계 안내선

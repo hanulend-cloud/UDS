@@ -164,9 +164,16 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   };
   // 원근 near/far 를 모델 둘레로 좁힌다(r≈700mm 같은 큰 모델에서 깊이 정밀도) — 카메라 ~ 모델 중심 거리 기준.
   // (controls.target 은 이동(pan)으로 모델에서 멀어질 수 있어 모델 중심을 쓴다.) 정투영은 거리가 고정이라 setView 값 그대로
+  // 보이는 범위 = 부품 + 가상 관측면(관측 거리, 2026-11-30 사용자: 멀리 있는 관측면이 잘림)
+  let extraBox = null;
+  function viewBounds() {
+    if (!extraBox || extraBox.isEmpty()) return model;
+    const s = new THREE.Sphere(model.c.clone(), model.r), e = extraBox.getBoundingSphere(new THREE.Sphere()); s.union(e);
+    return { c: s.center, r: s.radius };
+  }
   function fitDepth() {
     if (!camera.isPerspectiveCamera) return;
-    const { c, r } = model, d = camera.position.distanceTo(c);
+    const { c, r } = viewBounds(), d = camera.position.distanceTo(c);
     const near = Math.max(r / 1000, d - 1.5 * r), far = d + 1.5 * r;
     if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
   }
@@ -237,7 +244,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   // 보기 전환: 등각 = 원근, 나머지 = 정투영. 모델 외곽 구(model)에 맞춘다
   function setView(name) {
     viewName = VIEW_DIR[name] ? name : 'iso';
-    const { c, r } = model, d = new THREE.Vector3(...VIEW_DIR[viewName]).normalize();
+    const { c, r } = viewBounds(), d = new THREE.Vector3(...VIEW_DIR[viewName]).normalize();
     camera = viewName === 'iso' ? persp : ortho;
     // 원근: 세로 반화각 17.5° 로 외곽 구가 들어가는 거리, 가로가 좁으면 ÷ 가로세로비(시안과 같은 맞춤)
     const dist = viewName === 'iso' ? ((r / Math.sin((17.5 * Math.PI) / 180)) * 1.1) / Math.min(1, aspect()) : r * 4;
@@ -259,6 +266,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   function fitAll() {
     const box = new THREE.Box3(); meshes.forEach((m) => { if (m.visible) box.expandByObject(m); });
     if (box.isEmpty()) meshes.forEach((m) => box.expandByObject(m));
+    if (extraBox && !box.isEmpty()) box.union(extraBox);   // 가상 관측면도 화면 안에
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 || 10;
     const d = camera.position.clone().sub(controls.target); if (d.lengthSq() < 1e-12) d.set(...VIEW_DIR[viewName] ?? [1, 1, 1]); d.normalize();
@@ -507,18 +515,23 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       ln.renderOrder = 2; overlay.add(ln);
     }
     // 관측면 강조: 고른 면들의 바깥 테두리(밝은 하늘색, 가려도 보이게) + 빛 방향 화살표(over.obsArrow = { pos, axis, len, incoming })
-    const ob = obsOutline(oFaces);
+    // 관측 거리(over.screen)면 관측면이 옮겨 간 것처럼 — 실제 면의 테두리·채움은 그리지 않음(채움은 클릭 판정용으로 투명하게 남김)
+    const moved = !!(obsShow && over.screen);
+    const ob = moved ? null : obsOutline(oFaces);
     if (ob) overlay.add(ob);
     // 색지도가 있으면 하늘색 채움을 투명하게 두어 2D 와 같은 원색·대비를 유지한다(메쉬는 클릭 판정용으로 남김).
-    const of = obsFill(oFaces, obsMesh ? 0 : xray ? 0.4 : 0.3);
+    const of = obsFill(oFaces, obsMesh || moved ? 0 : xray ? 0.4 : 0.3);
     obsFillMesh = of;   // 클릭 판정용(앞 부품에 가려도 관측면을 선택)
     if (of) overlay.add(of);
     // 가상 관측면(관측 거리, 2026-11-30) — over.screen = screen-plane.js 결과: 옅은 채움 + 점선 테두리(스크린) + 실선(판정 범위)
     const sp = obsShow ? over.screen : null;
+    extraBox = null;
     if (sp) {
+      extraBox = new THREE.Box3(); for (let k = 0; k < sp.fill.length; k += 3) extraBox.expandByPoint(new THREE.Vector3(sp.fill[k], sp.fill[k + 1], sp.fill[k + 2]));
+      fitDepth();
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(sp.fill, 3));
       const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: OBS_HI, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
-      fm.renderOrder = 1; overlay.add(fm);
+      fm.renderOrder = 1; if (!obsMesh) overlay.add(fm); else fg.dispose();   // 색지도가 있으면 채움 대신 색지도
       const lines = (arrs, mat) => { for (const a of arrs) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const l = new THREE.Line(g, mat); l.computeLineDistances(); l.renderOrder = 3; overlay.add(l); } };
       lines(sp.edges, new THREE.LineDashedMaterial({ color: OBS_HI, dashSize: 2, gapSize: 1.2, depthTest: false }));
       lines(sp.judge, new THREE.LineBasicMaterial({ color: OBS_HI, depthTest: false }));
