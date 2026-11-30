@@ -766,7 +766,7 @@ done();
   ok(chartHtml().includes('od-plot') && /title="[^"]*목표/.test(chartHtml()), '왼쪽 그래프 칸(범례 = 툴팁, 2026-11-24)'); }
 { // 우클릭 메뉴가 열리는 행 — 항목을 만들어 두고 화면에서 안 열리는 일이 없게(2026-11-05)
   const { treeHasCtx } = await import('../src/ui/m3/feature-tree.js');
-  ok(['pcbs', 'part:0', 'group:a', 'light', 'leds', 'led:0'].every(treeHasCtx) && !treeHasCtx('plane') && !treeHasCtx('parts'), 'PCB 행도 우클릭 메뉴가 열림'); }
+  ok(['pcbs', 'part:0', 'group:a', 'light', 'leds', 'led:0'].every(treeHasCtx) && !treeHasCtx('plane') && treeHasCtx('parts'), 'PCB 행·부품 묶음도 우클릭 메뉴가 열림'); }
 { // 평판(초기 검토) 화면은 어디서도 열 수 없음(2026-11-05)
   const { readFileSync } = await import('node:fs'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   ok(!/초기 검토|btn-flat-mode/.test(html) && !/mode-flat|export-flat|spec\.mode = 'flat'/.test(main), '시작 화면·메뉴에 평판 화면 없음'); }
@@ -928,9 +928,9 @@ done();
   const { untraceItem, treeCtxItems, viewCtxItems } = await import('../src/ui/m3/feature-tree.js');
   const okU = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
   const M1 = { parts: [{ name: 'A' }, { name: 'B', untrace: true }, { name: 'L', role: 'light' }], groups: [{ id: 'g', name: 'G', parts: [0, 1] }] };
-  okU(untraceItem(M1, [0]).label === '빛 계산에서 제외' && untraceItem(M1, [0]).on === true, '포함 부품 = 제외');
-  okU(untraceItem(M1, [1]).label === '빛 계산에 다시 포함' && untraceItem(M1, [1]).on === false, '제외 부품 = 다시 포함');
-  okU(untraceItem(M1, [0, 1]).label === '선택한 부품 2개 빛 계산에서 제외' && untraceItem(M1, [0, 1]).on === true, '섞임 = 모두 제외');
+  okU(untraceItem(M1, [0]).label === '광선 추적 제외' && untraceItem(M1, [0]).on === true, '포함 부품 = 제외');
+  okU(untraceItem(M1, [1]).label === '광선 추적 다시 포함' && untraceItem(M1, [1]).on === false, '제외 부품 = 다시 포함');
+  okU(untraceItem(M1, [0, 1]).label === '선택한 부품 2개 광선 추적 제외' && untraceItem(M1, [0, 1]).on === true, '섞임 = 모두 제외');
   okU(untraceItem(M1, [2]) === null && untraceItem(M1, [0, 2]).ids.join() === '0', '광원 부품 제외 대상 아님');
   okU(treeCtxItems(M1, { node: 'part:1', multi: [] }, 'part:1').some((x) => x.k === 'untrace' && x.ids.join() === '1'), '트리 부품 우클릭');
   okU(treeCtxItems(M1, { node: 'group:g', multi: [] }, 'group:g').find((x) => x.k === 'untrace').ids.join() === '0,1', '트리 그룹 우클릭 = 그룹 전체');
@@ -1770,7 +1770,7 @@ done();
   say(!/m3-tab-s/.test(mp) && !/>면별 지정 = 3D 에서 면 클릭</.test(mp) && !/>mm · 외곽 중심 기준</.test(mp), '부품 탭 부제·고정 안내 글 → 툴팁');
   say(!/>하늘색 = 관측면 · 다시 클릭 = 빼기/.test(lp) && !/>균일도 = 최저 ÷ 최고</.test(lp) && !/<span class="mut">3D 에서 LED 1개의 빛 나오는 면 클릭/.test(lp) && !/<span class="mut">LED 가 아닌 부품이 잡혔거나/.test(lp), '관측면·광원 고정 안내 글 → 툴팁');
   say(/<details class="m3-fix /.test(lp) && /<details class="m3-xfrange"/.test(mp), '고급 항목 접기(인식 고치기 · 위치 범위)');
-  say(/tab === 'basic'[\s\S]*?: `[\s\S]*?untraceHtml\(p\)/.test(mp) || /detailExtra/.test(mp), '빛 계산 제외 = 상세 탭');
+  say(/faceRow : partFin\}<\/div>\$\{untraceHtml\(p\)\}`\s*:/.test(mp) && (mp.match(/\$\{untraceHtml\(p\)\}/g) ?? []).length === 1, '광선 추적 제외 = 기본 탭(2026-11-30 사용자)');
   say(/#m3-props \.m3-card \{[^}]*border: 0/.test(rd('../styles.css')), '속성창 카드 테두리 없앰');
 }
 { // ⑤ 최적화 창 단순화(2026-11-24 사용자: 같은 원칙) — 반복 줄 · 진행 글 · 카드 표시 · 결과 버튼. 기능·판정은 그대로
@@ -1984,4 +1984,23 @@ done();
   const { readFileSync } = await import('node:fs'), rp = readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8');
   const t = rp.match(/data-u="eff"[^>]*title="([^"]*)"/)?.[1] ?? '';
   console.log(/LED 방출/.test(t) && /확산/.test(t) && /보는 각도/.test(t) ? 'PASS 광 효율 툴팁 = 기준 설명' : (process.exitCode = 1, `FAIL 광 효율 툴팁 없음/부족: ${t}`));
+}
+{ // 2026-11-30 사용자: '빛 계산 제외' → '광선 추적 제외'(기본 탭) · 부품 묶음 우클릭 메뉴
+  const { treeCtxItems, treeNodes } = await import('../src/ui/m3/feature-tree.js');
+  const { untraceHtml } = await import('../src/ui/mech3d-panel.js');
+  const okP = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
+  okP(/광선 추적 제외/.test(untraceHtml({ material: {} })) && !/빛 계산/.test(untraceHtml({ material: {} })), '부품 스위치 = 광선 추적 제외');
+  const M2 = { parts: [{ name: 'A', material: { kind: 'opaque' } }, { name: 'B', untrace: true, material: { kind: 'opaque' } }, { name: 'L', role: 'light', material: { kind: 'opaque' } }], groups: [], light: { kind: 'none' }, observe: defaultObserve() };
+  const t0 = treeCtxItems(M2, { node: 'parts', multi: [], hidden: [] }, 'parts');
+  okP(t0.some((x) => x.k === 'partsHide' && /모두 숨기기/.test(x.label)), '부품 묶음 = 모두 숨기기');
+  okP(t0.some((x) => x.k === 'untrace' && x.on === false && x.ids.join() === '1' && /광선 추적/.test(x.label)), '부품 묶음 = 추적 제외 모두 해제(제외된 부품만)');
+  okP(t0.some((x) => x.k === 'fold'), '부품 묶음 = 접기/펼치기');
+  const t1 = treeCtxItems(M2, { node: 'parts', multi: [], hidden: [0] }, 'parts');
+  okP(t1.some((x) => x.k === 'eye' && /모두 보기/.test(x.label)) && !t1.some((x) => x.k === 'partsHide'), '숨긴 부품 있으면 = 모두 보기');
+  const t2 = treeCtxItems({ ...M2, parts: [M2.parts[0]] }, { node: 'parts', multi: [], hidden: [] }, 'parts');
+  okP(!t2.some((x) => x.k === 'untrace'), '제외된 부품 없으면 해제 항목 없음');
+  const { hideAllParts } = await import('../src/ui/m3/feature-tree.js');
+  okP(hideAllParts(M2).hidden.join() === '0,1' && hideAllParts(M2).hidePcb === false, '모두 숨기기 = 광원 부품 빼고');
+  const nb = treeNodes(M2, { node: null, line: null }).find((n) => n.id === 'part:1');
+  okP(/추적 제외/.test(nb.badge), `트리 배지 = 추적 제외: ${nb.badge}`);
 }

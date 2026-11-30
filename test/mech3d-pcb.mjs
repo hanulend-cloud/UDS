@@ -123,7 +123,7 @@ const base = () => { const c = setPartMaterial(defaultPart(1, '커버', 1), 'cle
   ok(DO.parts[1].untrace === true && DO.parts[2].untrace === true && !DO.parts[0].untrace && pcbAllOff(DO), '도면 PCB 는 부품의 추적 제외와 같음');
   setPcbOff(DO, false); ok(!DO.parts[1].untrace && !DO.parts[2].untrace, '도면 PCB 다시 포함');
   const h = pcbPanelHtml(M, {}), h2 = pcbPanelHtml(Off, {});
-  ok(/data-lp-pcboff/.test(h) && /빛 계산에서 제외/.test(h) && !/data-lp-pcboff[^>]*checked/.test(h), 'PCB 속성에 제외 스위치');
+  ok(/data-lp-pcboff/.test(h) && /광선 추적 제외/.test(h) && !/data-lp-pcboff[^>]*checked/.test(h), 'PCB 속성에 제외 스위치');
   setPcbOff(Off, true); ok(/data-lp-pcboff[^>]*checked/.test(pcbPanelHtml(Off, {})), '제외 중이면 체크');
   ok(!/data-lp-pcboff/.test(pcbPanelHtml({ ...M, light: stepL({ pcb: -1 }) }, {})), 'PCB 가 없으면 스위치 없음');
   const items = viewCtxOf('pcbs').map((x) => x.k);

@@ -44,7 +44,7 @@ export function treeNodes(M, S, lay, leds = []) {
   // 광원으로 옮긴 부품(role 'light') = 부품 리스트에 안 보임(2026-11-12) — 같은 LED 가 아래 광원 노드에 있음. 해제도 광원 노드에서
   const shown = new Set();
   // 도면에서 광원으로 옮긴 부품 = '→ 광원'(보기는 광원 그룹이 함) · 추적 제외 = '제외 ·' 접두
-  const partNode = (p, i, depth) => node(`part:${i}`, PN[i] ?? p.name, p.role === 'light' ? '→ 광원' : `${p.untrace ? '제외 · ' : ''}${p.shapeMod ? '형상 변경 · ' : ''}${isDefaultPartName(p.name) ? partValue(p) : partBadge(p)}`, true, p.role === 'light' ? 'led' : p.untrace ? 'off' : p.material.kind, p.role === 'light' ? undefined : hid.has(i) ? 'off' : 'on', { depth, strike: !!p.untrace, bstyle: badgeStyle(p) });   // 빛 계산 제외 = 취소선
+  const partNode = (p, i, depth) => node(`part:${i}`, PN[i] ?? p.name, p.role === 'light' ? '→ 광원' : `${p.untrace ? '추적 제외 · ' : ''}${p.shapeMod ? '형상 변경 · ' : ''}${isDefaultPartName(p.name) ? partValue(p) : partBadge(p)}`, true, p.role === 'light' ? 'led' : p.untrace ? 'off' : p.material.kind, p.role === 'light' ? undefined : hid.has(i) ? 'off' : 'on', { depth, strike: !!p.untrace, bstyle: badgeStyle(p) });   // 빛 계산 제외 = 취소선
   if (!fold('parts')) M.parts.forEach((p, i) => {
     if (p.role === 'pcb' || p.role === 'light') return;   // PCB 는 아래 PCB 메뉴에 · 광원으로 옮긴 부품은 광원 노드에
     const g = gOf.get(i);
@@ -101,12 +101,12 @@ export function rangeSelect(order, from, to) {
   if (i < 0 || j < 0) return [to];
   return order.slice(Math.min(i, j), Math.max(i, j) + 1);
 }
-// 빛 계산 제외 메뉴 항목(순수) — ids = 대상 부품 번호. 광원으로 옮긴 부품은 뺌. 모두 제외돼 있으면 [다시 포함], 아니면 [제외](여러 개 = 한꺼번에)
+// 광선 추적 제외 메뉴 항목(순수) — ids = 대상 부품 번호. 광원으로 옮긴 부품은 뺌. 모두 제외돼 있으면 [다시 포함], 아니면 [제외](여러 개 = 한꺼번에)
 export function untraceItem(M, ids) {
   const list = ids.filter((i) => M.parts[i] && M.parts[i].role !== 'light');
   if (!list.length) return null;
   const off = list.every((i) => M.parts[i].untrace), who = list.length > 1 ? `선택한 부품 ${list.length}개 ` : '';
-  return { k: 'untrace', label: off ? `${who}빛 계산에 다시 포함` : `${who}빛 계산에서 제외`, ids: list, on: !off };
+  return { k: 'untrace', label: off ? `${who}광선 추적 다시 포함` : `${who}광선 추적 제외`, ids: list, on: !off };
 }
 // PCB 눈 단추(순수, 2026-11-05) — 하나라도 보이면 모두 숨김, 다 숨었으면 모두 보임. 도면 PCB = hidden, LED STEP PCB = hidePcb
 export function togglePcb(M, S) {
@@ -138,17 +138,26 @@ export function lightCtxItems(M, S, id, { excluded = false, closed = false } = {
   }
   return out;
 }
-export const treeHasCtx = (id) => id.startsWith('part:') || id.startsWith('group:') || id.startsWith('led:') || id === 'light' || id === 'leds' || id === 'pcbs' || id === 'obs';   // 우클릭 메뉴가 열리는 행
+// 부품 모두 숨기기(순수, 2026-11-30 부품 묶음 우클릭) — 광원으로 옮긴 부품은 그대로, LED STEP PCB 도 숨김
+export const hideAllParts = (M) => ({ hidden: M.parts.map((p, i) => (p.role !== 'light' ? i : -1)).filter((i) => i >= 0), hidePcb: !!stepPcb(M.light) });
+export const treeHasCtx = (id) => id.startsWith('part:') || id.startsWith('group:') || id.startsWith('led:') || id === 'light' || id === 'leds' || id === 'pcbs' || id === 'obs' || id === 'parts';   // 우클릭 메뉴가 열리는 행
 export function treeCtxItems(M, S, id, opt = {}) {
   if (id === 'obs') return [{ k: 'obsShow', label: opt.obsOn === false ? '관측면 보이기' : '관측면 감추기' }];   // 관측면 표시 켜기/끄기(2026-11-08)
   if (id === 'pcbs') {
     const ids = M.parts.map((p, i) => (p.role === 'pcb' ? i : -1)).filter((i) => i >= 0), sp = stepPcb(M.light), out = [{ k: 'pcbClick', label: 'PCB 수동 선택 — 3D 에서 클릭' }];
     if (!ids.length && !sp) return out;
     const hid = new Set(S.hidden ?? []), allHid = ids.every((i) => hid.has(i)) && (!sp || !!S.hidePcb);
-    out.push({ k: 'eye', label: allHid ? 'PCB 보이기' : 'PCB 숨기기' }, { k: 'pcbOff', label: pcbAllOff(M) ? 'PCB 빛 계산에 다시 포함' : 'PCB 빛 계산에서 제외' });
+    out.push({ k: 'eye', label: allHid ? 'PCB 보이기' : 'PCB 숨기기' }, { k: 'pcbOff', label: pcbAllOff(M) ? 'PCB 광선 추적 다시 포함' : 'PCB 광선 추적 제외' });
     return out;
   }
   if (id === 'light' || id === 'leds' || id.startsWith('led:')) return lightCtxItems(M, S, id, opt);
+  if (id === 'parts') {   // 부품 묶음 우클릭(2026-11-30 사용자) — 모두 보기/숨기기 · 추적 제외 모두 해제 · 접기
+    const anyHid = (S.hidden ?? []).length || S.hidePcb, off = M.parts.map((p, i) => (p.role !== 'light' && p.untrace ? i : -1)).filter((i) => i >= 0), out = [];
+    out.push(anyHid ? { k: 'eye', label: '숨긴 부품 모두 보기' } : { k: 'partsHide', label: '부품 모두 숨기기' });
+    if (off.length) out.push({ k: 'untrace', label: `광선 추적 제외 모두 해제 (${off.length}개)`, ids: off, on: false });
+    out.push({ k: 'fold', label: opt.closed ? '펼치기' : '접기' });
+    return out;
+  }
   const parts = [...new Set([...(S.multi ?? []), ...(S.node?.startsWith('part:') ? [S.node] : [])])].filter((x) => x.startsWith('part:')).map((x) => +x.slice(5));
   const inG = new Set((M.groups ?? []).flatMap((g) => g.parts)), out = [];
   if (id.startsWith('part:') && parts.length) {

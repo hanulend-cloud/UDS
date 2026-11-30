@@ -24,7 +24,7 @@ import { createPool } from './pool.js';
 import * as L from './leds.js';
 import { buildObsOverlay, cellColors, extractFaces, mapMinCell, mapMaxCell, obsPoint, startSection, paletteCss } from './colormap.js';
 import { mountCommandBar, obsCmd } from './command-bar.js';
-import { renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem } from './feature-tree.js';
+import { renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts } from './feature-tree.js';
 import { mountSplitter, mountDockSplitter, mountFacSplitter } from './splitter.js';
 import { createOptDash, createSimDash, simPct, traceFrac, histAfterRestore, symNote } from './opt-dash.js';
 import { geomQuery, geomLimit, geomClash } from './geom-client.js';
@@ -2253,7 +2253,7 @@ function ledDist(g) {
 // ---- 그리기 ----
 function lineInfo() {
   const S = A.store.session, M = A.store.mspec, l = S.line;
-  if (l) return `라인: ${{ line: '직선', circle: '원', path: '곡선' }[l.kind]}${l.closed ? '(닫힘)' : ''} · 길이 ${l.length.toFixed(1)}mm · 폭 ${l.width.toFixed(1)}mm${l.branched ? ' · ⚠ 갈래 있음(가장 긴 경로 사용)' : ''}${M.observe.faces.some((f) => isUntraced(M.parts[f.part])) ? ' · 관측 부품이 빛 계산에서 빠짐 — 그 자리의 가상 평면에서 잼' : ''}`;
+  if (l) return `라인: ${{ line: '직선', circle: '원', path: '곡선' }[l.kind]}${l.closed ? '(닫힘)' : ''} · 길이 ${l.length.toFixed(1)}mm · 폭 ${l.width.toFixed(1)}mm${l.branched ? ' · ⚠ 갈래 있음(가장 긴 경로 사용)' : ''}${M.observe.faces.some((f) => isUntraced(M.parts[f.part])) ? ' · 관측 부품이 광선 추적 제외 — 그 자리의 가상 평면에서 잼' : ''}`;
   return M.observe.faces.length && !S.lineErr ? '라인 인식 중…' : '';
 }
 // 자동 격자 값(표시용 — tally.js 규칙과 같음. w 칸은 최대 국소 폭 대신 라인 폭으로 근사) (main.js:376)
@@ -2293,6 +2293,7 @@ function renderAll(tag = 'all') {
     obsOn: () => obsOn(),
     onTreeAct: (k) => {   // 우클릭 메뉴: 새 그룹(선택한 부품들) · 그룹에서 빼기 · 그룹 해제 · 광원 지정
       if (k === 'obsShow') { setObsOn(!obsOn()); return; }
+      if (k === 'partsHide') { st.update('view', (m, x) => { Object.assign(x, hideAllParts(m)); }); return; }   // 부품 묶음 우클릭: 모두 숨기기
       if (k === 'ledAuto') { propHandlers().onMechAuto(); return; }
       if (k === 'ledClick') { propHandlers().onLightKind('click'); return; }
       if (k === 'pcbOff') { st.update('light', (m) => { setPcbOff(m, !pcbAllOff(m)); }); return; }

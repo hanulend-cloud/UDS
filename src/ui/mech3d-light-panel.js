@@ -213,7 +213,7 @@ export function pcbPanelHtml(m, ui) {
     <div class="m3-row">${pickBtn(ui, 'mpcb', wait ? '클릭 대기 중 — 끝내기' : 'PCB 수동 선택')}</div>
     <div class="m3-row">${names.length ? `<span class="mut">PCB: ${esc(names.join(', '))}</span>` : '<span class="m3-pcbwarn">⚠ PCB 없음 — LED 받침 판을 고르세요</span>'}</div>
     ${wait ? '<div class="mut m3-note">3D 에서 PCB 부품 클릭 · 다시 클릭 = 해제 · 여러 장 가능</div>' : ''}
-    ${names.length ? `<label class="m3-sw"><input type="checkbox" data-lp-pcboff${pcbAllOff(m) ? ' checked' : ''}> 빛 계산에서 제외 <span class="mut">PCB 가 없는 것처럼 빛이 지나감</span></label>` : ''}</div>
+    ${names.length ? `<label class="m3-sw"><input type="checkbox" data-lp-pcboff${pcbAllOff(m) ? ' checked' : ''}> 광선 추적 제외 <span class="mut">PCB 가 없는 것처럼 빛이 지나감</span></label>` : ''}</div>
   ${rows || stepRow ? `<div class="m3-card"><div class="m3-sub">PCB 면 반사율</div>${rows}${stepRow}<div class="mut">확산 반사면으로 계산 · 기구 최적화에서 면을 바꾸지 않음</div></div>` : ''}</div>`;
 }
 export function renderPcbProps(el, m, ui, h) {

@@ -184,10 +184,10 @@ export function xfSummaryText(p, info) {
   return `${pos}크기 ${z0.map((v, k) => n1(v * s[k])).join('×')}${p.shapeMod ? ' · 형상 변경됨' : ''}`;
 }
 
-// 추적 제외(untrace) 스위치 — 부품은 남기고 빛 계산에서만 뺌. 도면에서 광원으로 옮긴 부품은 안내만
+// 광선 추적 제외(untrace) 스위치(2026-11-30 이름: 빛 계산 제외 → 광선 추적 제외) — 부품은 남기고 광선 추적에서만 뺌. 도면에서 광원으로 옮긴 부품은 안내만
 export function untraceHtml(p) {
   if (p.role === 'light') return '<div class="m3-card m3-untrace on"><b>광원으로 사용 중</b> <span class="mut">이 부품은 광원 그룹으로 옮겨져 계산함 — 해제는 광원 노드에서</span></div>';
-  return `<div class="m3-card m3-untrace${p.untrace ? ' on' : ''}"><div class="m3-sub">빛 계산</div><label class="m3-sw" title="삭제 아님 — 빛이 이 부품을 그냥 지나감"><input type="checkbox" data-m3-untrace${p.untrace ? ' checked' : ''}> 빛 계산에서 제외</label></div>`;
+  return `<div class="m3-card m3-untrace${p.untrace ? ' on' : ''}"><label class="m3-sw" title="삭제 아님 — 빛이 이 부품을 그냥 지나감"><input type="checkbox" data-m3-untrace${p.untrace ? ' checked' : ''}> 광선 추적 제외</label></div>`;
 }
 // PCB 면 반사율 칸(순수, 2026-11-05) — 기본 30%, 숫자 입력
 export function pcbRCardHtml(p) {
@@ -204,14 +204,14 @@ function partEditor(p, sel, dbList) {
   const nOver = Object.keys(p.faceFinish ?? {}).length;
   const dSum = p.shapeMod ? '형상 변경됨' : '';
   const tabs = `<div class="m3-tabs" role="tablist" aria-label="부품 속성">
-    <button type="button" role="tab" data-m3-tab="basic" aria-selected="${tab === 'basic'}" title="소재 · 표면 상태">기본</button>
-    <button type="button" role="tab" data-m3-tab="detail" aria-selected="${tab === 'detail'}" title="${esc(['위치 · 크기 · 접촉면 · 빛 계산 제외', dSum].filter(Boolean).join(' · '))}">상세</button></div>`;
+    <button type="button" role="tab" data-m3-tab="basic" aria-selected="${tab === 'basic'}" title="소재 · 표면 상태 · 광선 추적 제외">기본</button>
+    <button type="button" role="tab" data-m3-tab="detail" aria-selected="${tab === 'detail'}" title="${esc(['위치 · 크기 · 접촉면', dSum].filter(Boolean).join(' · '))}">상세</button></div>`;
   const warn = `${overlapWarnHtml(sel.clearance)}${sel.xfMsg ? `<div class="m3-warn" role="status">${esc(sel.xfMsg)}</div>` : ''}`;
   const body = tab === 'basic'
     ? `${pcbRCardHtml(p)}<div class="m3-card">${basicMaterialHtml(p, dbList, cat, sel)}</div>
-      <div class="m3-card"><div class="m3-sub" title="3D 뷰에서 면을 클릭하면 그 면만 다르게 지정할 수 있습니다">표면 상태 <span class="mut">${face != null ? `면 #${face} 선택` : nOver ? `면 ${nOver}개 따로 지정` : ''}</span></div>${face != null ? faceRow : partFin}</div>`
+      <div class="m3-card"><div class="m3-sub" title="3D 뷰에서 면을 클릭하면 그 면만 다르게 지정할 수 있습니다">표면 상태 <span class="mut">${face != null ? `면 #${face} 선택` : nOver ? `면 ${nOver}개 따로 지정` : ''}</span></div>${face != null ? faceRow : partFin}</div>${untraceHtml(p)}`
     : `<div class="m3-card"><div class="m3-sub" title="mm · ${esc(xfSummaryText(p, sel.xfInfo))}">위치 · 크기</div>${xformEditor(p, sel.xfInfo, sel.lock)}${ledDistHtml(sel.clearance)}</div>
-      ${secHtml('contact', '접촉면 (이 부품)', '', contactsForPartHtml(sel.contacts ?? [], sel.part, sel.names ?? []))}${untraceHtml(p)}`;   // 빛 계산 제외 = 상세 탭(2026-11-24 단순화 — 우클릭 메뉴에도 있음)
+      ${secHtml('contact', '접촉면 (이 부품)', '', contactsForPartHtml(sel.contacts ?? [], sel.part, sel.names ?? []))}`;   // 광선 추적 제외 = 기본 탭 맨 아래(2026-11-30 사용자 — 우클릭 메뉴에도 있음)
   return `${warn}${tabs}<div class="m3-edit" role="tabpanel">${body}</div>`;
 }
 
