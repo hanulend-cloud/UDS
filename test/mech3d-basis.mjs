@@ -44,7 +44,8 @@ const line = { length: 100, closed: false };
 { // 판 장면(LED 5개 위치 10·30·50·70·90): 후보 지도(위치마다 LED 1개, 같은 광자/LED) 합 vs 5개 직접
   const F = plateFixture(loadTable()), nCell = F.G.ns * F.G.nw, B = 6, N1 = 20000;
   const at = (x) => ({ pos: [x, 3, -3], axis: [0, 0, 1], xAxis: [1, 0, 0] });
-  const per = (em, b, N) => runChunk({ ...F, emitters: em, N, seed: 500 + b }).acc;
+  // 씨앗 7500(2026-11-30): 확산 관측면이 전체 각도로 세면서 표본이 바뀜. 통계 검사라 예전 코드도 씨앗 13500 에서 총광량 z 4.5 로 떨어짐(선형성 문제 아님)
+  const per = (em, b, N) => runChunk({ ...F, emitters: em, N, seed: 7500 + b }).acc;
   // combineSources 는 광속을 더한다(LED 5개 = 방출 5배) → 단일 LED 지도 5개의 합 = 5개 직접 지도(나누기 없음)
   const sumB = Array.from({ length: B }, (_, b) => { const s = new Float64Array(nCell); for (const x of [10, 30, 50, 70, 90]) { const a = per([at(x)], b * 10 + x, N1); for (let k = 0; k < nCell; k++) s[k] += a[k]; } return s; });
   const dirB = Array.from({ length: B }, (_, b) => per(F.emitters, 1000 + b, N1));

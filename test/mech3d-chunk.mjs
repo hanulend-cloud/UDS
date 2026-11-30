@@ -1,5 +1,5 @@
 // 청크 실행·새는 빛·Worker 장면 캐시(Node 모의): node test/mech3d-chunk.mjs
-import { runJob, runChunk, samplePath, partsOnPath } from '../src/engine/mech3d/job.js';
+import { runJob, runChunk, samplePath, partsOnPath, wideFaces } from '../src/engine/mech3d/job.js';
 import { makeChunkHost } from '../src/engine/mech3d/chunk-host.js';
 import { lightData } from '../src/engine/mech3d/line.js';
 import { loadTable } from './l2-util.mjs';
@@ -161,5 +161,12 @@ const same = (a, b) => a.length === b.length && a.every((v, k) => v === b[k]);
   ok(same(a.acc, J.accs[0]), '채운 장면의 결과 = 전부 보낸 장면과 같음');
   host.handle({ type: 'drop' });
   ok(sc('n3', [null]).needMech === true, 'drop 뒤에는 든 것이 없음');
+}
+{ // 확산면 = 전체 각도, 광택면 = ±보는 각도(2026-11-30 사용자) — 확산 = 부품 안 산란(Milky·반투과) 또는 백색 확산 반사 표면
+  const fin = { '0|1': 'gloss', '1|1': 'gloss', '2|1': 'whiteDiffuse', '3|1': 'gloss', '4|1': 'metal' };
+  const S = { optics: [{ transmissive: true, mus: 2 }, { transmissive: true, mus: 0 }, { transmissive: false }, { transmissive: false }, { transmissive: false }],
+    finishOfFace: (p, f) => ({ kind: fin[`${p}|${f}`] }) };
+  const W = wideFaces(S, { faces: [0, 1, 2, 3, 4].map((part) => ({ part, face: 1 })) });
+  ok([...W].sort().join(',') === '0|1,2|1', `확산 관측면 = Milky(산란) · 백색 확산 반사 → ${[...W].join(',')} (투명·광택·금속 빠짐)`);
 }
 done();

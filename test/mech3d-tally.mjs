@@ -99,6 +99,11 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
   ok(a.onCross(0, 1, 40, 3, 2, 0, 0, -1, 1, 2, true) === true && sum(a) === 2, '들어가며 통과 = 셈(같은 규칙)');
   ok(!a.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false) && !a.onCross(0, 1, 40, 3, 2, 0.8, 0, -0.6, 1, 4, true) && sum(a) === 2, '보는 각도 밖은 양쪽 다 안 셈');
   ok(!a.onCross(0, 0, 40, 3, 2, 0, 0, 1, 1, 5, false) && sum(a) === 2, '다른 면은 안 셈');
+  // 확산면 = 전체 각도, 광택면 = ±보는 각도(2026-11-30 사용자: 확산면과 광택면에서 퍼짐이 다르게 보이는 게 현실적)
+  const dw = makeAccumulator(G, line, obs, null, { wide: new Set(['0|1']) });
+  ok(dw.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false) === true && sum(dw) === 1, '확산면: 보는 각도 밖(53°)도 셈');
+  const dg = makeAccumulator(G, line, obs, null, { wide: new Set(['0|0']) });
+  ok(!dg.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false) && sum(dg) === 0, '광택면(확산 목록에 없음): 보는 각도 밖은 안 셈');
   const f = makeAccumulator(G, line, { ...obs, dist: 10 });
   ok(f.onCross(0, 1, 50, 3, 2, 0.5, 0, Math.sqrt(0.75), 1, 6, false) === true, '거리: 나가는 빛은 앞으로 평면까지(모든 각도)');
   ok(f.onCross(0, 1, 50, 3, 2, 0, 0, -1, 1, 7, true) === true && sum(f) === 2, '거리: 들어오는 빛은 지나온 평면에서(같은 평면)');
