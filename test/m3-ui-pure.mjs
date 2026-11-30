@@ -1841,6 +1841,7 @@ done();
   renderPartProps(el, M, sel, [], {});
   const surf = html.slice(html.indexOf('표면 상태'));
   say((html.match(/data-m3-finishr="part"/g) ?? []).length === 1 && /data-m3-finishr="part"/.test(surf) && /value="82"/.test(surf) && /max="85"/.test(surf) && /최대 85%/.test(surf), '불투명: 표면 상태에 반사율 칸 1개(값 82 · 최대 85%)');
+  say(/data-m3-finish="part"/.test(surf) && /value="gloss"[^>]*>광택</.test(surf) && /value="whiteDiffuse" selected/.test(surf), '반사 소재 부품도 표면 종류 고르기(광택·확산 등, 2026-11-30 사용자: 면 특성 차이가 표현돼야)');
   renderPartProps(el, M, { ...sel, admin: true }, [], {});
   say((html.match(/data-m3-finishr="part"/g) ?? []).length === 1, '관리자 모드에서도 반사율 칸 1개');
 }
