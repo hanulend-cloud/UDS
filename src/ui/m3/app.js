@@ -13,7 +13,7 @@ import { mountSplit, mountColSplit } from './pane-split.js';
 import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, findPcbParts } from '../../engine/mech3d/led-detect.js';
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
 import { partName, partNames, setPartMaterial, setPartMaterialParam, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
-import { lineFromData, lightData, obsDirection, widthDirection } from '../../engine/mech3d/line.js';
+import { lineFromData, lightData, obsDirection, widthDirection, ledRowAxis } from '../../engine/mech3d/line.js';
 import { tallyGeometry, tallyStats, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE, obsDist } from '../../engine/mech3d/tally.js';
 import { isUntraced, tracedParts } from '../../engine/mech3d/scene3d.js';
 import { bounds } from '../../engine/mech3d/mesh.js';
@@ -369,7 +369,8 @@ async function refreshLine() {
   const parts = L.rawParts(getMech3d().parts);
   try {
     const dir = O.dir ?? obsDirection(parts, O.faces);
-    const r = await pool.call(pool.worker(0), { type: 'line', parts, faces: O.faces, dir });
+    let axis = null; try { axis = ledRowAxis(L.currentEmitters(st.mspec, null).map((e) => e.pos)); } catch { axis = null; }   // 넓은 판 관측면 = LED 배열 방향이 길이(2026-11-30)
+    const r = await pool.call(pool.worker(0), { type: 'line', parts, faces: O.faces, dir, axis });
     if (A?.store === st && key === A.lineKey) { S.line = lineFromData(r.lineData); afterLine(); }
   } catch (e) {
     if (A?.store === st && key === A.lineKey) { S.line = null; S.lineErr = `라인 인식 실패: ${e.message}`; afterLine(); }

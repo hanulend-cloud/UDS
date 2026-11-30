@@ -650,7 +650,43 @@ export function lineFromData(data) {
   return { kind, closed, length, width, branched: data.branched, frame: F, data, inside, boundaryDist, toSW, fromSW, tangentAt, to2D, to3D, normalAt, mapSW };
 }
 
-export function recognizeLine(parts, faces, dir) {
+// LED 가 늘어선 방향(3D 주축) — 판 관측면의 길이 방향 힌트. 점 2개 미만 또는 모두 한 점 = null
+export function ledRowAxis(pts) {
+  if (!pts || pts.length < 2) return null;
+  const c = [0, 1, 2].map((k) => pts.reduce((a, p) => a + p[k], 0) / pts.length), M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const p of pts) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) M[a][b] += (p[a] - c[a]) * (p[b] - c[b]);
+  let v = [1, 0.7, 0.3];
+  for (let it = 0; it < 60; it++) { const u = M.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]), l = Math.hypot(...u); if (l < 1e-12) return null; v = u.map((x) => x / l); }
+  return v;
+}
+// 넓은 판 → 곧은 라인(data.plate). 길이 방향 t: axis(3D)를 보는 면에 투영(축에 2° 이내면 축에 맞춤), 없으면 면 화소의 주축.
+// s = t 방향 범위, 폭 = 그 수직 방향 범위(가운데 = w 0). 래스터(구멍 포함 원래 마스크)는 그대로 → 집계는 판 모양 그대로
+function plateLine(R, dt, F, hMin, axis) {
+  const { nx, ny, mask, cell } = R; let n = 0, mx = 0, my = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (mask[j * nx + i]) { mx += R.x0 + (i + 0.5) * cell; my += R.y0 + (j + 0.5) * cell; n++; }
+  if (!n) throw new Error(ERR_SHORT);
+  mx /= n; my /= n;
+  let tx = 0, ty = 0;
+  if (axis) { tx = dot(axis, F.u); ty = dot(axis, F.v); }
+  if (Math.hypot(tx, ty) < 1e-6) {
+    let sxx = 0, syy = 0, sxy = 0;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (mask[j * nx + i]) { const x = R.x0 + (i + 0.5) * cell - mx, y = R.y0 + (j + 0.5) * cell - my; sxx += x * x; syy += y * y; sxy += x * y; }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); tx = Math.cos(th); ty = Math.sin(th);
+  }
+  { const l = Math.hypot(tx, ty); tx /= l; ty /= l; const snap = Math.sin((2 * Math.PI) / 180); if (Math.abs(ty) < snap) { tx = Math.sign(tx) || 1; ty = 0; } else if (Math.abs(tx) < snap) { ty = Math.sign(ty) || 1; tx = 0; } }
+  let s0 = Infinity, s1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (!mask[j * nx + i]) continue;
+    for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {   // 화소 모서리까지(판 끝 = 셀 경계)
+      const x = R.x0 + (i + ox) * cell - mx, y = R.y0 + (j + oy) * cell - my, s = x * tx + y * ty, w = tx * y - ty * x;
+      if (s < s0) s0 = s; if (s > s1) s1 = s; if (w < w0) w0 = w; if (w > w1) w1 = w;
+    }
+  }
+  const wc = (w0 + w1) / 2, a = [mx + s0 * tx - wc * ty, my + s0 * ty + wc * tx];
+  const data = { kind: 'line', closed: false, branched: false, plate: true, frame: F, hMin, width: w1 - w0, raster: { x0: R.x0, y0: R.y0, cell, nx, ny, mask, dt, bounds: R.bounds }, pts: Float64Array.from([a[0], a[1], a[0] + (s1 - s0) * tx, a[1] + (s1 - s0) * ty]), a, t: [tx, ty], length: s1 - s0 };
+  return lineFromData(data);
+}
+export function recognizeLine(parts, faces, dir, { axis = null } = {}) {
   { const c = cylinderData(parts, faces); if (c) return lineFromData(c); }
   const F = viewFrame(dir), { tris, hMin } = project(parts, faces, F);
   if (!tris.length) throw new Error('관측면이 선택되지 않음');
@@ -669,7 +705,8 @@ export function recognizeLine(parts, faces, dir) {
   const closed = openings === 1, RC = small.size ? { ...R, mask: maskC } : R, dtC = small.size ? distanceTransform(RC) : dt;
   let area = 0, dtMax = 0; for (let k = 0; k < dtC.length; k++) if (maskC[k]) { area++; if (dtC[k] > dtMax) dtMax = dtC[k]; }
   area *= cell * cell;
-  if (area / (2 * dtMax * cell) ** 2 < 1.5) throw new Error(ERR_SHORT);   // 가로세로비 < 1.5: 판·덩어리·너무 짧은 조각(세선화 전에 거름)
+  // 가로세로비 < 1.5 = 넓은 판(2026-11-30 사용자: 넓은 판도 관측면으로) — 곧은 라인으로: 길이 = LED 가 늘어선 방향(axis), 없으면 판의 긴 쪽. 고리(구멍)는 그대로 오류
+  if (area / (2 * dtMax * cell) ** 2 < 1.5) { if (closed) throw new Error(ERR_SHORT); return plateLine(R, dt, F, hMin, axis); }
   const sk = thin(RC);
   minimal8(sk, R.nx, R.ny);
   prune(sk, R.nx, R.ny, dtC, 1.2, dtMax);

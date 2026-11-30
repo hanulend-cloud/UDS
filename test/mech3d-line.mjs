@@ -1,5 +1,5 @@
 // 라인 인식(V3D-5): node test/mech3d-line.mjs
-import { recognizeLine, obsDirection, lineFromData, lightData, widthDirection } from '../src/engine/mech3d/line.js';
+import { recognizeLine, obsDirection, lineFromData, lightData, widthDirection, ledRowAxis } from '../src/engine/mech3d/line.js';
 import { topFaceMesh, cylinderSideMesh, rectTris, annulusTris, rng, ok, done } from './mech3d-util.mjs';
 
 const faces = [{ part: 0, face: 1 }];
@@ -100,11 +100,27 @@ for (const deg of [30, 90, 120, 180]) {   // C1/C2: 열린 호 R30 폭 6
   try { recog([...rectTris(0, 0, 50, 6), ...rectTris(0, 20, 50, 26)]); } catch (e) { msg = e.message; }
   ok(/떨어져/.test(msg), `떨어진 두 면 → 오류: ${msg || '(없음)'}`);
 }
-{   // I4: 300×300 판 → 5 s 안에 거부
-  const t0 = performance.now(); let msg = '';
-  try { recog(rectTris(0, 0, 300, 300)); } catch (e) { msg = e.message; }
+{   // I4: 300×300 판 → 5 s 안에 판(plate)으로 인식(2026-11-30 사용자: 넓은 판도 관측면으로 — 전에는 거부)
+  const t0 = performance.now(); let L = null, msg = '';
+  try { L = recog(rectTris(0, 0, 300, 300)); } catch (e) { msg = e.message; }
   const dt = (performance.now() - t0) / 1000;
-  ok(/띠/.test(msg) && dt <= 5, `300×300 판 → 오류 ${dt.toFixed(2)}s: ${msg || '(없음)'}`);
+  ok(L && L.data.plate && L.kind === 'line' && Math.abs(L.length - 300) < 1 && Math.abs(L.width - 300) < 1 && dt <= 5, `300×300 판 → 판 ${dt.toFixed(2)}s: ${L ? `길이 ${L.length.toFixed(1)} × 폭 ${L.width.toFixed(1)}` : msg}`);
+}
+{   // 넓은 판(2026-11-30 사용자) — 길이 방향 = LED 가 늘어선 방향(hint), 없으면 판의 긴 쪽. 면 안 점의 (s,w) 가 판 좌표와 맞음
+  const plate = [topFaceMesh(rectTris(0, 0, 80, 100))];
+  const a = recognizeLine(plate, faces, [0, 0, 1]);
+  ok(a.data.plate && Math.abs(a.length - 100) < 0.5 && Math.abs(a.width - 80) < 0.5 && Math.abs(Math.abs(a.tangentAt(0)[1]) - 1) < 1e-6, `힌트 없음: 긴 쪽(y) = 길이 ${a.length.toFixed(1)} × 폭 ${a.width.toFixed(1)}`);
+  const b = recognizeLine(plate, faces, [0, 0, 1], { axis: [1, 0.02, 0] });
+  ok(b.data.plate && Math.abs(b.length - 80) < 0.5 && Math.abs(b.width - 100) < 0.5 && Math.abs(Math.abs(b.tangentAt(0)[0]) - 1) < 1e-6, `LED 방향 x: 길이 ${b.length.toFixed(1)} × 폭 ${b.width.toFixed(1)} (축에 맞춰 반올림)`);
+  const [s, w] = b.toSW(...b.to2D([40, 50, 0])); ok(Math.abs(s - 40) < 0.5 && Math.abs(w) < 0.5, `판 가운데 = (s ${s.toFixed(2)}, w ${w.toFixed(2)}) ≈ (40, 0)`);
+  ok(b.inside(...b.to2D([10, 90, 0])) && !b.inside(...b.to2D([90, 50, 0])), '판 안/밖');
+  const ringT = recognizeLine([topFaceMesh(annulusTris(0, 0, 33, 39))], faces, [0, 0, 1]);
+  ok(!ringT.data.plate && ringT.closed && Math.abs(ringT.length - 2 * Math.PI * 36) < 2, '띠·링은 그대로(판 아님)');
+  const bar = recognizeLine([topFaceMesh(rectTris(0, 0, 100, 6))], faces, [0, 0, 1], { axis: [0, 1, 0] });
+  ok(!bar.data.plate && Math.abs(bar.length - 100) < 0.5, '띠는 LED 방향 힌트와 상관없이 그대로');
+  const ax = ledRowAxis([[0, 0, 5], [10, 1, 5], [20, -1, 5], [30, 0, 5]]);
+  ok(ax && Math.abs(Math.abs(ax[0]) - 1) < 0.01, `LED 배열 방향 = 주축(x) ${ax?.map((v) => v.toFixed(3))}`);
+  ok(ledRowAxis([[1, 2, 3]]) === null && ledRowAxis([]) === null, 'LED 1개 이하 = 방향 없음');
 }
 {   // I3: path 종류 JSON 왕복 + 가벼운 data
   const L = recog([...rectTris(0, 0, 60, 6), ...rectTris(54, 6, 60, 46)]);
