@@ -12,6 +12,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { coneWins } from './m3/led-select.js';   // 3D 클릭: 원뿔 vs 부품(PCB 우선)
+import { obsPickWins } from './m3/obs-pick.js';   // 3D 클릭: 관측면은 가장 가까운 면일 때만
 
 const KIND_COLOR = { milky: 0xf072aa, clear: 0x2a93fb, whiteTrans: 0xf2efe6, opaque: 0x8a909c, pcb: 0x2f6b3a, led: 0xffcf3f };
 const KIND_OPACITY = { milky: 0.85, clear: 0.35, whiteTrans: 0.95, opaque: 1, pcb: 1, led: 1 };
@@ -406,7 +407,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     }
     if (!pos.length) return null;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: OBS_HI, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: OBS_HI, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide }));   // 앞 부품에 가려짐(2026-11-30)
     m.renderOrder = 3; return m;
   }
   // "관측면" 글자 — 빛 방향 화살표 끝(가려도 보임)
@@ -618,8 +619,9 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       g.setAttribute('position', new THREE.BufferAttribute(geom.positions, 3));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geom.positions.length).fill(0.45), 3));
       g.setIndex(new THREE.BufferAttribute(geom.triangles, 1));
+      // 깊이 검사 켬(2026-11-30 사용자: 앞 부품이 있어도 관측면만 보임) — 불투명 부품은 가리고, 투명 부품은 깊이를 안 써서 그 위엔 그대로 보임
       // transparent: three.js 는 투명 목록을 불투명 목록 뒤에 그리므로, 불투명이면 renderOrder 와 상관없이 투명 부품(확산판)이 색지도를 덮는다
-      obsMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, clippingPlanes: clip, transparent: true, depthTest: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      obsMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, clippingPlanes: clip, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
       obsMesh.renderOrder = 2.5;
       obsDir = geom.dir ?? null; liftObs(); obsMesh.visible = obsShow;
       scene.add(obsMesh);
@@ -787,7 +789,8 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.isPrimary) down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointercancel', () => { down = null; });
-  // 관측면은 가려도 보이게 그리므로(앞 부품 위에 덧그림) 클릭도 앞 부품을 뚫고 잡는다 — 관측면 채움(양면)과 광선 교차(단면에 잘린 쪽 제외)
+  // 관측면 채움(양면, 가상 관측면 포함)과 광선 교차(단면에 잘린 쪽 제외). 관측면으로 잡을지는 obsPickWins — 가장 가까운 면이 관측면일 때만(2026-11-30)
+  const ppFace = (pp) => (pp ? { part: pp.part, face: partsRef[pp.part]?.faceIds?.[pp.tri], t: pp.t } : null);
   const obsHitOf = () => {
     if (!obsShow || !obsFillMesh) return null;
     return ray.intersectObject(obsFillMesh, false).find((x) => !clip.length || clip[0].distanceToPoint(x.point) >= 0) ?? null;
@@ -805,7 +808,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const pp = pickPart(null), cone = ray.intersectObjects([...coneMeshes].reverse(), false)[0], ch = coneWins(pp, cone, isPcb) ? cone : null;
     const led = ch ? ch.object.userData.nums[Math.floor(ch.faceIndex / CONE_SEG)] : null;
     const hp = pp ? pp.part : null;
-    onContext({ obs: !ch && !!obsHitOf(), part: hp, face: hp != null ? partsRef[hp]?.faceIds?.[pp.tri] ?? null : null, led, x: e.clientX, y: e.clientY });
+    onContext({ obs: !ch && obsPickWins(ppFace(pp), obsSet, obsHitOf()), part: hp, face: hp != null ? partsRef[hp]?.faceIds?.[pp.tri] ?? null : null, led, x: e.clientX, y: e.clientY });
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) { down = null; return; }
@@ -819,7 +822,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const ch = pickable ? null : ray.intersectObjects([...coneMeshes].reverse(), false)[0];
     if (coneWins(pp, ch, isPcb)) { onPick({ part: null, face: null, led: ch.object.userData.nums[Math.floor(ch.faceIndex / CONE_SEG)] }); return; }
     const add = e.shiftKey || e.ctrlKey || e.metaKey;   // Shift(Ctrl)+클릭 = 여러 개 고르기(끌면 화면 이동) — 2026-11-06
-    if (!pickable && !add && obsHitOf()) { onPick({ obs: true }); return; }   // 관측면 클릭 = 관측면 선택(앞 부품에 가려도)
+    if (!pickable && !add && obsPickWins(ppFace(pp), obsSet, obsHitOf())) { onPick({ obs: true }); return; }   // 관측면을 눌렀을 때만 관측면(2026-11-30 사용자) — 같은 부품의 다른 면·앞 부품은 부품 선택
     // 선택 모드(pickable 지정)에서는 클릭 광선도 넘긴다 — 빈 곳 클릭이어도 { part: null, face: null, ray } (가까운 LED 맞춤용)
     const rr = { o: ray.ray.origin.toArray(), d: ray.ray.direction.toArray() };
     // 클릭 깊이의 화소당 mm(LED 맞춤 반경용) — 정투영은 깊이와 무관

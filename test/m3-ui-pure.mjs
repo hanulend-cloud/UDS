@@ -1007,7 +1007,11 @@ done();
 { // three.js 는 불투명 목록을 먼저, 투명 목록을 나중에 그린다 — 색지도가 불투명 목록이면 renderOrder 와 상관없이 투명 부품(확산판)이 위를 덮어 분포가 안 보임
   const { readFileSync } = await import('node:fs'), view = readFileSync(new URL('../src/ui/mech3d-view.js', import.meta.url), 'utf8');
   const mat = view.match(/obsMesh = new THREE\.Mesh\(g, new THREE\.MeshBasicMaterial\(\{([^}]*)\}/)?.[1] ?? '';
-  console.log(/transparent:\s*true/.test(mat) ? 'PASS 관측면 색지도: 투명 부품 위에 그림' : (process.exitCode = 1, `FAIL 관측면 색지도 재질 ${mat}`)); }
+  console.log(/transparent:\s*true/.test(mat) ? 'PASS 관측면 색지도: 투명 부품 위에 그림' : (process.exitCode = 1, `FAIL 관측면 색지도 재질 ${mat}`));
+  // 앞에 다른 부품이 있으면 가려져야(2026-11-30 사용자: 관측면만 보이는 문제) — 깊이 검사 켬. 투명 부품은 깊이를 안 써서 그 위엔 그대로 보임
+  const hi = view.match(/function obsFill[\s\S]*?MeshBasicMaterial\(\{([^}]*)\}/)?.[1] ?? '';
+  const okD = !/depthTest:\s*false/.test(mat) && !/depthTest:\s*false/.test(hi);
+  console.log(okD ? 'PASS 관측면 색지도·강조: 앞 부품에 가려짐(깊이 검사)' : (process.exitCode = 1, 'FAIL 관측면 색지도·강조가 앞 부품을 뚫고 보임(depthTest false)')); }
 { // 구성 트리(2026-11-12 화면 다시 그리기 3단계): 관측면·부품·광원 = 같은 단계 묶음(아이콘·개수) · 광원은 처음 접힘(접혀도 LED 개수 보임)
   const okG = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
   const { treeNodes: tn, treeHtml: th, treeHead: hd } = await import('../src/ui/m3/feature-tree.js');
