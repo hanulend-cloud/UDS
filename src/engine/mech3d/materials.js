@@ -76,7 +76,7 @@ export const PART_KINDS = {
 
 export const FINISH_KINDS = {
   gloss: { label: '광택', hasR: false },
-  specular: { label: '광택면 (정반사)', hasR: true, R: 0.85 },   // 2026-11-30 사용자: 광택 100% = 반사된 빛이 모두 정반사(거울처럼 LED 상이 비침)
+  specular: { label: '광택면 (정반사)', hasR: true, R: 0.85, max: 0.99 },   // max = 종류 상한(2026-11-30 사용자: 완전 거울 100% 막음 — partFinishEdit)   // 2026-11-30 사용자: 광택 100% = 반사된 빛이 모두 정반사(거울처럼 LED 상이 비침)
   whiteDiffuse: { label: '백색 확산 반사', hasR: true, R: 0.85 },
   metal: { label: '금속 증착·크롬', hasR: true, R: 0.88 },
   black: { label: '흑색', hasR: true, R: 0.05 },

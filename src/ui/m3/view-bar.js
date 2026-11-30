@@ -10,3 +10,10 @@ export function viewBarHtml() {
     + `<div class="m3-vb-g">${b('data-fit', '⤢ 맞춤', '지금 보이는 도면 전체를 창에 맞춤 — 보는 방향은 그대로 (F)')}${b('data-xray', '투시', '전체 부품 반투명 — 속 구조를 봄', 'false')}${b('data-lines', '선', '면을 감추고 부품마다 다른 색의 외곽선만 표시 — 부품 구조 확인', 'false')}${b('data-paths', '광경로', '광경로 화살표 켜기/끄기', 'false')}${b('data-obs', '관측면', '관측면 표시(테두리·화살표·색지도) 보이기/감추기 — 관측면을 고를 때는 늘 보임', 'true')}</div>`
     + `<div class="m3-vb-g">${b('data-theme-toggle', '', '화면 밝게/어둡게(3D 배경 포함)', 'false')}</div>`;
 }
+// 보기 단추 막대가 캔버스 오른쪽을 덮는 폭 px(순수, 2026-11-30 사용자: 맞춤을 해도 도면 오른쪽이 단추에 가려짐) — 3D 화면 중심·맞춤은 남은 왼쪽 영역 기준.
+// 막대 없음·숨김·안 겹침 = 0, 여백 8px, 좁은 창은 캔버스 폭의 40% 까지만
+export function rightInset(cv, bar) {
+  if (!cv || !bar || !(bar.width > 0)) return 0;
+  if (bar.left >= cv.right || bar.right <= cv.left || bar.top >= cv.bottom || bar.bottom <= cv.top) return 0;
+  return Math.round(Math.min(cv.right - bar.left + 8, cv.width * 0.4));
+}

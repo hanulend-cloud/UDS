@@ -169,4 +169,20 @@ const same = (a, b) => a.length === b.length && a.every((v, k) => v === b[k]);
   const W = wideFaces(S, { faces: [0, 1, 2, 3, 4].map((part) => ({ part, face: 1 })) });
   ok([...W].sort().join(',') === '0|1,2|1', `확산 관측면 = Milky(산란) · 백색 확산 반사 → ${[...W].join(',')} (투명·광택·금속 빠짐)`);
 }
+{ // 광경로 반사 부품(2026-11-30 사용자: 광경로에 각 부품 이름) — 대표 광자가 불투명 부품에서 반사한 자리 refl = [[부품, 점 번호]]
+  const { buildSceneMesh } = await import('../src/engine/mech3d/runtime.js');
+  const { composeScene } = await import('../src/engine/mech3d/job.js');
+  const { recognizeLine } = await import('../src/engine/mech3d/line.js');
+  const { tallyGeometry } = await import('../src/engine/mech3d/tally.js');
+  const { defaultPart, setPartMaterial, setPartMaterialParam, setPartFinish } = await import('../src/engine/mech3d/materials.js');
+  const { boxMesh } = await import('./mech3d-util.mjs');
+  const plate = boxMesh(0, 0, 0, 100, 6, 2), floor = boxMesh(-20, -20, -6, 140, 46, 1), faces = [{ part: 0, face: 1 }];
+  const mspec = { ...fx.mspec, parts: [setPartMaterialParam(setPartMaterial(defaultPart(0, '판', 1), 'milky'), 'milky', 3), setPartFinish(setPartMaterial(defaultPart(1, '바닥', 1), 'opaque'), null, { kind: 'whiteDiffuse', R: 0.95 })] };
+  const rt = buildSceneMesh('r', [plate, floor]), line = recognizeLine([plate], faces, [0, 0, 1]), G = tallyGeometry(line, fx.obs);
+  const S = composeScene({ rt, mspec, ledParts: null, table, db: null, line });
+  const r = samplePath({ S, line, obs: fx.obs, G, emitters: [fx.emitters[2]], ledSpec: fx.ledSpec, want: 'R:0', nMech: 2, seed: 3, N: 2000 });
+  const fl = r?.refl?.find(([q]) => q === 1);
+  ok(r && fl && Math.abs(r.pts[fl[1]][2] + 5) < 1e-6, `반사 부품 = 바닥(부품 1) · 반사점 z ${fl ? r.pts[fl[1]][2].toFixed(2) : '-'}`);
+  ok(r.refl.every(([q]) => q < 2), '반사 부품도 기구 부품만(nMech 미만)');
+}
 done();

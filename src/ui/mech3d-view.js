@@ -12,7 +12,8 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { coneWins } from './m3/led-select.js';   // 3D 클릭: 원뿔 vs 부품(PCB 우선)
-import { obsPickWins } from './m3/obs-pick.js';   // 3D 클릭: 관측면은 가장 가까운 면일 때만
+import { obsPickWins } from './m3/obs-pick.js';
+import { declutter } from './m3/label-declutter.js';   // 3D 글자 겹침 풀기   // 3D 클릭: 관측면은 가장 가까운 면일 때만
 
 const KIND_COLOR = { milky: 0xf072aa, clear: 0x2a93fb, whiteTrans: 0xf2efe6, opaque: 0x8a909c, pcb: 0x2f6b3a, led: 0xffcf3f };
 const KIND_OPACITY = { milky: 0.85, clear: 0.35, whiteTrans: 0.95, opaque: 1, pcb: 1, led: 1 };
@@ -22,7 +23,7 @@ const SEL_TINT = new THREE.Color(0xffb020), FACE_COLOR = new THREE.Color(0xff5a3
 const VIEW_DIR = { top: [0, -1e-3, 1], front: [0, -1, 0], side: [1, 0, 0], iso: [0.7, -1.1, 0.9], bottom: [0, -1e-3, -1], back: [0, 1, 0], side2: [-1, 0, 0] };   // bottom·back·side2 = 반대쪽(2026-11-06)
 const SECTION_N = { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, -1] };   // 단면: 좌표 ≤ pos 쪽만 남김
 
-export function createMech3dView(canvas, { onPick, onContext = null, gizmo = null, onLost = null, onInteract = null }) {
+export function createMech3dView(canvas, { onPick, onContext = null, gizmo = null, onLost = null, onInteract = null, rightInset = null }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   // 그래픽 메모리 부족 등으로 3D 문맥이 끊기면 화면이 빈 채로 남음 — 알려서 원인을 보이게(2026-11-06)
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onLost?.(); });
@@ -39,7 +40,9 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   // orthoHalf = 모델 외곽 구가 들어가는 정투영 반높이(가로가 좁으면 resize 에서 ÷ 가로세로비로 키움 — 시안의 aspect 맞춤)
   let camera = persp, viewName = 'iso', model = { c: new THREE.Vector3(), r: 10 }, orthoHalf = 10;
   // 숨은 캔버스(폭 0)에서는 1 — 이때 맞춤은 pendingFit 으로 미뤘다가 첫 표시(resize) 때 다시 한다
-  const aspect = () => (canvas.clientWidth > 0 ? canvas.clientWidth / (canvas.clientHeight || 400) : 1);
+  // 오른쪽을 덮는 보기 단추 막대 폭(px, 2026-11-30 사용자: 맞춤을 해도 도면 오른쪽이 가려짐) — 화면 중심·맞춤은 남은 왼쪽 영역 기준(setViewOffset)
+  const inset = () => { const w = canvas.clientWidth, p = rightInset?.() ?? 0; return w > 0 && p > 0 && p < w * 0.5 ? p : 0; };
+  const aspect = () => (canvas.clientWidth > 0 ? (canvas.clientWidth - inset()) / (canvas.clientHeight || 400) : 1);   // 맞춤용 = 남은 영역 가로세로비
   let pendingFit = false;
   const hemi = new THREE.HemisphereLight(0xffffff, 0xa8b0bd, 1.25); scene.add(hemi);
   const amb = new THREE.AmbientLight(0xffffff, 0.9); scene.add(amb);   // 밝은 테마 주변광 — 어두운 테마는 낮춤   // 아래쪽 보조광: 밝은 테마는 밝게(측면이 검게 가라앉지 않게)
@@ -158,6 +161,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   const render = () => {
     if (pathItems.length) pathLayout();   // 광경로 화살표·글씨 = 화면 px 크기
     if (obsUi) obsLayout();
+    if (obsUi || pathItems.length) declutterLabels();   // 글자 겹침 풀기(2026-11-30 사용자) — 화면 px 기준, 관측면 글자는 그대로
     for (const d of [obsMinDot, obsMaxDot]) if (d?.visible) d.scale.setScalar(OBS_MIN_PX * worldPerPx(d.position));
     obsStart?.children.forEach((o) => { if (o.isSprite && obsStart.visible) o.scale.setScalar(o.userData.px * worldPerPx(o.position)); });   // '0' 글자 = 화면 크기 고정   // 화면 크기 고정(최저·최고 같은 크기)
     renderer.render(scene, camera);
@@ -205,12 +209,13 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     if (pendingFit) { pendingFit = false; setView(viewName); return; }   // 숨김 중 미룬 맞춤 — setView 가 resize 를 다시 부른다
     const dpr = window.devicePixelRatio || 1;
     renderer.setPixelRatio(lowRes ? Math.min(dpr, 1) : dpr); if (gz) gz.r.setPixelRatio(dpr);
-    const w = canvas.clientWidth, h = canvas.clientHeight || 400, a = w / h, half = orthoHalf / Math.min(1, a);
+    const w = canvas.clientWidth, h = canvas.clientHeight || 400, pad = inset(), a = (w - pad) / h, aT = (w + pad) / h, half = orthoHalf / Math.min(1, a);
     renderer.setSize(w, h, false);
     controls.handleResize();   // Trackball 은 화면 크기로 마우스 이동량을 잼
     for (const m of fatMats) m.resolution.set(w, h);   // 굵은 선(관측면 테두리) 두께 = 화면 px
-    persp.aspect = a; persp.updateProjectionMatrix();
-    ortho.left = -half * a; ortho.right = half * a; ortho.top = half; ortho.bottom = -half; ortho.updateProjectionMatrix();
+    // 가상 화면 = 캔버스 + 오른쪽 pad, 그중 오른쪽 w 만 그림 → 중심이 남은 영역(왼쪽 w − pad) 가운데로. pad 0 = 예전과 같음
+    persp.aspect = aT; ortho.left = -half * aT; ortho.right = half * aT; ortho.top = half; ortho.bottom = -half;
+    for (const c of [persp, ortho]) { if (pad > 0) c.setViewOffset(w + pad, h, pad, 0, w, h); else c.clearViewOffset(); c.updateProjectionMatrix(); }
     if (gz) gz.r.setSize(gizmo.clientWidth || 90, gizmo.clientHeight || 90, false);
     render();
   }
@@ -422,6 +427,33 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     o.label.scale.set(OBS_TEXT_PX * u * o.label.userData.aspect, OBS_TEXT_PX * u, 1);
     o.label.position.copy(o.base).addScaledVector(o.a, L + OBS_TEXT_PX * u);
   }
+  // 화면에서 겹치는 3D 글자(광경로 이름표·% · 관측면)를 아래로 밀어 풀기(2026-11-30 사용자: 가운데 글자가 겹쳐 관측면을 가림).
+  // 위치는 pathLayout·obsLayout 이 render 마다 새로 정하므로 밀린 양이 쌓이지 않음. 이름표의 지시선 시작점도 같이 옮김
+  function declutterLabels() {
+    const shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+    const items = [];
+    if (obsUi?.label && shown(obsUi.label)) items.push({ sp: obsUi.label, fixed: true });
+    for (const it of pathItems) {
+      if (it.pct) items.push({ sp: it.pct });
+      it.names?.labels.forEach((sp, j) => items.push({ sp, leader: it.names.leaders[j] }));
+    }
+    if (items.length < 2) return;
+    camera.updateMatrixWorld();
+    const W = canvas.clientWidth || 1, H = canvas.clientHeight || 1, rects = [], use = [];
+    for (const x of items) {
+      if (!shown(x.sp)) continue;
+      const v = x.sp.position.clone().project(camera); if (v.z > 1) continue;
+      const u = worldPerPx(x.sp.position);
+      rects.push({ x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H, w: x.sp.scale.x / u, h: x.sp.scale.y / u, fixed: !!x.fixed }); use.push({ ...x, u });
+    }
+    const dy = declutter(rects), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    dy.forEach((d, k) => {
+      if (!d) return;
+      const { sp, leader, u } = use[k], m = up.clone().multiplyScalar(-d * u);
+      sp.position.add(m);
+      if (leader) { const pa = leader.geometry.getAttribute('position'); pa.setXYZ(0, pa.getX(0) + m.x, pa.getY(0) + m.y, pa.getZ(0) + m.z); pa.needsUpdate = true; }
+    });
+  }
   function setDim(fn) { dim = fn; meshes.forEach((_, i) => colorize(i)); render(); }
   function setLines(on) { lines = !!on; meshes.forEach((_, i) => colorize(i)); render(); }
   function setObsShow(on) { obsShow = !!on; if (obsMesh) obsMesh.visible = obsShow; if (obsStart) obsStart.visible = obsShow && !!obsMesh; for (const d of [obsMinDot, obsMaxDot]) if (d) d.visible = obsShow && d.userData.on; if (lastOver) setOverlay(lastOver); else render(); }
@@ -447,7 +479,9 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       for (const hd of it.heads) { const u = worldPerPx(hd.tip) * HEAD_PX; hd.mesh.scale.setScalar(u); hd.mesh.position.copy(hd.tip).addScaledVector(hd.dir, -u / 2); }
       for (const dt of it.dots) dt.mesh.scale.setScalar(worldPerPx(dt.at) * DOT_PX);
       if (it.names) {
-        const { V, n, ax, sd, labels, leaders } = it.names, u = worldPerPx(V[0]);
+        const { V, n, sd, labels, leaders } = it.names, u = worldPerPx(V[0]);
+        // 이름표 사다리 = 경로가 나아가는 쪽으로(2026-11-30: 관측 방향이 아래(−z)인 면이면 이름표가 경로 반대쪽으로 쌓여 LED 아래로 빠졌음)
+        const ax = n > 1 && V[n - 1].clone().sub(V[0]).dot(it.names.ax) < 0 ? it.names.ax.clone().negate() : it.names.ax;
         const base = V[0].clone().addScaledVector(sd, -SIDE_PX * u), span = Math.max(V[0].distanceTo(V[n - 1]), LADDER_PX * u * (n - 1));
         labels.forEach((sp, j) => {
           sp.scale.set(NAME_PX * u * sp.userData.aspect, NAME_PX * u, 1);

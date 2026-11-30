@@ -33,6 +33,10 @@ const card = (o) => autoCardHtml(o) + ['milky', 'leds', 'shape', 'housing', 'hei
   ok(!N.some((n) => n.id === 'leds') && /인식 중$/.test(N.find((n) => n.id === 'obs').badge) && N.find((n) => n.id === 'light').badge === '지정 안 함', '광원 없음 → LED 노드 없음, 라인 인식 중');
   const N2 = treeNodes({ ...M, observe: defaultObserve() }, { node: null, line: null });
   ok(N2.find((n) => n.id === 'obs').badge === '미지정 — 클릭', '관측면 없음 → 미지정'); }
+{ // 저장된 LED STEP 을 다시 읽는 중(2026-11-30 점검: 예제 불러올 때 'LED 0개'·'광원을 지정하세요'가 잠깐 뜸) — 불러오는 중으로
+  const ML = { ...M, light: { ...defaultLight(), kind: 'step', step: { name: 'led.stp', ref: { part: 0 }, leds: [], excluded: [], pcb: -1, emitters: [] } } };
+  const b = (S) => treeNodes(ML, { node: null, line: null, ...S }).find((n) => n.id === 'light').badge;
+  ok(b({ ledLoading: true }) === 'LED 불러오는 중…' && b({}) !== 'LED 불러오는 중…', `LED STEP 읽는 중 배지: ${b({ ledLoading: true })}`); }
 ok(partBadge(setPartMaterial(defaultPart(0, 'p', 1), 'clear')).startsWith('투명 '), '투명 부품 배지 = 투명 + 투과율');
 { const N = treeNodes({ ...M, light: { ...defaultLight(), kind: 'manual', manual: { ...defaultLight().manual, pitch: 11.6000001 } } }, { node: null, line: { kind: 'zigzag', closed: false, length: 99.6, width: 7.4 } });
   ok(N.find((n) => n.id === 'leds').badge === '피치 11.6' && N.find((n) => n.id === 'obs').badge === '100×7 mm', `피치 반올림 · 모르는 라인 종류: ${N.find((n) => n.id === 'leds').badge} / ${N.find((n) => n.id === 'obs').badge}`); }
@@ -1976,3 +1980,8 @@ done();
 { const rp = (await import('node:fs')).readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8');
   const say = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
   say(!/data-r="unit"/.test(rp) && /PAL_SELECT\('data-big-pal'\)\}<select data-big-unit/.test(rp) && /\[data-big-unit\]'\)\.onchange/.test(rp), '단위 고르기 = 큰 창 2D 그림의 색상 고르기 바로 옆'); }
+{ // 광 효율 뜻(2026-11-30 사용자: 효율이 무엇 기준인지 설명) — 툴팁에 기준(관측면 빛 ÷ LED 방출, 확산면 = 모든 각도)
+  const { readFileSync } = await import('node:fs'), rp = readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8');
+  const t = rp.match(/data-u="eff"[^>]*title="([^"]*)"/)?.[1] ?? '';
+  console.log(/LED 방출/.test(t) && /확산/.test(t) && /보는 각도/.test(t) ? 'PASS 광 효율 툴팁 = 기준 설명' : (process.exitCode = 1, `FAIL 광 효율 툴팁 없음/부족: ${t}`));
+}

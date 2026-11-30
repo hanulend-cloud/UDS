@@ -70,7 +70,8 @@ export function treeNodes(M, S, lay, leds = []) {
   const n = L.kind === 'none' ? 0 : vt && !failed ? (lay?.virtual ? lay.leds.length : nr(vt)) : L.kind === 'step' ? (L.step?.leds ?? []).filter((i) => !ex.includes(i)).length : nr(L.manual);
   const ledPicked = S.node === 'leds' || !!S.node?.startsWith?.('led:'), lightShut = L.kind !== 'none' && fold('light', !ledPicked),   // 기본 접힘, LED 를 고르면 펼쳐 보임(직접 접고 편 것이 우선)
     lightKind = L.kind === 'step' && L.step?.fromMech ? '3D 도면' : { none: '지정 안 함', step: 'LED STEP', manual: '직접 배치' }[L.kind];
-  node('light', '광원', lightShut ? `LED ${n}개` : lightKind, false, '', L.kind === 'step' ? (S.hideLeds ? 'off' : 'on') : undefined, { grp0: true, icon: 'light', ...(L.kind !== 'none' ? { fold: lightShut ? 'closed' : 'open' } : {}) });
+  // LED STEP 을 다시 읽는 중이면 'LED 0개' 대신(2026-11-30 점검: 예제 불러올 때 잠깐 0개로 보였음)
+  node('light', '광원', L.kind === 'step' && S.ledLoading ? 'LED 불러오는 중…' : lightShut ? `LED ${n}개` : lightKind, false, '', L.kind === 'step' ? (S.hideLeds ? 'off' : 'on') : undefined, { grp0: true, icon: 'light', ...(L.kind !== 'none' ? { fold: lightShut ? 'closed' : 'open' } : {}) });
   if (L.kind !== 'none' && !lightShut) {
     const pit = (p) => (p > 0 ? `피치 ${+(+p).toFixed(1)}` : '균등');
     const chg = S.ledChange?.changed ? S.ledChange : null;

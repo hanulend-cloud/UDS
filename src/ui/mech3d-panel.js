@@ -35,7 +35,7 @@ function finishRow(f, scope, allowInherit, lim = null, material = null, base = n
   const kinds = finishKindsFor(material), k = f ? kinds[f.kind] : null, limTxt = lim && k?.hasR && f.kind === lim.kind ? ` <span class="mut">${lim.entry.special ? '특수 처리' : '소재'} 상한 ${pct(lim.max)}%</span>` : '';
   return `<div class="m3-row"><label>${scope === 'face' ? '이 면' : '부품 전체'}</label><select data-m3-finish="${scope}" aria-label="${scope === 'face' ? '선택한 면' : '부품 기본'} 면 처리 종류">
       ${allowInherit ? `<option value="" ${f ? '' : 'selected'}>부품 기본 따름</option>` : ''}${opts(kinds, f?.kind)}</select>
-    ${k?.hasR ? `반사율 <input type="number" min="0" max="100" step="1" value="${esc(pct(f.R))}" data-m3-finishr="${scope}" aria-label="반사율 %">%${limTxt}` : (f ?? base)?.kind === 'gloss' && material?.kind !== 'opaque' ? '<span class="mut" title="굴절률로 투과·반사 비율이 정해짐">굴절률로 정함</span>' : !f && base && kinds[base.kind]?.hasR ? `<span class="mut">반사율 ${esc(pct(base.R))}%</span>` : ''}</div>`;
+    ${k?.hasR ? `반사율 <input type="number" min="0" max="${k.max != null ? esc(pct(k.max)) : 100}" step="1" value="${esc(pct(f.R))}" data-m3-finishr="${scope}" aria-label="반사율 %">%${limTxt}` : (f ?? base)?.kind === 'gloss' && material?.kind !== 'opaque' ? '<span class="mut" title="굴절률로 투과·반사 비율이 정해짐">굴절률로 정함</span>' : !f && base && kinds[base.kind]?.hasR ? `<span class="mut">반사율 ${esc(pct(base.R))}%</span>` : ''}</div>`;
 }
 
 // 반사 소재를 고른 불투명 부품의 표면 상태(2026-11-24 사용자) — 반사율은 소재 상한까지.
@@ -44,7 +44,7 @@ function reflRRow(f, lim) {
   const k = f ? FINISH_KINDS[f.kind] : null;
   const kind = `<div class="m3-row"><label>표면 종류</label><select data-m3-finish="part" aria-label="부품 기본 면 처리 종류">${opts(FINISH_KINDS, f?.kind)}</select></div>`;
   if (!k?.hasR) return kind;
-  const mx = lim && f.kind === lim.kind ? pct(lim.max) : 100;
+  const mx = lim && f.kind === lim.kind ? pct(lim.max) : k.max != null ? pct(k.max) : 100;   // 광택면 = 종류 상한 99%
   return `${kind}<div class="m3-row"><label>반사율</label><input type="number" min="0" max="${esc(mx)}" step="0.1" value="${esc(pct(f.R))}" data-m3-finishr="part" aria-label="반사율 %"> % <span class="mut" title="표면 종류는 반사 소재가 정함 · 넘게 넣으면 상한으로 맞춤">최대 ${esc(mx)}%</span></div>`;
 }
 

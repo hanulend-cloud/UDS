@@ -1,5 +1,6 @@
 // ④ 케이스 면 처리 후보·⑤ LED 높이 범위(순수) — spec §2.3c
 // 등급 = 반사율 오름차순, 같은 반사율이면 백색 먼저(가공 쉬움). R 없는 면(광택 등) = 최저
+import { FINISH_KINDS } from './materials.js';   // 종류 상한(광택면 99%)
 export const FINISH_GRADES = [
   { kind: 'whiteDiffuse', R: 0.85 }, { kind: 'whiteDiffuse', R: 0.90 }, { kind: 'whiteDiffuse', R: 0.95 }, { kind: 'whiteDiffuse', R: 0.97 },
   { kind: 'metal', R: 0.88 }, { kind: 'metal', R: 0.95 },
@@ -70,7 +71,10 @@ export function finishLimit(part, catalog = DEFAULT_FINISH_CATALOG) {
 export function partFinishEdit(part, face, f, catalog = DEFAULT_FINISH_CATALOG) {
   let q = { ...part };
   if (face == null && q.coating && f?.kind !== catalog.find((x) => x.id === q.coating)?.kind) delete q.coating;
-  const lim = finishLimit(q, catalog), clamped = !!(lim && f && f.R != null && f.kind === lim.kind && f.R > lim.max + 1e-9);
+  // 상한 = 소재(같은 종류일 때) · 종류 자체 상한(광택면 99%, FINISH_KINDS.max) 중 작은 쪽
+  const lim0 = finishLimit(q, catalog), kMax = FINISH_KINDS[f?.kind]?.max;
+  const lim = kMax != null && (!lim0 || f.kind !== lim0.kind || kMax < lim0.max) ? { kind: f.kind, max: kMax, entry: { adjustable: true } } : lim0;
+  const clamped = !!(lim && f && f.R != null && f.kind === lim.kind && f.R > lim.max + 1e-9);
   const g = clamped ? { ...f, R: lim.max } : f;
   q = face == null ? { ...q, finish: g && { ...g } } : { ...q, faceFinish: (() => { const ff = { ...q.faceFinish }; if (g == null) delete ff[face]; else ff[face] = { ...g }; return ff; })() };
   return { part: q, clamped, max: lim?.max ?? null, adjustable: !!lim?.entry.adjustable };

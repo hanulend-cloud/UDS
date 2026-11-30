@@ -66,7 +66,8 @@ import { defaultChecks } from '../../engine/mech3d/defs.js';
 import { validAdjust } from '../../engine/mech3d/led-adjust.js';
 import { beamSpec, syncFlux, setLedBright, setLedUnit, ledOfHit, ledClashItems, dropStaleAdjust, setLedAdjust, pcbNodeOfHit } from './led-select.js';
 import { keepStepSource } from '../step-sources.js';
-import { viewBarHtml, oppositeView, baseView } from './view-bar.js';
+import { viewBarHtml, oppositeView, baseView, rightInset } from './view-bar.js';
+import { nameIndices, mergeNames } from './path-names.js';   // 광경로 이름표 자리
 import { readTheme, nextTheme, applyPageTheme, THEME_KEY } from '../theme.js';
 import { openDiffusionModelDlg } from './diffusion-model-dlg.js';
 import { trustRows, trustLabel } from '../../model/diffusion-model.js';
@@ -187,7 +188,7 @@ globalThis.__m3 = () => A;   // 브라우저 점검용: __m3().prog.snapshot(), 
 
 function getView() {
   viewP ??= import('../mech3d-view.js').then(({ createMech3dView }) => {
-    const v = createMech3dView($('#mech3d-canvas'), { onPick: (s) => { if (A) onPick(s); }, onContext: (c) => { if (A) onViewContext(c); }, gizmo: $('#m3-axes'), onInteract: (on) => { noteInteract(on); pool?.setInteractive?.(on); },
+    const v = createMech3dView($('#mech3d-canvas'), { onPick: (s) => { if (A) onPick(s); }, onContext: (c) => { if (A) onViewContext(c); }, gizmo: $('#m3-axes'), rightInset: () => rightInset($('#mech3d-canvas')?.getBoundingClientRect(), $('#m3-views')?.getBoundingClientRect()), onInteract: (on) => { noteInteract(on); pool?.setInteractive?.(on); },
       onLost: () => { const n = getMech3d()?.combined?.partOf?.length ?? 0; reportError('3D 화면', `3D 화면 끊김 — 그래픽 메모리 부족으로 보임(삼각형 ${Math.round(n / 1e4)}만 개)`); setStatus(`3D 화면이 끊겨 도면이 안 보임 — 그래픽 메모리 부족으로 보임(삼각형 ${Math.round(n / 1e4)}만 개). 다른 프로그램·탭을 닫고 새로고침하세요`); } });
     const el = $('#m3-views');
     el.innerHTML = viewBarHtml();
@@ -496,7 +497,7 @@ function guidance(snap) {
   if (snap.state === 'error') return `계산 실패: ${snap.error}`;
   if (!M.observe.faces.length) return '관측면을 지정하세요 — 명령 막대의 👁 관측면';
   if (!S.line) return S.lineErr || '관측 라인 인식 중…';
-  if (snap.state === 'idle' && snap.reason === 'notReady') return '광원을 지정하세요 — 명령 막대의 💡 LED 지정';
+  if (snap.state === 'idle' && snap.reason === 'notReady') return S.ledLoading ? 'LED STEP 불러오는 중…' : '광원을 지정하세요 — 명령 막대의 💡 LED 지정';   // 읽는 중엔 지정 안내 대신(2026-11-30)
   if (!snap.stats) return snap.state === 'pending' ? '' : '계산 시작 중…';
   if (snap.stats.empty) return '판정할 유효 셀이 없음 — 관측면이 너무 좁거나 가장자리 제외가 큼';
   return '';
@@ -1061,15 +1062,15 @@ function drawLightPaths() {
   const base = P.map((p, i) => {
     const stops = [['LED', at(dotA(led))], ...p.parts.map((q) => [partName(M.parts, q), at(dotA(ctr(rt.parts[q])))]), ['관측면', at(0)]];
     const pts = stops.map(([, q]) => q.map((v, k) => v + (side[k] / sl) * gap * i)), last = pts[pts.length - 1];
-    const nm = p.parts.map((q) => partName(M.parts, q));   // 경로가 지나는 부품 이름표(LED·관측면 글씨는 빼서 중복 없음)
-    return { pts: [...pts, last.map((v, k) => v + ax[k] * oa.len * 0.6)], names: nm.length ? nm : null, namePts: nm.map((_, k) => k + 1), axis: ax, side: side.map((v) => v / sl), share: p.share, label: `${(p.share * 100).toFixed(0)}%${p.refl ? ' 반사' : ''}`, offset: i };
+    const nm = ['LED', ...p.parts.map((q) => partName(M.parts, q))];   // 이름표 = LED + 경로가 지나는 부품(2026-11-30 사용자: 각 부품 이름). 관측면은 관측면 글씨가 따로 있음
+    return { pts: [...pts, last.map((v, k) => v + ax[k] * oa.len * 0.6)], names: nm, namePts: nm.map((_, k) => k), axis: ax, side: side.map((v) => v / sl), share: p.share, label: `${(p.share * 100).toFixed(0)}%${p.refl ? ' 반사' : ''}`, offset: i };
   });
   A.view.setLightPaths(base);   // 먼저 곧은 기둥(바로), 이어서 Worker 가 실제 광자 경로를 찾으면 바꿔 그림
-  realLightPaths(P, base, ledE, key, oa, rt.parts.length);
+  realLightPaths(P, base, ledE, key, oa, rt.parts.length, rt);
 }
 // 실제 광경로 — 계산 중인 장면(Worker 0)에서 그 경로로 관측면에 닿은 MC 광자 하나(면 적중 수 중앙값)의 꺾인 길:
 // 부품 면에서 굴절·반사·내부 전반사로 꺾이는 모습. 이름표 = LED · 처음 들어간 부품 면 · 관측면 출사점. 못 찾으면 곧은 기둥 그대로
-async function realLightPaths(P, base, ledE, key, oa, nMech) {
+async function realLightPaths(P, base, ledE, key, oa, nMech, rt) {
   const sceneKey = A.prog?.snapshot?.().sceneKey, port = A.pool?.ports?.()[0];
   if (!sceneKey || !port) return;
   const out = await Promise.all(P.map(async (p, i) => {
@@ -1077,8 +1078,12 @@ async function realLightPaths(P, base, ledE, key, oa, nMech) {
     try { r = await port.send({ type: 'path', sceneKey, emitter: ledE, want: `${p.refl ? 'R' : ''}:${p.parts.join('>')}`, nMech }); } catch { return base[i]; }
     const g = r?.path; if (!g?.pts?.length) return base[i];
     const end = g.pts[g.pts.length - 1], tail = end.map((v, k) => v + g.dir[k] * oa.len * 0.6);
-    const ok = base[i].names && g.enter?.length === base[i].names.length;   // 이름표 = 그 부품에 처음 들어간 점
-    return { ...base[i], pts: [...g.pts, tail], names: ok ? base[i].names : null, namePts: ok ? g.enter : null };
+    // 이름표 = 그 부품에 처음 들어간 점(들어간 횟수가 부품 수와 같을 때) — 다르면 부품 상자 안 첫 점(nameIndices, 예전엔 이름표를 뺐음). LED = 출발점
+    const boxes = p.parts.map((q) => { const b = bounds(rt.parts[q].positions); return { min: b.slice(0, 3), max: b.slice(3, 6) }; });
+    const at = g.enter?.length === p.parts.length ? g.enter : nameIndices(g.pts, boxes);
+    // 반사한 불투명 부품(케이스 등)도 경로 순서대로 '… 반사' 이름표(samplePath refl)
+    const m = mergeNames(base[i].names.map((n, k) => [n, k === 0 ? 0 : at[k - 1]]), (g.refl ?? []).map(([q, j]) => [partName(A.store.mspec.parts, q), j]));
+    return { ...base[i], pts: [...g.pts, tail], names: m.names, namePts: m.at };
   }));
   if (!A || key !== pathKey || !pathsOn()) return;   // 그사이 프로젝트를 닫음·경로가 바뀜·꺼짐
   A.view.setLightPaths(out);
@@ -2110,16 +2115,17 @@ export function openMaterialDb(tab = 'milky') {
 }
 // LED STEP 불러오기 (main.js:452-469)
 function importLedStep(file) {
-  const st = A.store, say = (t) => { if (A?.store === st) st.update('session', (_, x) => { x.ledInfo = t; }); };
-  say(`${file.name} 읽는 중…`);
+  const st = A.store, say = (t, loading) => { if (A?.store === st) st.update('session', (_, x) => { x.ledInfo = t; if (loading != null) x.ledLoading = loading; }); };
+  say(`${file.name} 읽는 중…`, true);   // ledLoading = 읽는 동안 'LED 0개'·'광원을 지정하세요' 대신 불러오는 중(2026-11-30)
   keepStepSource('led', file).catch(() => {});   // 통합 프로젝트 파일(.uds)에 넣을 원본
   file.text().then((text) => {
     const w = new Worker(new URL('../../engine/mech3d/mech3d-worker.js', import.meta.url), { type: 'module' });
     w.onmessage = (m) => {
       if (m.data.key) { say(`${LOAD_LABEL[m.data.key] ?? ''}${m.data.text ? ` — ${m.data.text}` : ''}`); return; }   // 진행 알림 — 결과가 아님
       w.terminate();
-      if (m.data.error) { say(`불러오기 실패: ${m.data.error}`); return; }
+      if (m.data.error) { say(`불러오기 실패: ${m.data.error}`, false); return; }
       if (A?.store !== st) return;
+      st.update('session', (_, x) => { x.ledLoading = false; });
       setLedMesh(file.name, m.data.parts); if (A?.ctx.canSave?.() !== false) saveLedIDB().catch(() => {}); L.resetLedCaches();
       st.update('light', (M, x) => {
         // 같은 이름의 LED STEP 을 다시 불러옴(저장소 비워짐 등) — 저장된 기준 LED·위치 보정·제외·가상 배치로 재인식
@@ -2135,9 +2141,9 @@ function importLedStep(file) {
       });
       if (!st.mspec.light.step?.emitters?.length) autoStepLight();   // 새 파일 — 자동으로 찾고, 못 찾으면 위의 클릭 안내 그대로
     };
-    w.onerror = (e) => { w.terminate(); say(`불러오기 실패: ${e.message ?? e}`); };
+    w.onerror = (e) => { w.terminate(); say(`불러오기 실패: ${e.message ?? e}`, false); };
     w.postMessage({ text });
-  }).catch((e) => say(`불러오기 실패: ${e.message}`));
+  }).catch((e) => say(`불러오기 실패: ${e.message}`, false));
 }
 // 명령 막대
 const flash = (n) => { if (!n) return; n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); n.classList.remove('m3-flash'); void n.offsetWidth; n.classList.add('m3-flash'); };

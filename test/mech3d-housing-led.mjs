@@ -67,6 +67,9 @@ const lab = (f) => `${f.kind === 'metal' ? 'M' : f.kind === 'whiteDiffuse' ? 'W'
   ok(!r4.clamped && r4.part.finish.R === 0.99, '소재 미지정 → 아무 값');
   const r5 = partFinishEdit(q, 3, { kind: 'whiteDiffuse', R: 0.95 }, C);
   ok(r5.clamped && r5.part.faceFinish[3].R === 0.85, '면 덮어쓰기도 소재 상한');
+  // 광택면(정반사) 상한 99%(2026-11-30 사용자: 완전 거울 100% 막음) — 소재와 상관없이, 면 덮어쓰기도
+  const s6 = partFinishEdit(q, null, { kind: "specular", R: 1 }, C), s7 = partFinishEdit(z, 2, { kind: "specular", R: 1 }, C), s8 = partFinishEdit(z, null, { kind: "specular", R: 0.9 }, C);
+  ok(s6.clamped && s6.max === 0.99 && s6.adjustable && s6.part.finish.R === 0.99 && s7.clamped && s7.part.faceFinish[2].R === 0.99 && !s8.clamped && s8.part.finish.R === 0.9, '광택면 반사율 상한 99%(넘으면 99%로)');
   const cq = { ...q, coating: 'coat-white' };
   const r6 = partFinishEdit(cq, null, { kind: 'whiteDiffuse', R: 0.99 }, C);
   ok(r6.clamped && r6.max === 0.97 && r6.part.coating === 'coat-white', '특수 처리 부품 → 그 상한');

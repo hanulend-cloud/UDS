@@ -94,26 +94,26 @@ export function samplePath({ S, line, obs, G, emitters, ledSpec, want, nMech = I
   const src0 = ledSources(emitters, ledSpec), found = [];
   for (let b = 0; b < batches && found.length < enough; b++) {
     const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual, wide: wideFaces(S, obs) });
-    let curP = -1, pts = [], seq = [], at = [], refl = false, start = null;
+    let curP = -1, pts = [], seq = [], at = [], refl = false, rf = [], start = null;   // rf = [[반사한 불투명 부품, 점 번호]] — 부품마다 처음 반사(2026-11-30 사용자: 광경로에 각 부품 이름)
     const source = { ...src0, sample: (rnd) => { const s0 = src0.sample(rnd); start = [s0[0], s0[1], s0[2]]; return s0; } };
     runMC3D(S, {
       source, N, seed: seed * 7919 + b, maxEvents,
       onExit: a.onExit,
       onHit(part, face, x, y, z, dx, dy, dz, w, p, entering) {
-        if (p !== curP) { curP = p; pts = [start]; seq = []; at = []; refl = false; }
+        if (p !== curP) { curP = p; pts = [start]; seq = []; at = []; refl = false; rf = []; }
         const l = pts[pts.length - 1]; if (!l || Math.abs(l[0] - x) + Math.abs(l[1] - y) + Math.abs(l[2] - z) > 1e-9) pts.push([x, y, z]);   // 짝 면 두 번 = 한 점
         if (!entering || part < 0) return;
-        if (S.optics[part]?.transmissive) { if (seq[seq.length - 1] !== part && seq.length < 5) { seq.push(part); at.push(pts.length - 1); } } else refl = true;
+        if (S.optics[part]?.transmissive) { if (seq[seq.length - 1] !== part && seq.length < 5) { seq.push(part); at.push(pts.length - 1); } } else { refl = true; if (part < nMech && !rf.some(([q]) => q === part)) rf.push([part, pts.length - 1]); }
       },
       onCross(part, face, x, y, z, dx, dy, dz, w, p, entering) {   // 관측면 통과 = 그 점까지의 길
         if (virtual || !a.onCross(part, face, x, y, z, dx, dy, dz, w, p, entering) || curP !== p) return;
         const key = `${refl ? 'R' : ''}:${seq.filter((q) => q < nMech).join('>')}`;
-        if (key === want && found.length < enough) found.push({ pts: pts.slice(), dir: [dx, dy, dz], enter: at.filter((_, k) => seq[k] < nMech) });
+        if (key === want && found.length < enough) found.push({ pts: pts.slice(), dir: [dx, dy, dz], enter: at.filter((_, k) => seq[k] < nMech), refl: rf.filter(([, i]) => i < pts.length - 1) });   // 관측면 자체에 닿은 반사(마지막 점)는 뺌
       },
       onEscape(x, y, z, dx, dy, dz, w, p) {
         if (!virtual || !a.onEscape(x, y, z, dx, dy, dz, w, p) || curP !== p) return;
         const key = `${refl ? 'R' : ''}:${seq.filter((q) => q < nMech).join('>')}`;
-        if (key === want && found.length < enough) found.push({ pts, dir: [dx, dy, dz], enter: at.filter((_, k) => seq[k] < nMech) });
+        if (key === want && found.length < enough) found.push({ pts, dir: [dx, dy, dz], enter: at.filter((_, k) => seq[k] < nMech), refl: rf.slice() });
       },
     });
   }
