@@ -14,7 +14,7 @@ import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, fin
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
 import { partName, partNames, setPartMaterial, setPartMaterialParam, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
 import { lineFromData, lightData, obsDirection, widthDirection } from '../../engine/mech3d/line.js';
-import { tallyGeometry, tallyStats, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE } from '../../engine/mech3d/tally.js';
+import { tallyGeometry, tallyStats, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE, obsDist } from '../../engine/mech3d/tally.js';
 import { isUntraced, tracedParts } from '../../engine/mech3d/scene3d.js';
 import { bounds } from '../../engine/mech3d/mesh.js';
 import { runGeomChecks, checkInterference, boxTravel, checkLeak } from '../../engine/mech3d/checks.js';
@@ -56,6 +56,7 @@ const ROWS_MAX = 8;   // ① 위치/개수 N열 상한(2026-11-25 사용자 — 
 import { LOAD_LABEL } from '../../engine/shape/step-load-plan.js';
 import { partLook, lineLook } from './part-look.js';
 import { mapShape } from './map-shape.js';
+import { screenPlane } from './screen-plane.js';
 import { caseKey, caseCand, caseFp, mergeCaseRows } from './shape-cases.js';
 import { heightsFor, deformPart, refinedFor, minThickness, pathFromLine, swOnPath, ledEll, lineVarH, splineInput, partFrame, shapeReferenceFrame, bumpCenters, fieldThickness, clampField, fieldRoom, lensCandidates, swingCandidates } from '../../engine/mech3d/shape-opt.js';
 import { interferenceKeys, newInterference, travelDistance } from '../../engine/mech3d/clearance.js';
@@ -385,7 +386,7 @@ function afterLine() {
 const tallyObs = (O, dir, line = null) => ({ ...O, dir: line?.data?.surface === 'cylinder' && O.dir == null ? null : dir, localDir: line?.data?.surface === 'cylinder' && O.dir == null, cell: null, cellS: O.cellS ?? null, cellW: O.cellW ?? null, winS: O.winS ?? null });
 // 집계 격자 — (라인, cellS, cellW, winS, 가장자리 제외) 별로 캐시(계산 ≈60ms). 색지도 덧그림도 같은 캐시에 (main.js:286-290)
 function geometry(obs) {
-  const S = A.store.session, key = JSON.stringify([obs.cellS, obs.cellW, obs.quality, obs.winS, obs.edgeExcl, obs.dist ?? null]);
+  const S = A.store.session, key = JSON.stringify([obs.cellS, obs.cellW, obs.quality, obs.winS, obs.edgeExcl, obs.dist ?? null, obs.screenW ?? null]);
   if (!A.Gc || A.Gc.line !== S.line || A.Gc.key !== key) A.Gc = { line: S.line, key, G: tallyGeometry(S.line, obs), overlay: null };
   return A.Gc.G;
 }
@@ -456,6 +457,15 @@ export function meshRefined() {
   const n = A.store.mspec.light.kind === 'none' ? autoMechLight() : null;
   if (!n) A.store.update('material');   // 계산 시작 · 점검 다시 · 화면 다시 그림
   return n;
+}
+// 가상 관측면 3D 좌표 — 같은 격자(G)·거리면 다시 안 만듦
+const screenMemo = new WeakMap();
+function screenFor(line, O) {
+  const obs = tallyObs(O, O.dir ?? line.frame.d, line), G = geometry(obs), m = screenMemo.get(G);
+  if (m?.line === line && m.dist === O.dist) return m.sp;
+  let sp = null; try { sp = screenPlane(line, G, obs); } catch (e) { console.warn('[3D] 가상 관측면 계산 실패', e); }
+  screenMemo.set(G, { line, dist: O.dist, sp });
+  return sp;
 }
 // 2D 광량 분포를 모양대로 그릴 칸 모서리 좌표(2026-11-06) — 라인·격자가 같으면 다시 안 만듦
 const shapeMemo = new WeakMap();
@@ -2342,7 +2352,8 @@ function renderView() {
   // LED 를 끄면(트리 눈 단추) 지향각(빛 원뿔·방향 화살표)도 함께 숨김
   const cones = S.hideLeds ? [] : LS.em.map((e, i) => ({ pos: e.pos, axis: e.axis, half, len: Number.isFinite(gaps[i]) ? Math.min(4, 0.4 * gaps[i]) : 4, n: e.led ?? i })).filter((c) => !hidL.has(c.n));
   // 인식한 라인 중심선은 그리지 않음(가로줄이 결과 색을 가린다는 의견 — 2026-10-26). 라인 정보는 관측면 속성 창 글자로
-  v.setOverlay({ obsFaces: M.observe.faces, line3d: null, cones, coneSel: pv ? null : S.ledSel, obsArrow: obsArrow(M, S.line, cur) });
+  const scr = S.line && obsDist(M.observe) ? screenFor(S.line, M.observe) : null;   // 가상 관측면(관측 거리, 2026-11-30)
+  v.setOverlay({ obsFaces: M.observe.faces, line3d: null, cones, coneSel: pv ? null : S.ledSel, obsArrow: obsArrow(M, S.line, cur), screen: scr });
   // 선택 모드: LED 발광면/제외 → LED STEP 부품만 클릭되고 기구물은 투시, 관측면·PCB 면 → 기구 부품만 클릭
   const nM = cur.parts.length, led = S.pick === 'led' || S.pick === 'ledx', mech = S.pick === 'obs' || S.pick === 'pcb' || S.pick === 'mled';
   v.setPickMode(led ? (i) => i >= nM : mech ? (i) => i < nM : null, led ? (i) => i < nM : null, S.pick === 'obs');   // 관측면 고를 때만 면 경계 안내선

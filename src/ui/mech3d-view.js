@@ -513,6 +513,16 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const of = obsFill(oFaces, obsMesh ? 0 : xray ? 0.4 : 0.3);
     obsFillMesh = of;   // 클릭 판정용(앞 부품에 가려도 관측면을 선택)
     if (of) overlay.add(of);
+    // 가상 관측면(관측 거리, 2026-11-30) — over.screen = screen-plane.js 결과: 옅은 채움 + 점선 테두리(스크린) + 실선(판정 범위)
+    const sp = obsShow ? over.screen : null;
+    if (sp) {
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(sp.fill, 3));
+      const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: OBS_HI, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+      fm.renderOrder = 1; overlay.add(fm);
+      const lines = (arrs, mat) => { for (const a of arrs) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const l = new THREE.Line(g, mat); l.computeLineDistances(); l.renderOrder = 3; overlay.add(l); } };
+      lines(sp.edges, new THREE.LineDashedMaterial({ color: OBS_HI, dashSize: 2, gapSize: 1.2, depthTest: false }));
+      lines(sp.judge, new THREE.LineBasicMaterial({ color: OBS_HI, depthTest: false }));
+    }
     const oa = obsShow ? over.obsArrow : null;
     obsUi = null;
     if (oa) {   // 들어오는 빛 = 면을 향해, 나가는 빛 = 면에서 밖으로 — 길이·글씨는 화면 px(obsLayout)

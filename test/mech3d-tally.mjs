@@ -250,6 +250,13 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
   const ringL = recognizeLine([topFaceMesh(annulusTris(0, 0, 33, 39), 2)], [{ part: 0, face: 1 }], [0, 0, 1]), Gr = tallyGeometry(ringL, { ...obs, cellS: null, cellW: null, dist: 200 });
   const wMax = Math.max(Math.abs(Gr.w0), Math.abs(Gr.w0 + Gr.nw * Gr.cell));
   ok(wMax <= 36 + 1e-6, `닫힌 링: 넓힌 폭이 링 중심을 넘지 않음(반경 36, |w| ≤ ${wMax.toFixed(2)})`);
+  // 스크린 크기 조절(2026-11-30 사용자) — obs.screenW = 관측면 양옆으로 넓히는 폭(mm, 빈칸 = 자동)
+  const Gs = tallyGeometry(line, { ...far, screenW: 20 }), half = Math.max(Math.abs(Gs.w0), Math.abs(Gs.w0 + Gs.nw * Gs.cell));
+  ok(half >= 3 + 20 - 1e-6 && half <= 3 + 20 + 2 * Gs.cell + 1e-6 && sumV(Gs.valid) === sumV(G.valid), `스크린 넓힘 20 mm → 폭 ±${half.toFixed(2)} (면 ±3 + 20), 판정 칸 그대로`);
+  const G0 = tallyGeometry(line, { ...far, screenW: 0 });
+  ok(G0.nw === G.nw, '스크린 넓힘 0 = 면 크기 그대로');
+  const Gr2 = tallyGeometry(ringL, { ...obs, cellS: null, cellW: null, dist: 50, screenW: 100 });
+  ok(Math.max(Math.abs(Gr2.w0), Math.abs(Gr2.w0 + Gr2.nw * Gr2.cell)) <= 36 + 1e-6, '링: 크게 넣어도 중심까지만');
 }
 // 2026-11-18 사용자: 길이 방향 밝기 차이가 크면 폭 판정값(노이즈 보정)이 실제보다 낮게 나옴(실제 100% → 93.4%, 보정 전 97.4% 보다도 낮음)
 // 원인 = 폭 칸마다 창 값을 길이 방향으로 보정할 때 공통 경사까지 보정해 끝 창이 칸마다 다르게 틀어짐 → 창 평균으로 나눠 폭 모양만 보정

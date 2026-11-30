@@ -81,7 +81,9 @@ export function tallyGeometry(line, obs) {
   //   닫힌 라인은 안쪽으로 중심(반경 ≈ L/2π)을 넘으면 반대편 칸과 겹쳐 그려지므로 넘지 않게
   const dist = distOf(line, obs), wNow = Math.max(Math.abs(w0), Math.abs(w0 + nw * cell));
   const room = line.closed ? Math.max(0, L / (2 * Math.PI) - wNow) : Infinity;
-  const ext = dist ? Math.floor(Math.min(dist, 5 * Math.max(1, line.width || 2 * maxHalf), room) / cell) : 0;
+  //   obs.screenW(2026-11-30 사용자: 크기 조절) = 면 양옆으로 넓힐 폭 mm — 빈칸 = 자동
+  const want = Number.isFinite(obs.screenW) && obs.screenW >= 0 ? obs.screenW : Math.min(dist, 5 * Math.max(1, line.width || 2 * maxHalf));
+  const ext = dist ? Math.floor(Math.min(want, room) / cell) : 0;
   nw += 2 * ext; w0 -= ext * cell;
   const area = new Float64Array(ns * nw), areaAll = new Float64Array(ns * nw), pa = R.cell * R.cell, pixOk = new Uint8Array(R.nx * R.ny);
   // areaAll·validAll = 면 전체(가장자리 제외 없음, 2026-11-02) — 2D 표시·TXT 용. 판정(area·valid·acc)은 그대로
