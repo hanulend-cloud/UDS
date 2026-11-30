@@ -76,7 +76,7 @@ export function reflectFinish(fin, dx, dy, dz, Nx, Ny, Nz, rnd, nInc = 1) {
   const spec = () => [dx - 2 * dn * Nx, dy - 2 * dn * Ny, dz - 2 * dn * Nz];
   switch (fin.kind) {
     case 'whiteDiffuse': return rnd() < fin.R ? lambert(Mx, My, Mz, rnd) : null;
-    case 'metal': return rnd() < fin.R ? spec() : null;
+    case 'metal': case 'specular': return rnd() < fin.R ? spec() : null;   // 광택면 = 반사율 R 의 정반사(금속과 같은 거동)
     case 'black': {
       const F = fresnelInterface(dx, dy, dz, Nx, Ny, Nz, nInc, 1.5).R, u = rnd();
       if (u < F) return spec();

@@ -15,7 +15,7 @@ const TIR_TRAP = 2000;
 const SW = 57;   // 이어 돌리기 상태 한 줄(u32 개수) — 셰이더 ST 배치와 같게
 export const EV_BUDGET = 2048;
 const INTERACTIVE_MS = 8, INTERACTIVE_GAP_MS = 8;   // 3D 화면 조작 중: 한 번의 GPU 실행 목표 시간 · 실행 사이 쉬는 시간(화면 한 장 몫)   // 한 번의 GPU 실행에서 광자마다 따라가는 사건 수 상한(넘으면 다음 실행에서 이어 감)   // 산란 없는 매질에서 이만큼 연달아 전반사 = 갇힘(직육면체 투명판은 방향이 몇 개로 닫혀 영영 못 나옴)
-const KIND = { whiteDiffuse: 0, metal: 1, black: 2, gloss: 3 };
+const KIND = { whiteDiffuse: 0, metal: 1, specular: 1, black: 2, gloss: 3 };   // 광택면 = 정반사(금속과 같은 셰이더 분기)
 
 const WGSL = /* wgsl */`
 struct Prm {

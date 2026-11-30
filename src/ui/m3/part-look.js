@@ -8,6 +8,7 @@ function finishColor(f) {
   const R = clamp01(f?.R, 0.85);
   switch (f?.kind) {
     case 'whiteDiffuse': return mix(0x696c72, 0xb9bcc1, R);   // 반사율이 높을수록 밝게(밝은 회색까지 — 희면 Milky·배경과 헷갈림)
+    case 'specular': return mix(0x6e7276, 0xc8ccd0, R);       // 광택면 — 밝은 회색(반사율이 높을수록 밝게)
     case 'metal': return mix(0x5a6470, 0x8c98a6, R);          // 살짝 푸른 회색
     case 'black': return 0x3f434b;                            // 어두운 배경에서도 보이게
     default: return 0x8a909c;                                 // 광택·면 처리 없음

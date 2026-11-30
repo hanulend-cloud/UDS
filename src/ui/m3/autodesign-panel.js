@@ -17,7 +17,7 @@ export const capDefault = () => 10;
 //   실측: 백색 85 → 95 % 가 길이·폭 모두 개선, 경면 88 % 는 폭 균일도 를 낮춤 — 종류를 바꾸지 않는다
 //   pool = 고를 수 있는 등급(소재 상한 안 · 특수 허용 시 특수 포함 — finishCandidatesFor), 기본 = 전체 등급
 export const nextFinish = (cur, pool = FINISH_GRADES) => {
-  const kind = cur?.kind === 'metal' ? 'metal' : 'whiteDiffuse', R = cur?.R ?? 0;
+  const kind = cur?.kind === 'metal' || cur?.kind === 'specular' ? cur.kind : 'whiteDiffuse', R = cur?.R ?? 0;   // 광택면(2026-11-30)도 종류 그대로(등급 없음 → 안내 없음)
   const same = pool.filter((x) => x.kind === kind && x.R > R + 1e-9).sort((a, b) => a.R - b.R);
   return same.find((x) => x.R >= R + 0.1 - 1e-9) ?? same.at(-1) ?? null;
 };

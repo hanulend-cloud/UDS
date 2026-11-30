@@ -34,6 +34,11 @@ const n = 1.586, R0 = ((n - 1) / (n + 1)) ** 2, near = (a, b, e = 1e-9) => Math.
   ok(Math.abs(alive / K - 0.85) < 0.004 && side === 0, `백색 확산 R85: 반사 ${(alive / K).toFixed(4)}, 입사 쪽 반구로만`);
   const m = reflectFinish({ kind: 'metal', R: 1 }, 0.6, 0, -0.8, 0, 0, 1, r);
   ok(m && near(m[0], 0.6) && near(m[2], 0.8), '금속 R100: 정반사');
+  // 광택면(정반사) — 2026-11-30 사용자: 광택 100%(반사된 빛이 모두 정반사)인 광택면을 목록에. 반사율 R 확률로 정반사, 나머지 흡수
+  let sp = 0, spOk = true; for (let i = 0; i < K; i++) { const d = reflectFinish({ kind: 'specular', R: 0.85 }, 0.6, 0, -0.8, 0, 0, 1, r); if (d) { sp++; if (!near(d[0], 0.6) || !near(d[2], 0.8)) spOk = false; } }
+  ok(Math.abs(sp / K - 0.85) < 0.004 && spOk, `광택면 R85: 반사 ${(sp / K).toFixed(4)}, 모두 정반사`);
+  const { FINISH_KINDS } = await import('../src/engine/mech3d/materials.js');
+  ok(FINISH_KINDS.specular?.hasR && FINISH_KINDS.specular.R === 0.85 && FINISH_KINDS.specular.label === '광택면 (정반사)', '면 처리 목록에 광택면(정반사) · 반사율 기본 85%');
   let bl = 0; for (let i = 0; i < K; i++) if (reflectFinish({ kind: 'black', R: 0.05 }, 0, 0, -1, 0, 0, 1, r)) bl++;
   const Fb = ((1.5 - 1) / 2.5) ** 2, expB = Fb + (1 - Fb) * 0.05;
   ok(Math.abs(bl / K - expB) < 0.003, `흑색 R5: 반사 ${(bl / K).toFixed(4)} (기대 ${expB.toFixed(4)} = 광택 Fresnel + 확산)`);
