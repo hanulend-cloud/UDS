@@ -24,7 +24,7 @@ import { createPool } from './pool.js';
 import * as L from './leds.js';
 import { buildObsOverlay, cellColors, extractFaces, mapMinCell, mapMaxCell, obsPoint, startSection, paletteCss } from './colormap.js';
 import { mountCommandBar, obsCmd } from './command-bar.js';
-import { renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts } from './feature-tree.js';
+import { renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
 import { mountSplitter, mountDockSplitter, mountFacSplitter } from './splitter.js';
 import { createOptDash, createSimDash, simPct, traceFrac, histAfterRestore, symNote } from './opt-dash.js';
 import { geomQuery, geomLimit, geomClash } from './geom-client.js';
@@ -1777,9 +1777,9 @@ function onViewContext({ obs = false, part, face, led, x, y }) {
   const utIds = mech == null ? [] : multi.length > 1 && multi.includes(mech) ? multi : [mech];
   const ut = untraceItem(M, utIds);
   const items = viewCtxItems({ untrace: ut, part: mech, isLed, ledRank: rows.find((r) => r.n === ln)?.rank ?? null, selPart: sel, multi, hidden: S.hidden ?? [], hideLeds: !!S.hideLeds, hidePcb: !!S.hidePcb, hiddenLeds: S.hiddenLeds ?? [], names: partNames(M.parts), obsOn: obsOn(), obsHit: obs || mech != null && (M.observe?.faces ?? []).some((f) => f.part === mech && f.face === face) });
-  if (!items.length) return;
+  items.push(...viewNavItems({ part: mech, names: partNames(M.parts), view: A.view?.viewName?.() ?? 'iso', xray: !!xrayOn(), lines: !!linesOn() }));   // 맞춤 · 시점(2026-11-30 사용자)
   if (mech != null && multi.length > 1 && multi.includes(mech)) items.unshift({ k: 'group', label: `선택한 부품 ${multi.length}개로 새 그룹` });
-  showCtxMenu(document, x, y, items, (k) => (k === 'obsShow' ? setObsOn(!obsOn()) : k === 'group' ? groupSelected() : k === 'untrace' ? setUntrace(ut) : st.update('view', (m, q) => {
+  showCtxMenu(document, x, y, items, (k) => (k === 'fitPart' ? A.view?.fitAll([mech]) : k === 'fitAll' ? A.view?.fitAll() : k.startsWith('view:') ? $(`#m3-views [data-view="${k.slice(5)}"]`)?.click() : k === 'xray' ? setXrayOn(!xrayOn()) : k === 'lines' ? setLinesOn(!linesOn()) : k === 'obsShow' ? setObsOn(!obsOn()) : k === 'group' ? groupSelected() : k === 'untrace' ? setUntrace(ut) : st.update('view', (m, q) => {
     const n = m.parts.length, tv = (id, only = false) => Object.assign(q, toggleVisibility(id, only, n, q.hidden, q.hideLeds));
     if (k === 'hide') tv(`part:${mech}`);
     else if (k === 'show') tv(`part:${sel}`);

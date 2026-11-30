@@ -2004,3 +2004,16 @@ done();
   const nb = treeNodes(M2, { node: null, line: null }).find((n) => n.id === 'part:1');
   okP(/추적 제외/.test(nb.badge), `트리 배지 = 추적 제외: ${nb.badge}`);
 }
+{ // 2026-11-30 사용자: 3D 우클릭 = 이 부품에 맞춤 · 시점 바꾸기
+  const { viewNavItems } = await import('../src/ui/m3/feature-tree.js');
+  const okN = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
+  const a = viewNavItems({ part: 1, names: ['A', 'B'], view: 'iso' }), ks = a.map((x) => x.k).join();
+  okN(ks === 'fitPart,fitAll,view:top,view:front,view:side,xray,lines' && a[0].label === 'B에 맞춤' && a[0].sep, `부품 위 = 맞춤 + 시점(지금 시점 뺌): ${ks}`);
+  const b = viewNavItems({ part: null, view: 'top' }).map((x) => x.k).join();
+  okN(b === 'fitAll,view:front,view:side,view:iso,xray,lines', `빈 곳 = 전체 맞춤 + 시점: ${b}`);
+  okN(viewNavItems({ part: null, view: 'bottom' }).every((x) => x.k !== 'view:top'), '반대 시점(아래)도 평면으로 봄');
+  const c = viewNavItems({ part: null, view: 'iso', xray: true, lines: false });
+  okN(c.find((x) => x.k === 'xray')?.label === '투시 끄기' && c.find((x) => x.k === 'lines')?.label === '선 보기 켜기', '투시 · 선 보기 켜기/끄기');
+  const { readFileSync } = await import('node:fs'), vw = readFileSync(new URL('../src/ui/mech3d-view.js', import.meta.url), 'utf8'), ft = readFileSync(new URL('../src/ui/m3/feature-tree.js', import.meta.url), 'utf8');
+  okN(/function fitAll\(only/.test(vw) && /it\.sep \? ' class="sep"'/.test(ft), '맞춤 = 부품만 가능 · 메뉴 구분선');
+}

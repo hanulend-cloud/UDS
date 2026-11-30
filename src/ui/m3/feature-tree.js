@@ -233,10 +233,21 @@ export function treeHead() {   // 그룹 단추는 우클릭 메뉴로 옮김(20
 }
 export const treeHtml = (M, S, lay, leds) => `${treeHead(M, S)}${treeNodes(M, S, lay, leds).map((n) => `<div class="m3-node ${n.chg ? 'chg ' : ''}${n.child ? 'child' : ''} d${n.depth ?? 0}${n.id.startsWith('group:') ? ' grp' : ''} ${n.sel ? 'sel' : ''} ${n.eye === 'off' ? 'hid' : ''}${n.strike ? ' untr' : ''}${n.grp0 ? ' g0' : ''}" role="button" tabindex="0"${n.sel ? ' aria-current="true"' : ''} data-node="${esc(n.id)}">${n.grp0 && !n.fold ? '<span class="m3-fold" aria-hidden="true"></span>' : caret(n)}${n.icon ? `<span class="m3-gi gi-${n.icon}" aria-hidden="true">${GI[n.icon]}</span>` : ''}${eyeHtml(n)}${n.gicon ? `<span class="m3-gi gi-group" aria-hidden="true" title="그룹">${GI.group}</span>` : ''}<span class="m3-lbl"${renamable(n) ? ' data-lbl title="더블클릭: 이름 바꾸기"' : ''}>${esc(n.label)}</span> <span class="${n.child && !n.id.startsWith('group:') ? `m3-badge k-${esc(n.kind)}` : 'b'}"${n.grp0 ? ` title="${esc(n.tip ?? n.badge)}"` : ''}${n.bstyle ? ` style="background:${n.bstyle.bg};color:${n.bstyle.fg}"` : ''}>${esc(n.badge)}</span></div>`).join('')}`;
 // 작은 우클릭 메뉴(화면 고정 위치) — 바깥 클릭·Esc·창 벗어남 = 닫기
+// 3D 우클릭 보기 항목(순수, 2026-11-30 사용자: 이 부품에 맞춤 · 시점 바꾸기) — 구분선 아래 붙임. 지금 시점(반대 시점 포함)은 뺌
+const NAV_VIEWS = [['top', '평면 (XY)', ['top', 'bottom']], ['front', '정면 (XZ)', ['front', 'back']], ['side', '측면 (YZ)', ['side', 'side2']], ['iso', '등각', ['iso']]];
+export function viewNavItems({ part = null, names = [], view = 'iso', xray = false, lines = false } = {}) {   // xray·lines = 투시·선 보기 지금 상태(2026-11-30 사용자: 투시, 선 뷰도)
+  const out = [];
+  if (part != null) out.push({ k: 'fitPart', label: `${names[part] ?? `부품 ${part + 1}`}에 맞춤` });
+  out.push({ k: 'fitAll', label: '전체 맞춤 (F)' });
+  for (const [k, lb, same] of NAV_VIEWS) if (!same.includes(view)) out.push({ k: `view:${k}`, label: `시점: ${lb}` });
+  out.push({ k: 'xray', label: xray ? '투시 끄기' : '투시 켜기' }, { k: 'lines', label: lines ? '선 보기 끄기' : '선 보기 켜기' });
+  out[0].sep = true;
+  return out;
+}
 export function showCtxMenu(doc, x, y, items, onPick, host = doc.body) {   // host = 테마 변수를 물려받을 곳
   doc.querySelector('.m3-ctx')?.remove();
   const m = doc.createElement('div'); m.className = 'm3-ctx'; m.setAttribute('role', 'menu');
-  m.innerHTML = items.map((it) => `<button type="button" role="menuitem" data-k="${it.k}">${esc(it.label)}</button>`).join('');
+  m.innerHTML = items.map((it) => `<button type="button" role="menuitem" data-k="${it.k}"${it.sep ? ' class="sep"' : ''}>${esc(it.label)}</button>`).join('');
   host.appendChild(m);
   const W = doc.defaultView, r = m.getBoundingClientRect();
   m.style.left = `${Math.max(4, Math.min(x, W.innerWidth - r.width - 4))}px`; m.style.top = `${Math.max(4, Math.min(y, W.innerHeight - r.height - 4))}px`;

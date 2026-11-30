@@ -269,10 +269,12 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   const fit = () => setView(viewName);
   // 맞춤(2026-10-30): 지금 보이는(숨기지 않은) 부품 전체를 창에 꽉 차게 — 보는 방향(회전)은 그대로, 중심·거리·확대만.
   // 정투영 = 보이는 외곽 상자 8꼭짓점을 화면 축에 투영한 크기에 맞춤, 원근 = 외곽 구에 맞춤
-  function fitAll() {
-    const box = new THREE.Box3(); meshes.forEach((m) => { if (m.visible) box.expandByObject(m); });
-    if (box.isEmpty()) meshes.forEach((m) => box.expandByObject(m));
-    if (extraBox && !box.isEmpty()) box.union(extraBox);   // 가상 관측면도 화면 안에
+  // only = 부품 번호 배열(2026-11-30 3D 우클릭 '이 부품에 맞춤') — 그 부품만(숨김 상관없이), 가상 관측면은 안 넣음
+  function fitAll(only = null) {
+    const box = new THREE.Box3(), pick = Array.isArray(only) && only.length ? new Set(only) : null;
+    if (pick) meshes.forEach((m, i) => { if (pick.has(i)) box.expandByObject(m); });
+    else { meshes.forEach((m) => { if (m.visible) box.expandByObject(m); }); if (box.isEmpty()) meshes.forEach((m) => box.expandByObject(m)); }
+    if (!pick && extraBox && !box.isEmpty()) box.union(extraBox);   // 가상 관측면도 화면 안에
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 || 10;
     const d = camera.position.clone().sub(controls.target); if (d.lengthSq() < 1e-12) d.set(...VIEW_DIR[viewName] ?? [1, 1, 1]); d.normalize();
