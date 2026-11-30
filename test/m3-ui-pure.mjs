@@ -354,7 +354,7 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
     for (const material of [{ kind: 'milky', milky: 5, resin: 'PC', dbId: '' }, { kind: 'clear', resin: 'PC', T: 0.89, tRef: 2 }]) {
       const Q = { ...M, parts: [M.parts[0], { ...M.parts[1], material, reflMaterial: undefined, finish: { kind: 'gloss' }, faceFinish: {} }] };
       renderPartProps(el, Q, { ...sel, face: 0 }, [], {});
-      ok((html.match(/>Fresnel \(굴절률\)</g) ?? []).length === 2 && !html.includes('>광택<') && html.includes('굴절률로 투과·반사 비율이 정해짐'), `${material.kind}: 부품·면 목록 모두 Fresnel + 정의 안내`);
+      ok((html.match(/>Fresnel \(굴절률\)</g) ?? []).length === 1 && !html.includes('>광택<') && html.includes('굴절률로 투과·반사 비율이 정해짐'), `${material.kind}: 면 목록 Fresnel(면 고르면 그 면 칸만, 2026-11-30) + 정의 안내`);
     }
     renderPartProps(el, { ...M, parts: [M.parts[0], { ...M.parts[1], material: { kind: 'opaque' }, reflMaterial: undefined, finish: { kind: 'gloss' }, faceFinish: {} }] }, { ...sel, face: 0 }, [], {});
     ok(!html.includes('Fresnel') && html.includes('>광택<'), '불투명 부품 = Fresnel 없음');
@@ -377,6 +377,7 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
   ok(!/data-m3-sec="contact" open/.test(html), '닫으면 닫힘 유지');
   renderPartProps(el, P, { ...sel, face: 3 }, [], {});
   ok(/data-m3-tab="basic" aria-selected="true"/.test(html) && html.includes('선택한 면 #3') && html.includes('data-m3-finish="face"'), '면 선택 → 기본 탭의 표면 상태');
+  ok((html.match(/data-m3-finishr=/g) ?? []).length <= 1 && !html.includes('data-m3-finishr="part"'), '면 선택 → 반사율 칸 1개(그 면만, 2026-11-30 사용자: 반사율 2개를 하나로)');
   const P0 = { ...P, parts: [P.parts[0], { ...P.parts[1], reflMaterial: undefined }] }; renderPartProps(el, P0, sel, [], {});
   ok(html.includes('data-m3-finish="part"'), '반사 소재 미지정 → 표면 상태에 종류 선택');
   setPartTab('detail');

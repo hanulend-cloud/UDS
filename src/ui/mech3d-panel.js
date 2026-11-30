@@ -31,11 +31,11 @@ const pct = (x) => Math.round(x * 1000) / 10;
 const opts = (obj, cur) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(v.label ?? k)}</option>`).join('');
 
 // lim = 반사율 상한 { kind, max, entry } | null — 같은 종류일 때 R 칸 옆에 표시
-function finishRow(f, scope, allowInherit, lim = null, material = null) {
+function finishRow(f, scope, allowInherit, lim = null, material = null, base = null) {   // base = 부품 기본(면이 따를 때 값만 글로 보임 — 입력 칸은 하나)
   const kinds = finishKindsFor(material), k = f ? kinds[f.kind] : null, limTxt = lim && k?.hasR && f.kind === lim.kind ? ` <span class="mut">${lim.entry.special ? '특수 처리' : '소재'} 상한 ${pct(lim.max)}%</span>` : '';
   return `<div class="m3-row"><label>${scope === 'face' ? '이 면' : '부품 전체'}</label><select data-m3-finish="${scope}" aria-label="${scope === 'face' ? '선택한 면' : '부품 기본'} 면 처리 종류">
       ${allowInherit ? `<option value="" ${f ? '' : 'selected'}>부품 기본 따름</option>` : ''}${opts(kinds, f?.kind)}</select>
-    ${k?.hasR ? `반사율 <input type="number" min="0" max="100" step="1" value="${esc(pct(f.R))}" data-m3-finishr="${scope}" aria-label="반사율 %">%${limTxt}` : f?.kind === 'gloss' && material?.kind !== 'opaque' ? '<span class="mut" title="굴절률로 투과·반사 비율이 정해짐">굴절률로 정함</span>' : ''}</div>`;
+    ${k?.hasR ? `반사율 <input type="number" min="0" max="100" step="1" value="${esc(pct(f.R))}" data-m3-finishr="${scope}" aria-label="반사율 %">%${limTxt}` : (f ?? base)?.kind === 'gloss' && material?.kind !== 'opaque' ? '<span class="mut" title="굴절률로 투과·반사 비율이 정해짐">굴절률로 정함</span>' : !f && base && kinds[base.kind]?.hasR ? `<span class="mut">반사율 ${esc(pct(base.R))}%</span>` : ''}</div>`;
 }
 
 // 반사 소재를 고른 불투명 부품의 표면 상태(2026-11-24 사용자) — 표면 종류는 소재가 정하고, 반사율만 여기서 바꿈(소재 상한까지)
@@ -197,7 +197,8 @@ function partEditor(p, sel, dbList) {
   // 면 처리(상세): 불투명 + 반사 소재 지정 → 종류는 소재가 정함 · 미지정 → 종류만 · 투과 부품 → 종류·반사율
   const partFin = !opaque ? finishRow(p.finish, 'part', false, lim, p.material)
     : p.reflMaterial ? reflRRow(p.finish, lim) : finishRow(p.finish, 'part', false, lim, p.material);   // 소재 미지정 = 종류 + 반사율(2026-11-24: 반사율은 표면 상태에서)
-  const faceRow = face != null ? `<div class="m3-row"><span class="mut">선택한 면 #${face}${p.faceFinish[face] ? ' · 덮어씀' : ''}</span></div>${finishRow(p.faceFinish[face] ?? null, 'face', true, lim, p.material)}` : '';
+  // 면을 고르면 그 면 칸만(2026-11-30 사용자: 반사율이 2개 나옴 → 하나로). 부품 전체는 면 선택을 풀면 보임
+  const faceRow = face != null ? `<div class="m3-row"><span class="mut" title="면 선택을 풀면 부품 전체 반사율">선택한 면 #${face}${p.faceFinish[face] ? ' · 덮어씀' : ' · 부품 기본 따름'}</span></div>${finishRow(p.faceFinish[face] ?? null, 'face', true, lim, p.material, p.finish)}` : '';
   const nOver = Object.keys(p.faceFinish ?? {}).length;
   const dSum = p.shapeMod ? '형상 변경됨' : '';
   const tabs = `<div class="m3-tabs" role="tablist" aria-label="부품 속성">
@@ -206,7 +207,7 @@ function partEditor(p, sel, dbList) {
   const warn = `${overlapWarnHtml(sel.clearance)}${sel.xfMsg ? `<div class="m3-warn" role="status">${esc(sel.xfMsg)}</div>` : ''}`;
   const body = tab === 'basic'
     ? `${pcbRCardHtml(p)}<div class="m3-card">${basicMaterialHtml(p, dbList, cat, sel)}</div>
-      <div class="m3-card"><div class="m3-sub" title="3D 뷰에서 면을 클릭하면 그 면만 다르게 지정할 수 있습니다">표면 상태 <span class="mut">${face != null ? `면 #${face} 선택` : nOver ? `면 ${nOver}개 따로 지정` : ''}</span></div>${partFin}${faceRow}</div>`
+      <div class="m3-card"><div class="m3-sub" title="3D 뷰에서 면을 클릭하면 그 면만 다르게 지정할 수 있습니다">표면 상태 <span class="mut">${face != null ? `면 #${face} 선택` : nOver ? `면 ${nOver}개 따로 지정` : ''}</span></div>${face != null ? faceRow : partFin}</div>`
     : `<div class="m3-card"><div class="m3-sub" title="mm · ${esc(xfSummaryText(p, sel.xfInfo))}">위치 · 크기</div>${xformEditor(p, sel.xfInfo, sel.lock)}${ledDistHtml(sel.clearance)}</div>
       ${secHtml('contact', '접촉면 (이 부품)', '', contactsForPartHtml(sel.contacts ?? [], sel.part, sel.names ?? []))}${untraceHtml(p)}`;   // 빛 계산 제외 = 상세 탭(2026-11-24 단순화 — 우클릭 메뉴에도 있음)
   return `${warn}${tabs}<div class="m3-edit" role="tabpanel">${body}</div>`;
