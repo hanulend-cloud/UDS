@@ -11,6 +11,8 @@
 // track = 부품 번호(기본 −1 = 끔): 광자가 그 부품을 현재 매질로 지난 경로 길이 tL·체적 산란 횟수 tK 를 세어 onEscape(…, p, tL, tK) 로 넘김(P4 Milky 재가중)
 // onExit(part, face, x,y,z, dx,dy,dz, w): 투과성 부품에서 공기로 나가는 **모든** 전이(내부 공기 틈 포함 — 이후 다른 부품에
 //   다시 들어갈 수 있음). onEscape(x,y,z, dx,dy,dz, w): 공기 중 무한 탈출 = 원거리장 총량.
+// onCross(part, face, x,y,z, dx,dy,dz, w, p, entering, tL, tK)(2026-11-30 관측면 = 검출면, 면 상태와 상관없이): 바깥(공기)에서 면에 닿을 때 모두(entering, d = 닿는 방향 —
+//   투명·불투명·코팅 같음, 반사될 몫도) + 투과성 부품 안에서 굴절로 공기 쪽으로 나올 때(d = 나간 방향). 안쪽 반사·짝 면 전이는 아님
 import { intersectRay, queryBox } from './bvh.js';
 import { fresnelPolarized, reflectFinish, randomPolarization } from './surface.js';
 import { rng } from '../l2/mc-slab.js';
@@ -72,7 +74,7 @@ export function coinFlags(S, prev = null) {
 }
 
 // onHit(part, face, x,y,z, dx,dy,dz, w, p, entering, tL, tK): 면에 닿을 때마다(상호작용 전) — entering = 그 부품 안쪽으로 향함. 짝 면이면 짝 부품 면도(반대 entering). '들어오는 빛' 관측용
-export function runMC3D(S, { source, N, seed = 1, onExit = null, onEscape = null, onHit = null, wMinRel = 1e-3, maxEvents = 100000, track = -1 }) {
+export function runMC3D(S, { source, N, seed = 1, onExit = null, onEscape = null, onHit = null, onCross = null, wMinRel = 1e-3, maxEvents = 100000, track = -1 }) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const rnd = rng(seed), w0 = source.flux / N, wMin = w0 * wMinRel;
   const L = { emitted: 0, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 };
@@ -191,12 +193,12 @@ export function runMC3D(S, { source, N, seed = 1, onExit = null, onEscape = null
           lastTri2 = tri2;
           skipPA = A; skipFA = faceOf[triA]; skipPB = B; skipFB = faceOf[triB]; skipTol = partnerTol; skipX = px; skipY = py; skipZ = pz; skipNx = Nx; skipNy = Ny; skipNz = Nz;
         } else if (!optics[q].transmissive) {
-          if (entering) reflectBy(fins[finOf[tri]]);
+          if (entering) { if (onCross) onCross(q, face, px, py, pz, dx, dy, dz, w, p, true, tL, tK); reflectBy(fins[finOf[tri]]); }   // 지나갈 수 없는 면 = 바깥에서 닿을 때(닿는 방향)
           else lost = true;   // 불투명 부품 안쪽에서 닿음(진단)
         }
         else if (entering ? stack.includes(q) : !stack.includes(q)) { lastTri2 = prevTri; }   // 겹친 부품의 경계(또는 모서리 이웃 삼각형) — 통과, 직전 삼각형도 계속 제외
-        else if (fins[finOf[tri]].kind !== 'gloss') reflectBy(fins[finOf[tri]]);   // 반사형 코팅(양면)
-        else if (entering) { if (!fresnel(nCur, nOf(q))) stack.push(q); }   // 공기 또는 다른 부품 안(중첩)에서 진입
+        else if (fins[finOf[tri]].kind !== 'gloss') { if (entering && onCross) onCross(q, face, px, py, pz, dx, dy, dz, w, p, true, tL, tK); reflectBy(fins[finOf[tri]]); }   // 반사형 코팅(양면) — 바깥에서 닿으면 관측면 통과로
+        else if (entering) { if (onCross) onCross(q, face, px, py, pz, dx, dy, dz, w, p, true, tL, tK); if (!fresnel(nCur, nOf(q))) stack.push(q); }   // 관측면 = 닿는 빛 모두(반사될 몫도, 면 상태와 상관없이)   // 공기 또는 다른 부품 안(중첩)에서 진입
         else {
           let other = -1;
           for (let i = stack.length - 1; i >= 0; i--) if (stack[i] !== q) { other = stack[i]; break; }
@@ -204,6 +206,7 @@ export function runMC3D(S, { source, N, seed = 1, onExit = null, onEscape = null
             stack.splice(stack.lastIndexOf(q), 1);
             if (other >= 0 && stack[stack.length - 1] !== other) stack.push(other);
             if (!stack.length && onExit) onExit(q, face, px, py, pz, dir[0], dir[1], dir[2], w, p);
+            if (onCross) onCross(q, face, px, py, pz, dir[0], dir[1], dir[2], w, p, false, tL, tK);
           }
         }
         if (lost) { L.lost += w; break; }

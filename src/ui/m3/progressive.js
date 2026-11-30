@@ -10,7 +10,7 @@ import { symStats, symMapAll } from '../../engine/mech3d/symmetry.js';
 export const MAIN_TIGHT = 0.01;   // 메인 계산 목표 경계 조임 하한(2026-11-22 사용자)
 export const PROG_DEFAULTS = { chunkN: 25000, fixedChunk: false, minChunk: 1000, maxChunk: 50000, chunkMs: 500, bins: 10, targetNoise: 0.02, maxPhotons: 1e8, debounceMs: 500, tickMs: 1000, seedBase: 1, maxIgnored: 16, sceneTimeoutMs: 60000, chunkTimeoutMs: 30000, judgeMs: JUDGE_MS };
 export const chunkSeed = (seedBase, c) => seedBase * 7919 + c;
-const ledger0 = () => ({ lumEsc: 0, emitted: 0, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 });
+const ledger0 = () => ({ lumEsc: 0, obsIn: 0, emitted: 0, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 });
 
 // 광 효율·휘도 — eff = Σ관측면 원뿔(보는 각도) 안 출사 / 방출. 휘도는 보는 각도와 따로 항상 ±LUM_CONE(2026-11-11):
 // effLum = ±10° 안 출사 / 방출, 휘도 = fluxLm·nLeds·effLum / (A[m²]·π·sin²10°) — 그 각도 안 평균 휘도

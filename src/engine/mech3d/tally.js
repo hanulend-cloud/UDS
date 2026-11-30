@@ -149,6 +149,19 @@ export function makeAccumulator(G, line, obs, rw = null, { virtual = false } = {
     get lumEsc() { return lumEsc; },   // 관측면(제외 구역 뺌)에서 ±LUM_CONE 안으로 나간 광량
     // p = 광자 번호(runMC3D 가 마지막 인자로 전달). 탈출 광자가 마지막 출사 광자와 같을 때만 집계 — 흡수·소실된 광자의 낡은 출사점을 쓰지 않는다.
     onExit(part, face, x, y, z, dx, dy, dz, w, p) { has = faces.has(`${part}|${face}`); lx = x; ly = y; lz = z; lp = p; },
+    // 관측면 = 검출면(2026-11-30 사용자: 어떤 면이든, 면 상태와 상관없이 그 면에 보이는 광분포) — runMC3D onCross: 바깥에서 닿는 빛(투명·불투명·코팅 같음) + 안에서 나오는 빛.
+    // 보는 각도 = |공기 쪽 방향 · 보는 방향| (양쪽 같은 기준). 관측 거리 = 그 광선을 곧게 이어 띄운 평면을 지나는 점(나가는 빛은 앞, 닿는 빛은 지나온 쪽)
+    onCross(part, face, x, y, z, dx, dy, dz, w, p, entering, tL = 0, tK = 0) {
+      if (!faces.has(`${part}|${face}`)) return false;
+      const c = Math.abs(cosTo(x, y, z, dx, dy, dz)), inO = dist ? true : c >= cosC, inL = c >= cosL;
+      if (!inO && !inL) return false;
+      if (dist) {
+        const dn = dx * nP[0] + dy * nP[1] + dz * nP[2]; if (Math.abs(dn) < 1e-9) return false;
+        const t = (hP - (x * nP[0] + y * nP[1] + z * nP[2])) / dn;
+        return !!add(x + t * dx, y + t * dy, z + t * dz, w, tL, tK, inO, inL);
+      }
+      return !!add(x, y, z, w, tL, tK, inO, inL);
+    },
     onEscape(x, y, z, dx, dy, dz, w, p, tL = 0, tK = 0) {   // tL/tK 는 runMC3D 의 track 옵션이 줌 — rw 인데 track 없으면 모든 f = 1
       if (!has || lp !== p) {
         if (!virtual) return;

@@ -663,6 +663,9 @@ done();
   const [x, y] = a.xy(250, 1), back = a.at(x, y);
   console.log(a.K === 1 && a.exag <= 8.01 && a.rowH >= 28 && a.rowH < 142 && Math.abs(back[0] - 250) < 1e-6 && Math.abs(back[1] - 1) < 1e-6 && b.K === 1 && b.rowH === 142 ? `PASS 2D 지도: 한 줄 · 길고 좁은 면은 폭 ×${a.exag.toFixed(1)} 까지(띠 ${a.rowH.toFixed(0)} px) · 넓은 면은 상자 가득 · 좌표 왕복` : (process.exitCode = 1, `FAIL 2D 지도 ${a.K} ${a.exag} ${a.rowH} ${b.rowH}`)); }
 { const { reachDiag } = await import('../src/ui/m3/opt-dash.js');
+  // 관측면 = 검출면(2026-11-30): 도착한 빛 = 관측면에 집계된 빛(ledger.obsIn) — 불투명 관측면도 0% 로 잘못 나오지 않음
+  ok(reachDiag({ emitted: 1, escaped: 0.9, absSurf: 0.1, absVol: 0, obsIn: 0.3 }, { '0|0': 0.9 }) === null, 'obsIn 30% → 경고 없음(새는 빛만으로 0% 로 보지 않음)');
+  ok(reachDiag({ emitted: 1, escaped: 0.9, absSurf: 0.1, absVol: 0, obsIn: 0.0004 }, { '0|0': 0.9 })?.html.includes('0.040%'), 'obsIn 0.04% → 그 값으로 경고');
   const L = { emitted: 1, escaped: 0.7, absSurf: 0.2, absVol: 0.1 }, d = reachDiag(L, { '1|5': 0.5, '-1|-1': 0.15, '2|0': 0.0495 }, ['케이스', '확산판', '커버']);
   console.log(d && d.html.includes('관측면에 도착한 빛 0.050%') && d.html.includes('거의 없음') && d.html.includes('확산판 면 #5 50%') && d.html.includes('LED에서 바로 공기로') && d.html.includes('흡수 30%') && reachDiag(L, { '1|5': 0.3 }, []) === null ? 'PASS 빛 도달 진단(관측면 < 1% → 빛이 간 곳)' : (process.exitCode = 1, `FAIL 빛 도달 진단 ${d?.html}`)); }
 { const { pointProfiles } = await import('../src/ui/m3/results-panel.js');

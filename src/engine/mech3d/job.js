@@ -9,7 +9,7 @@ import { runMC3D, coinFlags } from './mc3d.js';
 import { ledSource, combineSources } from './sources.js';
 import { makeAccumulator } from './tally.js';
 import { rng } from '../l2/mc-slab.js';
-import { REC } from './gpu-trace.js';
+import { REC, XR } from './gpu-trace.js';
 
 // ledParts 는 변환 전 원본이고 composeScene 이 st.offset/rot 로 변환한다. emitters 는 이미 변환된 좌표여야 한다(xform.transformEmitters).
 // rt: 기구 장면(getMech3d()), mspec: spec.mech3d, ledParts: LED STEP 원본 메쉬(없으면 null), line: 인식된 관측 라인(가상 PCB 용)
@@ -48,6 +48,7 @@ export function ledSources(emitters, ledSpec) {
 // escObs: 마지막 출사가 관측면인 탈출 가중치(방향 무관). Σleak + escObs = ledger.escaped.
 // rw = { part, C } | null — 있으면 Milky 부품 경로를 추적(track)해 격자별 지도(rw.acc: 격자 수 × 셀)·Σf·Σf²·n 을 함께 돌려준다(spec P4 §2.1)
 // 관측 부품이 빛 계산에서 빠졌는가 → 가상 관측면으로 잼(tally.makeAccumulator). GPU 는 탈출 위치를 돌려주지 않아 이때는 CPU 로
+const sumOf = (v) => { let t = 0; for (let k = 0; k < v.length; k++) t += v[k]; return t; };   // obsIn = 관측면(전체)에 집계된 빛 — 도착한 빛 진단용
 export const obsVirtual = (S, obs) => !!S.off && (obs.faces ?? []).some((f) => S.off[f.part]);
 export function runChunk({ S, line, obs, G, emitters, ledSpec, N, seed, rw = null }) {
   const src = ledSources(emitters, ledSpec), a = makeAccumulator(G, line, obs, rw ? { C: rw.C } : null, { virtual: obsVirtual(S, obs) });
@@ -62,14 +63,19 @@ export function runChunk({ S, line, obs, G, emitters, ledSpec, N, seed, rw = nul
       if (!entering || part < 0) return;
       if (S.optics[part]?.transmissive) { if (seq[seq.length - 1] !== part && seq.length < 5) seq.push(part); } else refl = true;
     },
+    // 관측면을 통과하는 빛(2026-11-30 통합 규칙) — 가상 관측면(관측 부품이 빛 계산에서 빠짐)만 탈출 광선으로
+    onCross(part, face, x, y, z, dx, dy, dz, w, p, entering, tL, tK) {
+      if (virtual || !a.onCross(part, face, x, y, z, dx, dy, dz, w, p, entering, tL, tK)) return;
+      if (curP === p) { const key = `${refl ? 'R' : ''}:${seq.join('>')}`; paths[key] = (paths[key] ?? 0) + w; }
+    },
     onEscape(x, y, z, dx, dy, dz, w, p, tL, tK) {
-      const scored = a.onEscape(x, y, z, dx, dy, dz, w, p, tL, tK);
+      const scored = virtual && a.onEscape(x, y, z, dx, dy, dz, w, p, tL, tK);
       if (scored && curP === p) { const key = `${refl ? 'R' : ''}:${seq.join('>')}`; paths[key] = (paths[key] ?? 0) + w; }
       const k = lastP === p ? `${lastPart}|${lastFace}` : '-1|-1';
       if (faces.has(k) || (scored && virtual)) escObs += w; else leak[k] = (leak[k] ?? 0) + w;
     },
   });
-  return { acc: a.acc, accAll: a.accAll, cnt: a.cnt, ledger: { ...r.ledger, lumEsc: a.lumEsc }, leak, escObs, paths, ms: r.ms, rw: a.rw };
+  return { acc: a.acc, accAll: a.accAll, cnt: a.cnt, ledger: { ...r.ledger, lumEsc: a.lumEsc, obsIn: sumOf(a.accAll) }, leak, escObs, paths, ms: r.ms, rw: a.rw };
 }
 
 // 대표 광경로(3D 광경로 화살표) — 실제 MC 광자 중 경로 want('R:2>1' 형식, 기구 부품 nMech 미만만)로 관측면에 집계된 것을 모아
@@ -78,7 +84,7 @@ export function runChunk({ S, line, obs, G, emitters, ledSpec, N, seed, rw = nul
 export function samplePath({ S, line, obs, G, emitters, ledSpec, want, nMech = Infinity, N = 400, seed = 1, batches = 6, maxEvents = 4000, enough = 15 }) {
   const src0 = ledSources(emitters, ledSpec), found = [];
   for (let b = 0; b < batches && found.length < enough; b++) {
-    const a = makeAccumulator(G, line, obs, null, { virtual: obsVirtual(S, obs) });
+    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual });
     let curP = -1, pts = [], seq = [], at = [], refl = false, start = null;
     const source = { ...src0, sample: (rnd) => { const s0 = src0.sample(rnd); start = [s0[0], s0[1], s0[2]]; return s0; } };
     runMC3D(S, {
@@ -90,8 +96,13 @@ export function samplePath({ S, line, obs, G, emitters, ledSpec, want, nMech = I
         if (!entering || part < 0) return;
         if (S.optics[part]?.transmissive) { if (seq[seq.length - 1] !== part && seq.length < 5) { seq.push(part); at.push(pts.length - 1); } } else refl = true;
       },
+      onCross(part, face, x, y, z, dx, dy, dz, w, p, entering) {   // 관측면 통과 = 그 점까지의 길
+        if (virtual || !a.onCross(part, face, x, y, z, dx, dy, dz, w, p, entering) || curP !== p) return;
+        const key = `${refl ? 'R' : ''}:${seq.filter((q) => q < nMech).join('>')}`;
+        if (key === want && found.length < enough) found.push({ pts: pts.slice(), dir: [dx, dy, dz], enter: at.filter((_, k) => seq[k] < nMech) });
+      },
       onEscape(x, y, z, dx, dy, dz, w, p) {
-        if (!a.onEscape(x, y, z, dx, dy, dz, w, p) || curP !== p) return;
+        if (!virtual || !a.onEscape(x, y, z, dx, dy, dz, w, p) || curP !== p) return;
         const key = `${refl ? 'R' : ''}:${seq.filter((q) => q < nMech).join('>')}`;
         if (key === want && found.length < enough) found.push({ pts, dir: [dx, dy, dz], enter: at.filter((_, k) => seq[k] < nMech) });
       },
@@ -109,7 +120,7 @@ export function partsOnPath({ S, line, obs, G, emitters, ledSpec, nMech = Infini
   const src = ledSources(emitters, ledSpec), tr = {}, op = {}, t0 = now();
   let emitted = 0, observed = 0, photons = 0;
   for (let b = 0; b < batches && (b === 0 || now() - t0 < maxMs); b++) {
-    const a = makeAccumulator(G, line, obs, null, { virtual: obsVirtual(S, obs) });
+    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual });
     let curP = -1, seen = new Set();
     const r = runMC3D(S, {
       source: src, N, seed: seed * 7919 + b, maxEvents,
@@ -120,8 +131,13 @@ export function partsOnPath({ S, line, obs, G, emitters, ledSpec, nMech = Infini
         seen.add(part);
         if (!S.optics[part]?.transmissive) op[part] = (op[part] ?? 0) + w;
       },
+      onCross(part, face, x, y, z, dx, dy, dz, w, p, entering) {
+        if (virtual || !a.onCross(part, face, x, y, z, dx, dy, dz, w, p, entering)) return;
+        observed += w;
+        if (curP === p) for (const q of seen) if (S.optics[q]?.transmissive) tr[q] = (tr[q] ?? 0) + w;
+      },
       onEscape(x, y, z, dx, dy, dz, w, p) {
-        if (!a.onEscape(x, y, z, dx, dy, dz, w, p)) return;
+        if (!virtual || !a.onEscape(x, y, z, dx, dy, dz, w, p)) return;
         observed += w;
         if (curP === p) for (const q of seen) if (S.optics[q]?.transmissive) tr[q] = (tr[q] ?? 0) + w;
       },
@@ -140,25 +156,28 @@ export async function runChunkGpu(gpu, { S, line, obs, G, emitters, ledSpec, N, 
   const src = ledSources(emitters, ledSpec), a = makeAccumulator(G, line, obs, rw ? { C: rw.C } : null, { virtual: obsVirtual(S, obs) }), rnd = rng(seed);
   const starts = new Float32Array(N * 6);
   for (let p = 0; p < N; p++) starts.set(src.sample(rnd), p * 6);
-  const w0 = src.flux / N, { rec, ms } = await gpu.trace(S, { starts, N, seed: (seed * 2654435761) >>> 0, track: rw ? rw.part : -1, w0, wMin: w0 * 1e-3 });
+  const w0 = src.flux / N, { rec, ms } = await gpu.trace(S, { starts, N, seed: (seed * 2654435761) >>> 0, track: rw ? rw.part : -1, w0, wMin: w0 * 1e-3, obsFaces: obs.faces });
   const faces = new Set(obs.faces.map((f) => `${f.part}|${f.face}`)), leak = {}, paths = {};
   const ledger = { emitted: w0 * N, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 };
   let escObs = 0;
   for (let p = 0; p < N; p++) {
     const o = p * REC, ep = rec[o + 1];
     ledger.absSurf += rec[o + 18]; ledger.absVol += rec[o + 19]; ledger.lost += rec[o + 20]; ledger.rrLoss += rec[o + 21]; ledger.rrGain += rec[o + 22];
-    if (ep >= 0) a.onExit(ep, rec[o + 2], rec[o + 3], rec[o + 4], rec[o + 5], 0, 0, 0, 0, p);
+    // 관측면 통과 기록(2026-11-30 통합 규칙) — CPU 의 onCross 와 같은 집계(면 번호는 관측면 아무거나: 기록은 관측면 통과만)
+    for (let j = 0; j < rec[o + 23]; j++) {
+      const x = o + 24 + j * XR, f0 = obs.faces[0];
+      if (a.onCross(f0.part, f0.face, rec[x], rec[x + 1], rec[x + 2], rec[x + 3], rec[x + 4], rec[x + 5], rec[x + 6], p, false, rec[x + 7], rec[x + 8])) {
+        const seq = []; for (let k = 0; k < 5; k++) if (rec[o + 13 + k] >= 0) seq.push(rec[o + 13 + k]);
+        const key = `${rec[o + 12] > 0.5 ? 'R' : ''}:${seq.join('>')}`; paths[key] = (paths[key] ?? 0) + rec[x + 6];
+      }
+    }
     if (rec[o] < 0.5) continue;
     const w = rec[o + 9];
     ledger.escaped += w;
-    if (a.onEscape(0, 0, 0, rec[o + 6], rec[o + 7], rec[o + 8], w, p, rec[o + 10], rec[o + 11])) {
-      const seq = []; for (let k = 0; k < 5; k++) if (rec[o + 13 + k] >= 0) seq.push(rec[o + 13 + k]);
-      const key = `${rec[o + 12] > 0.5 ? 'R' : ''}:${seq.join('>')}`; paths[key] = (paths[key] ?? 0) + w;
-    }
     const k = ep >= 0 ? `${ep}|${rec[o + 2]}` : '-1|-1';
     if (faces.has(k)) escObs += w; else leak[k] = (leak[k] ?? 0) + w;
   }
-  return { acc: a.acc, accAll: a.accAll, cnt: a.cnt, ledger: { ...ledger, lumEsc: a.lumEsc }, leak, escObs, paths, ms, rw: a.rw, gpu: true };
+  return { acc: a.acc, accAll: a.accAll, cnt: a.cnt, ledger: { ...ledger, lumEsc: a.lumEsc, obsIn: sumOf(a.accAll) }, leak, escObs, paths, ms, rw: a.rw, gpu: true };
 }
 
 // 시드 규약: 배치 b 는 seed*7919+b 를 쓴다. 여러 Worker 로 나눌 때는 Worker 마다 서로 다른 seed 를 주고(배치 시드가 겹치지 않게), 각자 batches 개 배치를 돌려 합친다.
@@ -169,8 +188,8 @@ export function runJob({ S, line, obs, G, emitters, ledSpec, N, seed, batches = 
   let ms = 0;
   const per = Math.ceil(N / batches);
   for (let b = 0; b < batches; b++) {
-    const a = makeAccumulator(G, line, obs, null, { virtual: obsVirtual(S, obs) });
-    const r = runMC3D(S, { source: src, N: per, seed: seed * 7919 + b, onExit: a.onExit, onEscape: a.onEscape });
+    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual });
+    const r = runMC3D(S, virtual ? { source: src, N: per, seed: seed * 7919 + b, onExit: a.onExit, onEscape: a.onEscape } : { source: src, N: per, seed: seed * 7919 + b, onCross: a.onCross });
     accs.push(a.acc); cnts.push(a.cnt); ms += r.ms;
     for (const k in ledger) ledger[k] += r.ledger[k];
   }

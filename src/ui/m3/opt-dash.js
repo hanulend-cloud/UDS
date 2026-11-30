@@ -418,7 +418,8 @@ export function etaText(H, tgt, capMs = null) {   // capMs = 남은 한도 시�
 export function reachDiag(ledger, leak, names = []) {
   const E = ledger?.emitted ?? 0;
   if (!(E > 0)) return null;
-  const leakSum = Object.values(leak ?? {}).reduce((a, b) => a + b, 0), reach = Math.max(0, (ledger.escaped - leakSum) / E);
+  // 도착한 빛 = 관측면에 집계된 빛(ledger.obsIn, 2026-11-30 관측면 = 검출면) — 없으면(예전 원장) 관측면으로 나간 빛
+  const leakSum = Object.values(leak ?? {}).reduce((a, b) => a + b, 0), reach = Math.max(0, (Number.isFinite(ledger.obsIn) ? ledger.obsIn : ledger.escaped - leakSum) / E);
   if (reach >= 0.01) return null;
   const nm = (k) => { const [p, f] = k.split('|').map(Number); return p < 0 ? 'LED에서 바로 공기로(투과 부품을 거치지 않음)' : `${names[p] ?? `부품 ${p + 1}`} 면 #${f}`; };
   const top = Object.entries(leak ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${nm(k)} ${((v / E) * 100).toFixed(0)}%`);

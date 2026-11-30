@@ -20,6 +20,27 @@ const same = (a, b) => a.length === b.length && a.every((v, k) => v === b[k]);
   ok(!('0|1' in r.leak) && r.leak['0|0'] > 0 && r.leak['-1|-1'] > 0, `새는 빛 면: ${Object.keys(r.leak).join(', ')}`);
   ok(Math.abs(tot + r.escObs - r.ledger.escaped) <= 1e-9 * r.ledger.escaped, `Σleak ${tot.toFixed(4)} + 관측면 ${r.escObs.toFixed(4)} = 탈출 ${r.ledger.escaped.toFixed(4)}`);
 }
+{   // 관측면을 통과하는 빛(2026-11-30 통합 규칙) — LED 쪽을 보는 판 아랫면도 들어오는 빛으로 균일도가 나옴(전에는 되돌아 나온 반사광만)
+  const { recognizeLine } = await import('../src/engine/mech3d/line.js'), { tallyGeometry } = await import('../src/engine/mech3d/tally.js');
+  const fb = [{ part: 0, face: 0 }], lb = recognizeLine([fx.plate], fb, [0, 0, -1]), ob = { ...fx.obs, faces: fb, dir: [0, 0, -1] }, Gb = tallyGeometry(lb, ob);
+  const rb = runChunk({ ...base, line: lb, obs: ob, G: Gb, N: 4000, seed: 9 }), rt = runChunk({ ...base, N: 4000, seed: 9 });
+  const sb = rb.acc.reduce((a, b) => a + b, 0) / rb.ledger.emitted, st = rt.acc.reduce((a, b) => a + b, 0) / rt.ledger.emitted;
+  ok(sb > 0.2 && st > 0.02, `아랫면(들어오는 빛) ${(sb * 100).toFixed(1)}% · 윗면(나가는 빛) ${(st * 100).toFixed(1)}% — 둘 다 같은 규칙으로 잼`);
+  // 불투명 판(2026-11-30 사용자: 어떤 소재라도) — 아랫면에 닿는 빛으로 잼
+  const { composeScene } = await import('../src/engine/mech3d/job.js'), { defaultPart } = await import('../src/engine/mech3d/materials.js');
+  const So = composeScene({ rt: fx.rt, mspec: { ...fx.mspec, parts: [defaultPart(0, '판', 1)] }, ledParts: null, table, db: null, line: lb });
+  const ro = runChunk({ ...base, S: So, line: lb, obs: ob, G: Gb, N: 4000, seed: 9 }), so = ro.acc.reduce((a, b) => a + b, 0) / ro.ledger.emitted;
+  ok(so > 0.2, `불투명 판 아랫면(닿는 빛) ${(so * 100).toFixed(1)}%`);
+  ok(Math.abs(ro.ledger.obsIn - ro.accAll.reduce((x, y) => x + y, 0)) < 1e-9 && ro.ledger.obsIn > 0, `원장 obsIn = 관측면 전체 집계 ${ro.ledger.obsIn.toFixed(3)}`);
+}
+{   // GPU 기록의 관측면 통과(24~) → CPU onCross 와 같은 집계(가짜 GPU) · 관측면 목록을 GPU 에 넘김
+  const { runChunkGpu } = await import('../src/engine/mech3d/job.js'), { REC, XR, XK } = await import('../src/engine/mech3d/gpu-trace.js');
+  let gotObs = null;
+  const fake = { trace: async (S, o) => { gotObs = o.obsFaces; const rec = new Float32Array(o.N * REC); for (let p = 0; p < o.N; p++) { const b = p * REC; rec[b + 1] = -1; for (let k = 13; k < 18; k++) rec[b + k] = -1; }
+    rec[23] = 2; rec.set([50, 3, 2, 0, 0, 1, 0.5, 0, 0], 24); rec.set([20, 3, 2, 0, 0, -1, 0.25, 0, 0], 24 + XR); return { rec, ms: 1 }; } };
+  const g = await runChunkGpu(fake, { ...base, N: 3, seed: 1 }), sum = g.acc.reduce((a, b) => a + b, 0);
+  ok(REC === 24 + XK * XR && JSON.stringify(gotObs) === JSON.stringify(fx.obs.faces) && Math.abs(sum - 0.75) < 1e-6, `GPU 통과 기록 2개(나감·들어옴) = 합 ${sum} (0.75), 관측면 목록 전달`);
+}
 {   // Worker 장면 캐시(chunk-host): 장면 전 청크 = stale, 장면 후 청크 = runJob 배치 0, 다른 sceneKey = stale
   const host = makeChunkHost({ getTable: () => table, getDb: () => null });
   const scene = { type: 'scene', sceneKey: 'k1', mechParts: [fx.plate], mspec: fx.mspec, ledParts: null, lineData: lightData(fx.line), G: fx.G, obs: fx.obs, emitters: fx.emitters };

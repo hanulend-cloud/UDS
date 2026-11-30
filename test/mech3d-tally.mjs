@@ -71,6 +71,39 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
   runMC3D(S, { source: { flux: 1, sample: (r) => [4.5 + r(), 4.5 + r(), -1, 0, 0, 1] }, N: 200, seed: 5, onExit: (...v) => { if (!Number.isInteger(v[9])) bad++; ps.add(v[9]); }, onEscape: (...v) => { if (!Number.isInteger(v[7])) bad++; ps.add(v[7]); } });
   ok(bad === 0 && ps.size > 100, `runMC3D 가 광자 번호 p 를 전달: 서로 다른 p ${ps.size}개`);
 }
+{ // 관측면 = 검출면(2026-11-30 사용자: 면 상태와 상관없이) — runMC3D onCross: 바깥에서 닿을 때(모두) · 안에서 굴절로 나올 때. 안쪽 반사는 아님
+  const table = loadTable();
+  setMech3dMesh('t', [boxMesh(0, 0, 0, 10, 10, 2)]);
+  const S = buildTraceScene(getMech3d(), { name: 't', parts: [setPartMaterial(defaultPart(0, 'p0', 1), 'clear')], contacts: [] }, { table });
+  const xs = [];
+  runMC3D(S, { source: { flux: 1, sample: (r) => [4.5 + r(), 4.5 + r(), -1, 0, 0, 1] }, N: 300, seed: 5, onCross: (...v) => xs.push(v) });
+  const inB = xs.filter((v) => v[10] && Math.abs(v[4]) < 1e-6 && v[7] > 0.99), outT = xs.filter((v) => !v[10] && Math.abs(v[4] - 2) < 1e-6 && v[7] > 0.99);
+  ok(inB.length === 300 && outT.length > 250 && xs.every((v) => v[0] === 0 && Number.isInteger(v[9])), `onCross: 아랫면으로 들어감 ${inB.length} · 윗면으로 나감 ${outT.length} (반사 빼고)`);
+  ok(inB.length === 300, `면 상태와 상관없이(2026-11-30 사용자) 바깥에서 닿는 빛은 모두 — 반사될 몫도: ${inB.length}/300`);
+}
+{ // 불투명·반사 코팅 면(2026-11-30 사용자: 어떤 소재·표면이라도 관측면이 보이게) — 지나갈 수 없는 면은 바깥에서 닿을 때 onCross(entering, 닿는 방향)
+  const table = loadTable();
+  setMech3dMesh('t', [boxMesh(0, 0, 0, 10, 10, 2)]);
+  const S = buildTraceScene(getMech3d(), { name: 't', parts: [defaultPart(0, 'p0', 1)], contacts: [] }, { table });   // 기본 = 불투명
+  const xs = [];
+  runMC3D(S, { source: { flux: 1, sample: (r) => [4.5 + r(), 4.5 + r(), -1, 0, 0, 1] }, N: 200, seed: 5, onCross: (...v) => xs.push(v) });
+  const bot = xs.filter((v) => v[10] && Math.abs(v[4]) < 1e-6 && v[7] > 0.99);
+  ok(bot.length === 200, `불투명: 아랫면에 닿은 광자 ${bot.length}/200 (닿는 방향 +z)`);
+}
+{ // 집계기 onCross — 들어가든 나가든 관측면을 지나면 셈. 보는 각도는 |cos| (양쪽 같은 기준)
+  const sum = (a) => a.acc.reduce((t, v) => t + v, 0), cellOf = (a) => a.acc.findIndex((v) => v > 0);
+  const a = makeAccumulator(G, line, obs);
+  ok(a.onCross(0, 1, 40, 3, 2, 0, 0, 1, 1, 1, false) === true && sum(a) === 1, '나가며 통과 = 셈');
+  const b0 = makeAccumulator(G, line, obs); b0.onExit(0, 1, 40, 3, 2, 0, 0, 1, 1, 7); b0.onEscape(40, 3, 2, 0, 0, 1, 1, 7);
+  ok(cellOf(a) === cellOf(b0), '같은 자리 = 예전 집계와 같은 칸');
+  ok(a.onCross(0, 1, 40, 3, 2, 0, 0, -1, 1, 2, true) === true && sum(a) === 2, '들어가며 통과 = 셈(같은 규칙)');
+  ok(!a.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false) && !a.onCross(0, 1, 40, 3, 2, 0.8, 0, -0.6, 1, 4, true) && sum(a) === 2, '보는 각도 밖은 양쪽 다 안 셈');
+  ok(!a.onCross(0, 0, 40, 3, 2, 0, 0, 1, 1, 5, false) && sum(a) === 2, '다른 면은 안 셈');
+  const f = makeAccumulator(G, line, { ...obs, dist: 10 });
+  ok(f.onCross(0, 1, 50, 3, 2, 0.5, 0, Math.sqrt(0.75), 1, 6, false) === true, '거리: 나가는 빛은 앞으로 평면까지(모든 각도)');
+  ok(f.onCross(0, 1, 50, 3, 2, 0, 0, -1, 1, 7, true) === true && sum(f) === 2, '거리: 들어오는 빛은 지나온 평면에서(같은 평면)');
+  const v = makeAccumulator(G, line, obs, null, { virtual: true }); ok(v.onEscape(50, 3, 0, 0, 0, 1, 1, 9) === true, '가상 관측면(부품 제외)은 그대로 탈출 광선으로');
+}
 {   // 곡선 영역 셀 면적: 균일 면 발광 링(37–43) — 안쪽/바깥쪽 셀이 같은 밝기여야 함
   const ringL = recognizeLine([topFaceMesh(annulusTris(0, 0, 37, 43), 2)], [{ part: 0, face: 1 }], [0, 0, 1]);
   const ob = { faces: [{ part: 0, face: 1 }], dir: [0, 0, 1], cone: 10, edgeExcl: 0.5, targetLen: 0.8, targetWid: 0.8 };

@@ -1,17 +1,18 @@
 // GPU(WebGPU) 3D MC 추적기 — mc3d.runMC3D 와 같은 물리 규칙을 WGSL 로 옮긴 것. GPU 가 있으면 자동 사용, 없거나 실패하면 null(호출자가 CPU 로).
 // 광원 표본(출발점·방향)은 CPU 가 뽑아 넘기고(sources.js 그대로), GPU 는 광자마다 끝까지 추적해 기록 1줄을 남긴다:
 //   [0 탈출(1/0), 1 마지막 출사 부품(−1 없음), 2 그 면, 3-5 출사점, 6-8 탈출 방향, 9 탈출 가중치, 10 tL, 11 tK,
-//    12 불투명 면 반사 여부, 13-17 들어간 투과 부품 차례(−1 빈칸), 18 면 흡수, 19 체적 흡수, 20 소실, 21 RR 손실, 22 RR 이득, 23 예비]
+//    12 불투명 면 반사 여부, 13-17 들어간 투과 부품 차례(−1 빈칸), 18 면 흡수, 19 체적 흡수, 20 소실, 21 RR 손실, 22 RR 이득, 23 관측면 통과 수 nX,
+//    24~ 관측면 통과 기록 XK 개 × [x,y,z, dx,dy,dz, w, tL, tK] (2026-11-30 관측면 = 검출면: 바깥에서 닿을 때 모두 · 안에서 굴절로 나올 때. XK 를 넘는 기록은 버림)]
 // 기록을 job.runChunkGpu 가 CPU 집계기(tally.makeAccumulator)에 그대로 넣으므로 집계·광경로·새는 빛 규칙은 CPU 와 같다.
 // 정밀도: GPU 는 f32 — 좌표를 장면 중심 기준으로 옮기고 tMin = 2e-5 mm(CPU 1e-9)로 둔다. 결과는 CPU 와 노이즈 범위에서 같다(시험: test/gpu-vs-cpu 브라우저 점검).
 import { coinFlags } from './mc3d.js';
 
-export const REC = 24;
+export const XK = 3, XR = 9, REC = 24 + XK * XR;
 const WG = 64;
 const OPT = 14;   // 부품 광학 표 한 줄: n, mus, g, mua, 투과, 위상표 번호, 0, 0, 경계 상자(lo, hi)
 const PART_BOX_MARGIN = 0.1;   // 맞붙은 면 틈(COIN_GAP 0.04)보다 넉넉히
 const TIR_TRAP = 2000;
-const SW = 56;   // 이어 돌리기 상태 한 줄(u32 개수) — 셰이더 ST 배치와 같게
+const SW = 57;   // 이어 돌리기 상태 한 줄(u32 개수) — 셰이더 ST 배치와 같게
 export const EV_BUDGET = 2048;
 const INTERACTIVE_MS = 8, INTERACTIVE_GAP_MS = 8;   // 3D 화면 조작 중: 한 번의 GPU 실행 목표 시간 · 실행 사이 쉬는 시간(화면 한 장 몫)   // 한 번의 GPU 실행에서 광자마다 따라가는 사건 수 상한(넘으면 다음 실행에서 이어 감)   // 산란 없는 매질에서 이만큼 연달아 전반사 = 갇힘(직육면체 투명판은 방향이 몇 개로 닫혀 영영 못 나옴)
 const KIND = { whiteDiffuse: 0, metal: 1, black: 2, gloss: 3 };
@@ -65,6 +66,7 @@ fn tFace(t: u32) -> i32 { return i32(U[prm.oTI + t * 4u + 1u]); }
 fn tFin(t: u32) -> u32 { return U[prm.oTI + t * 4u + 2u]; }
 fn tCoin(t: u32) -> bool { return (U[prm.oTI + t * 4u + 3u] & 1u) != 0u; }
 fn tSkip(t: u32) -> bool { return (U[prm.oTI + t * 4u + 3u] & 2u) != 0u; }   // 추적 제외 부품
+fn tObs(t: u32) -> bool { return (U[prm.oTI + t * 4u + 3u] & 4u) != 0u; }   // 관측면 삼각형(통과 기록)
 // 부품 광학: [n, mus, g, mua], [투과(1/0), 위상표 번호(−1 = HG), 0, 0]
 fn oN(q: i32) -> f32 { if (q < 0) { return 1.0; } return F[prm.oOPT + u32(q) * ${OPT}u]; }
 fn oMus(q: i32) -> f32 { return F[prm.oOPT + u32(q) * ${OPT}u + 1u]; }
@@ -246,6 +248,13 @@ fn sPush(v: i32) { if (sn < 8) { stk[sn] = v; sn = sn + 1; } else { stkOver = tr
 
 // 광경로(들어간 투과 부품 차례 최대 5 · 불투명 면 반사)
 var<private> seq: array<i32, 5>; var<private> nSeq: i32; var<private> refl: bool;
+var<private> nX: u32; var<private> oRec: u32;
+fn xRec(x: vec3f, dir: vec3f, w: f32, tL: f32, tK: f32) {   // 관측면 통과 기록(OUT 의 그 광자 줄 24~)
+  if (nX >= ${XK}u) { return; }
+  let o = oRec + 24u + nX * ${XR}u;
+  OUT[o] = x.x; OUT[o + 1u] = x.y; OUT[o + 2u] = x.z; OUT[o + 3u] = dir.x; OUT[o + 4u] = dir.y; OUT[o + 5u] = dir.z; OUT[o + 6u] = w; OUT[o + 7u] = tL; OUT[o + 8u] = tK;
+  nX = nX + 1u;
+}
 fn note(q: i32, entering: bool) {
   if (!entering || q < 0) { return; }
   if (oTr(q)) { if ((nSeq == 0 || seq[nSeq - 1] != q) && nSeq < 5) { seq[nSeq] = q; nSeq = nSeq + 1; } } else { refl = true; }
@@ -268,7 +277,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   var skipPA = -1; var skipFA = -1; var skipPB = -1; var skipFB = -1; var skipTol: f32 = 0.0; var skipX = vec3f(0.0); var skipN = vec3f(0.0);
   var lastTri = -1; var lastTri2 = -1; var tirRun = 0u;
   var tL: f32 = 0.0; var tK: f32 = 0.0;
-  sn = 0; stkOver = false; nSeq = 0; refl = false;
+  sn = 0; stkOver = false; nSeq = 0; refl = false; nX = 0u; oRec = i * ${REC}u;
   var exitPart = -1; var exitFace = -1; var exitX = vec3f(0.0);
   var esc = 0.0; var absS: f32 = 0.0; var absV: f32 = 0.0; var lost: f32 = 0.0; var rrL: f32 = 0.0; var rrG: f32 = 0.0;
   let b = i * SW; var e0 = 0u;
@@ -281,7 +290,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     nSeq = ldI(b + 37u); refl = ST[b + 38u] != 0u; for (var k = 0u; k < 5u; k = k + 1u) { seq[k] = ldI(b + 39u + k); }
     exitPart = ldI(b + 44u); exitFace = ldI(b + 45u); exitX = ldV(b + 46u);
     absS = ldF(b + 49u); absV = ldF(b + 50u); lost = ldF(b + 51u); rrL = ldF(b + 52u); rrG = ldF(b + 53u);
-    e0 = ST[b + 54u];
+    e0 = ST[b + 54u]; nX = ST[b + 56u];
   }
   let eStop = e0 + prm.budget;
   for (var e = e0; ; e = e + 1u) {
@@ -294,7 +303,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       stI(b + 37u, nSeq); ST[b + 38u] = select(0u, 1u, refl); for (var k = 0u; k < 5u; k = k + 1u) { stI(b + 39u + k, seq[k]); }
       stI(b + 44u, exitPart); stI(b + 45u, exitFace); stV(b + 46u, exitX);
       stF(b + 49u, absS); stF(b + 50u, absV); stF(b + 51u, lost); stF(b + 52u, rrL); stF(b + 53u, rrG);
-      ST[b + 54u] = e; ST[b + 55u] = 0u;
+      ST[b + 54u] = e; ST[b + 55u] = 0u; ST[b + 56u] = nX;
       atomicAdd(&CNT[0], 1u);
       return;
     }
@@ -354,10 +363,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         lastTri2 = tri2;
         skipPA = A; skipFA = tFace(triA); skipPB = B; skipFB = tFace(triB); skipTol = partnerTol; skipX = x; skipN = Nn;
       } else if (!oTr(q)) {
-        if (entering) { reflectBy(tFin(tri), nCur); } else { lostHere = true; }
+        if (entering) { if (tObs(tri)) { xRec(x, d, w, tL, tK); } reflectBy(tFin(tri), nCur); } else { lostHere = true; }   // 불투명 = 닿을 때
       } else if (select(sLast(q) < 0, sLast(q) >= 0, entering)) { lastTri2 = prevTri; }
-      else if (finKind(tFin(tri)) != 3u) { reflectBy(tFin(tri), nCur); }
-      else if (entering) { if (!fresnel(nCur, oN(q))) { sPush(q); } }
+      else if (finKind(tFin(tri)) != 3u) { if (entering && tObs(tri)) { xRec(x, d, w, tL, tK); } reflectBy(tFin(tri), nCur); }   // 반사 코팅 = 바깥에서 닿을 때
+      else if (entering) { if (tObs(tri)) { xRec(x, d, w, tL, tK); } if (!fresnel(nCur, oN(q))) { sPush(q); } }   // 관측면 = 닿는 빛 모두(면 상태와 상관없이)
       else {
         var other = -1;
         for (var k = sn - 1; k >= 0; k = k - 1) { if (stk[k] != q) { other = stk[k]; break; } }
@@ -365,6 +374,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           sDel(sLast(q));
           if (other >= 0 && sTop() != other) { sPush(other); }
           if (sn == 0) { exitPart = q; exitFace = face; exitX = x; }
+          if (tObs(tri)) { xRec(x, normalize(ndir), w, tL, tK); }
         }
       }
       if (lostHere) { lost = lost + w; break; }
@@ -390,7 +400,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   OUT[o + 6u] = d.x; OUT[o + 7u] = d.y; OUT[o + 8u] = d.z; OUT[o + 9u] = select(0.0, w, esc > 0.5);
   OUT[o + 10u] = tL; OUT[o + 11u] = tK; OUT[o + 12u] = select(0.0, 1.0, refl);
   for (var k = 0; k < 5; k = k + 1) { OUT[o + 13u + u32(k)] = select(-1.0, f32(seq[k]), k < nSeq); }
-  OUT[o + 18u] = absS; OUT[o + 19u] = absV; OUT[o + 20u] = lost; OUT[o + 21u] = rrL; OUT[o + 22u] = rrG; OUT[o + 23u] = 0.0;
+  OUT[o + 18u] = absS; OUT[o + 19u] = absV; OUT[o + 20u] = lost; OUT[o + 21u] = rrL; OUT[o + 22u] = rrG; OUT[o + 23u] = f32(nX);
+  for (var k = nX * ${XR}u; k < ${XK * XR}u; k = k + 1u) { OUT[o + 24u + k] = 0.0; }   // 안 쓴 통과 칸 = 0(슬라이스마다 같은 OUT 을 다시 써서 지난 값이 남음)
 }
 `;
 
@@ -444,7 +455,7 @@ export async function createGpuTracer() {
     const Fparts = [Pc, NM, box, ...phs.map((a) => Float32Array.from(a)), opt, fin];
     let off = 0; const fo = Fparts.map((a) => { const o = off; off += a.length; return o; });
     const F = new Float32Array(Math.max(4, off)); Fparts.forEach((a, k) => F.set(a, fo[k]));
-    const TI = new Uint32Array(nT * 4); for (let t = 0; t < nT; t++) { TI[t * 4] = partOf[t]; TI[t * 4 + 1] = faceOf[t]; TI[t * 4 + 2] = finOf[t]; TI[t * 4 + 3] = flag[t] | (S.skip?.[t] ? 2 : 0); }
+    const TI = new Uint32Array(nT * 4); for (let t = 0; t < nT; t++) { TI[t * 4] = partOf[t]; TI[t * 4 + 1] = faceOf[t]; TI[t * 4 + 2] = finOf[t]; TI[t * 4 + 3] = flag[t] | (S.skip?.[t] ? 2 : 0); }   // 관측면 비트(4)는 trace 때 setObs
     const Uparts = [Uint32Array.from(T), TI, new Uint32Array(bvh.meta.buffer.slice(0)), Uint32Array.from(bvh.order), Uint32Array.from(con)];
     off = 0; const uo = Uparts.map((a) => { const o = off; off += a.length; return o; });
     const Ub = new Uint32Array(Math.max(4, off)); Uparts.forEach((a, k) => Ub.set(a, uo[k]));
@@ -452,17 +463,25 @@ export async function createGpuTracer() {
     const sc = {
       c, F: buf(F, GPUBufferUsage.STORAGE), U: buf(Ub, GPUBufferUsage.STORAGE),
       off: { oP: fo[0], oNM: fo[1], oBOX: fo[2], oPH: phs.length ? fo[3] : 0, oOPT: fo[3 + phs.length], oFIN: fo[4 + phs.length], oT: uo[0], oTI: uo[1], oMETA: uo[2], oORD: uo[3], oCON: uo[4] },
-      nCon: con.length / 4, nOrd: bvh.order.length,
+      nCon: con.length / 4, nOrd: bvh.order.length, TI, oTIbytes: uo[1] * 4, obsKey: '',
     };
     scenes.set(S, sc);
     return sc;
   }
 
+  // 관측면 삼각형 비트(4) — 관측면이 바뀔 때만 TI 를 다시 씀(장면 버퍼는 그대로)
+  function setObs(S, sc, obsFaces) {
+    const key = JSON.stringify((obsFaces ?? []).map((f) => `${f.part}|${f.face}`).sort());
+    if (key === sc.obsKey) return;
+    const want = new Set(JSON.parse(key)), TI = sc.TI;
+    for (let t = 0; t < TI.length / 4; t++) TI[t * 4 + 3] = (TI[t * 4 + 3] & ~4) | (want.has(`${S.partOf[t]}|${S.faceOf[t]}`) ? 4 : 0);
+    device.queue.writeBuffer(sc.U, sc.oTIbytes, TI); sc.obsKey = key;
+  }
   // starts: Float32Array(N·6) 광원 표본(원래 좌표). 슬라이스마다 ≈ targetMs 가 되게 나눠 보냄(GPU 감시 시간 초과 방지)
-  async function trace(S, { starts, N, seed, track = -1, w0, wMin, maxEvents = 100000, targetMs = 120, evBudget = EV_BUDGET }) {
+  async function trace(S, { starts, N, seed, track = -1, w0, wMin, maxEvents = 100000, targetMs = 120, evBudget = EV_BUDGET, obsFaces = null }) {
     let maxMs = 0;
     if (dead) throw new Error('GPU 장치를 잃음');
-    const t0 = performance.now(), sc = upload(S);
+    const t0 = performance.now(), sc = upload(S); setObs(S, sc, obsFaces);
     if (sc !== lastSc) { lastSc = sc; slice0 = 1024; }   // 새 장면은 작은 슬라이스부터(이전 장면보다 훨씬 느릴 수 있음 — 한 번의 dispatch 가 길면 GPU 감시 시간 초과)
     const st = new Float32Array(N * 6); for (let i = 0; i < N * 6; i++) st[i] = starts[i] - (i % 6 < 3 ? sc.c[i % 6] : 0);
     const src = device.createBuffer({ size: Math.max(16, st.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(src, 0, st);
@@ -517,7 +536,7 @@ export async function createGpuTracer() {
       await guarded(rb.mapAsync(GPUMapMode.READ));
       const rec = new Float32Array(rb.getMappedRange().slice(0));
       rb.unmap();
-      for (let p = 0; p < N; p++) { const o = p * REC; if (rec[o + 1] >= 0) for (let k = 0; k < 3; k++) rec[o + 3 + k] += sc.c[k]; }
+      for (let p = 0; p < N; p++) { const o = p * REC; if (rec[o + 1] >= 0) for (let k = 0; k < 3; k++) rec[o + 3 + k] += sc.c[k]; for (let j = 0; j < rec[o + 23]; j++) for (let k = 0; k < 3; k++) rec[o + 24 + j * XR + k] += sc.c[k]; }
       return { rec, ms: performance.now() - t0, rounds, maxMs };
     } finally { src.destroy(); out.destroy(); rb.destroy(); ub.destroy(); stb.destroy(); cnt.destroy(); cntRb.destroy(); }
   }
