@@ -836,7 +836,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   canvas.addEventListener('pointerdown', (e) => { if (e.button === 2) rdown = [e.clientX, e.clientY]; });
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (!onContext || (rdown && Math.hypot(e.clientX - rdown[0], e.clientY - rdown[1]) > 4)) { rdown = null; return; }
+    if (!onContext || (rdown && Math.hypot(e.clientX - rdown[0], e.clientY - rdown[1]) > 8)) { rdown = null; return; }   // 8px 까지는 손떨림(2026-12-01: 4px 는 우클릭이 자주 무시됨)
     rdown = null;
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);

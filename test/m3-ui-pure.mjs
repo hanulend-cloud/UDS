@@ -2002,7 +2002,7 @@ done();
   const { hideAllParts } = await import('../src/ui/m3/feature-tree.js');
   okP(hideAllParts(M2).hidden.join() === '0,1' && hideAllParts(M2).hidePcb === false, '모두 숨기기 = 광원 부품 빼고');
   const nb = treeNodes(M2, { node: null, line: null }).find((n) => n.id === 'part:1');
-  okP(/추적 제외/.test(nb.badge), `트리 배지 = 추적 제외: ${nb.badge}`);
+  okP(!/추적 제외/.test(nb.badge) && nb.strike === true, `트리 배지에 '추적 제외' 없음(취소선만, 2026-12-01 사용자): ${nb.badge}`);
 }
 { // 2026-11-30 사용자: 3D 우클릭 = 이 부품에 맞춤 · 시점 바꾸기
   const { viewNavItems } = await import('../src/ui/m3/feature-tree.js');
@@ -2016,4 +2016,15 @@ done();
   okN(c.find((x) => x.k === 'xray')?.label === '투시 끄기' && c.find((x) => x.k === 'lines')?.label === '선 보기 켜기', '투시 · 선 보기 켜기/끄기');
   const { readFileSync } = await import('node:fs'), vw = readFileSync(new URL('../src/ui/mech3d-view.js', import.meta.url), 'utf8'), ft = readFileSync(new URL('../src/ui/m3/feature-tree.js', import.meta.url), 'utf8');
   okN(/function fitAll\(only/.test(vw) && /it\.sep \? ' class="sep"'/.test(ft), '맞춤 = 부품만 가능 · 메뉴 구분선');
+}
+{ // 2026-12-01 사용자: 3D 우클릭이 안 되는 경우 · 숨김 글자 색 차이
+  const { viewNavItems } = await import('../src/ui/m3/feature-tree.js');
+  const okQ = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
+  const p = viewNavItems({ part: 1, names: ['A', 'B'], view: 'iso', pick: true }).map((x) => x.k).join();
+  okQ(p === 'pickEnd,fitAll,view:top,view:front,view:side,xray,lines', `고르기 중 우클릭 = 고르기 취소 + 맞춤·시점(부품 메뉴 없음): ${p}`);
+  const { readFileSync } = await import('node:fs'), rd = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const app = rd('../src/ui/m3/app.js'), vw = rd('../src/ui/mech3d-view.js'), css = rd('../styles.css');
+  okQ(!/if \(st\.session\.pick\) return;/.test(app), '고르기 중에도 우클릭 메뉴가 뜸');
+  okQ(/rdown\[1\]\) > 8/.test(vw), '우클릭 손떨림 허용 8px');
+  okQ(/\.m3-node\.hid \.m3-lbl[^{]*\{[^}]*opacity/.test(css), '숨긴 부품 글자 = 흐리게');
 }

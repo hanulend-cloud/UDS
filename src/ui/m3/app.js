@@ -1768,7 +1768,11 @@ function groupSelected() {
 }
 function onViewContext({ obs = false, part, face, led, x, y }) {
   const st = A.store, M = st.mspec, nMech = getMech3d().parts.length;
-  if (st.session.pick) return;
+  if (st.session.pick) {   // 고르기 중(관측면·발광면 등) = 고르기 취소 + 맞춤·시점만(예전: 아무 메뉴도 안 뜸)
+    const nav = viewNavItems({ pick: true, view: A.view?.viewName?.() ?? 'iso', xray: !!xrayOn(), lines: !!linesOn() });
+    showCtxMenu(document, x, y, nav, (k) => (k === 'pickEnd' ? st.update('session', (_, q) => { q.pick = null; q.focusCheck = null; }) : k === 'fitAll' ? A.view?.fitAll() : k.startsWith('view:') ? $(`#m3-views [data-view="${k.slice(5)}"]`)?.click() : k === 'xray' ? setXrayOn(!xrayOn()) : k === 'lines' ? setLinesOn(!linesOn()) : null), $('#mech3d-wrap'));
+    return;
+  }
   if (obs) { part = null; led = null; if (st.session.node !== 'obs') st.update('session', (_, q) => { q.multi = []; q.node = 'obs'; q.sel = null; q.ledSel = null; }); }   // 관측면 위(앞 부품에 가려도) = 관측면 메뉴
   const mech = part != null && part < nMech ? part : null, isLed = led != null || (part != null && part >= nMech);
   if (mech != null && st.session.node !== `part:${mech}` && !(st.session.multi ?? []).includes(`part:${mech}`)) st.update('session', (_, q) => { q.multi = []; q.node = `part:${mech}`; q.sel = { part: mech, face: null }; q.ledSel = null; });

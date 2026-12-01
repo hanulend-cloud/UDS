@@ -44,7 +44,7 @@ export function treeNodes(M, S, lay, leds = []) {
   // 광원으로 옮긴 부품(role 'light') = 부품 리스트에 안 보임(2026-11-12) — 같은 LED 가 아래 광원 노드에 있음. 해제도 광원 노드에서
   const shown = new Set();
   // 도면에서 광원으로 옮긴 부품 = '→ 광원'(보기는 광원 그룹이 함) · 추적 제외 = '제외 ·' 접두
-  const partNode = (p, i, depth) => node(`part:${i}`, PN[i] ?? p.name, p.role === 'light' ? '→ 광원' : `${p.untrace ? '추적 제외 · ' : ''}${p.shapeMod ? '형상 변경 · ' : ''}${isDefaultPartName(p.name) ? partValue(p) : partBadge(p)}`, true, p.role === 'light' ? 'led' : p.untrace ? 'off' : p.material.kind, p.role === 'light' ? undefined : hid.has(i) ? 'off' : 'on', { depth, strike: !!p.untrace, bstyle: badgeStyle(p) });   // 빛 계산 제외 = 취소선
+  const partNode = (p, i, depth) => node(`part:${i}`, PN[i] ?? p.name, p.role === 'light' ? '→ 광원' : `${p.shapeMod ? '형상 변경 · ' : ''}${isDefaultPartName(p.name) ? partValue(p) : partBadge(p)}`, true, p.role === 'light' ? 'led' : p.untrace ? 'off' : p.material.kind, p.role === 'light' ? undefined : hid.has(i) ? 'off' : 'on', { depth, strike: !!p.untrace, bstyle: badgeStyle(p) });   // 광선 추적 제외 = 취소선만(배지 글자 없음, 2026-12-01 사용자)
   if (!fold('parts')) M.parts.forEach((p, i) => {
     if (p.role === 'pcb' || p.role === 'light') return;   // PCB 는 아래 PCB 메뉴에 · 광원으로 옮긴 부품은 광원 노드에
     const g = gOf.get(i);
@@ -235,9 +235,10 @@ export const treeHtml = (M, S, lay, leds) => `${treeHead(M, S)}${treeNodes(M, S,
 // 작은 우클릭 메뉴(화면 고정 위치) — 바깥 클릭·Esc·창 벗어남 = 닫기
 // 3D 우클릭 보기 항목(순수, 2026-11-30 사용자: 이 부품에 맞춤 · 시점 바꾸기) — 구분선 아래 붙임. 지금 시점(반대 시점 포함)은 뺌
 const NAV_VIEWS = [['top', '평면 (XY)', ['top', 'bottom']], ['front', '정면 (XZ)', ['front', 'back']], ['side', '측면 (YZ)', ['side', 'side2']], ['iso', '등각', ['iso']]];
-export function viewNavItems({ part = null, names = [], view = 'iso', xray = false, lines = false } = {}) {   // xray·lines = 투시·선 보기 지금 상태(2026-11-30 사용자: 투시, 선 뷰도)
+export function viewNavItems({ part = null, names = [], view = 'iso', xray = false, lines = false, pick = false } = {}) {   // xray·lines = 투시·선 보기 지금 상태(2026-11-30 사용자: 투시, 선 뷰도)
   const out = [];
-  if (part != null) out.push({ k: 'fitPart', label: `${names[part] ?? `부품 ${part + 1}`}에 맞춤` });
+  if (pick) out.push({ k: 'pickEnd', label: '고르기 취소 (Esc)' });   // 고르기 중 = 부품 메뉴 대신(2026-12-01 사용자: 우클릭이 안 될 때가 있음)
+  else if (part != null) out.push({ k: 'fitPart', label: `${names[part] ?? `부품 ${part + 1}`}에 맞춤` });
   out.push({ k: 'fitAll', label: '전체 맞춤 (F)' });
   for (const [k, lb, same] of NAV_VIEWS) if (!same.includes(view)) out.push({ k: `view:${k}`, label: `시점: ${lb}` });
   out.push({ k: 'xray', label: xray ? '투시 끄기' : '투시 켜기' }, { k: 'lines', label: lines ? '선 보기 끄기' : '선 보기 켜기' });
