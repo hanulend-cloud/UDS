@@ -136,7 +136,7 @@ export const LUM_CONE = 10;
 //   원통 옆면(곡면 관측)은 평면으로 띄울 수 없어 거리를 쓰지 않음
 export const obsDist = (obs) => (Number(obs?.dist) > 0 ? Number(obs.dist) : 0);
 const distOf = (line, obs) => (line?.data?.surface === 'cylinder' ? 0 : obsDist(obs));
-export function makeAccumulator(G, line, obs, rw = null, { virtual = false, wide = null } = {}) {   // wide = 확산 관측면 키 Set('부품|면') — 전체 각도로 셈(광택면은 ±보는 각도)
+export function makeAccumulator(G, line, obs, rw = null, { virtual = false, wide = null } = {}) {   // wide = 확산 관측면 Map('부품|면' → 0~1) — 보는 각도 밖 빛을 그 비율만큼 셈(2026-12-01, 광택면은 목록에 없음 = ±보는 각도)
   const dist = distOf(line, obs), nP = line.frame.d, hP = virtual || dist ? (([a, b, c]) => a * nP[0] + b * nP[1] + c * nP[2])(line.to3D(0, 0, 0)) + dist : 0;
   const faces = new Set(obs.faces.map((f) => `${f.part}|${f.face}`)), d = obs.dir ?? line.frame.d, cosC = Math.cos(((obs.cone ?? 10) * Math.PI) / 180), cosL = Math.cos((LUM_CONE * Math.PI) / 180);
   const R = G.pix, nCell = G.ns * G.nw, acc = new Float64Array(nCell), accAll = new Float64Array(nCell), cnt = new Uint32Array(nCell);
@@ -153,14 +153,14 @@ export function makeAccumulator(G, line, obs, rw = null, { virtual = false, wide
     // 보는 각도 = |공기 쪽 방향 · 보는 방향| (양쪽 같은 기준). 관측 거리 = 그 광선을 곧게 이어 띄운 평면을 지나는 점(나가는 빛은 앞, 닿는 빛은 지나온 쪽)
     onCross(part, face, x, y, z, dx, dy, dz, w, p, entering, tL = 0, tK = 0) {
       if (!faces.has(`${part}|${face}`)) return false;
-      const c = Math.abs(cosTo(x, y, z, dx, dy, dz)), inO = dist || wide?.has(`${part}|${face}`) ? true : c >= cosC, inL = c >= cosL;
+      const c = Math.abs(cosTo(x, y, z, dx, dy, dz)), inO = dist || c >= cosC ? 1 : (wide?.get(`${part}|${face}`) ?? 0), inL = c >= cosL;
       if (!inO && !inL) return false;
       if (dist) {
         const dn = dx * nP[0] + dy * nP[1] + dz * nP[2]; if (Math.abs(dn) < 1e-9) return false;
         const t = (hP - (x * nP[0] + y * nP[1] + z * nP[2])) / dn;
         return !!add(x + t * dx, y + t * dy, z + t * dz, w, tL, tK, inO, inL);
       }
-      return !!add(x, y, z, w, tL, tK, inO, inL);
+      return !!add(x, y, z, w, tL, tK, inO, inL, inO === 1 ? null : C?.wide?.get(`${part}|${face}`));   // 재가중 후보별 넓힘 비율
     },
     onEscape(x, y, z, dx, dy, dz, w, p, tL = 0, tK = 0) {   // tL/tK 는 runMC3D 의 track 옵션이 줌 — rw 인데 track 없으면 모든 f = 1
       if (!has || lp !== p) {
@@ -183,7 +183,8 @@ export function makeAccumulator(G, line, obs, rw = null, { virtual = false, wide
     },
   };
   // 점 → (s,w) 칸에 더함. 점을 래스터 픽셀 중심으로 맞춘 뒤 분류 — 면적(area)을 픽셀 단위로 센 것과 같은 이산화라서 편향이 없다.
-  function add(lx, ly, lz, w, tL, tK, inO, inL) {   // inO = 판정 각도 안, inL = 휘도 각도 안
+  function add(lx, ly, lz, w, tL, tK, inO, inL, wJ = null) {   // inO = 판정 각도 안(1·true) · 확산면 각도 밖은 0~1 비율, inL = 휘도 각도 안
+    const wO = inO === true ? 1 : +inO || 0;
     let counted = false;
     {
       const [qx, qy] = line.to2D([lx, ly, lz]), pi = Math.floor((qx - R.x0) / R.cell), pj = Math.floor((qy - R.y0) / R.cell);
@@ -193,7 +194,7 @@ export function makeAccumulator(G, line, obs, rw = null, { virtual = false, wide
         const [s, ww] = line.toSW(qx, qy); let i = Math.floor(s / G.ds);
         if (G.closed) i = ((i % G.ns) + G.ns) % G.ns; else if (i < 0 || i >= G.ns) return;
         const j = Math.floor((ww - G.w0) / G.cell);
-        if (j >= 0 && j < G.nw) accAll[i * G.nw + j] += w;
+        if (j >= 0 && j < G.nw) accAll[i * G.nw + j] += w * wO;
         return false;
       }
       const [s, ww] = line.toSW(R.x0 + (pi + 0.5) * R.cell, R.y0 + (pj + 0.5) * R.cell);
@@ -202,15 +203,15 @@ export function makeAccumulator(G, line, obs, rw = null, { virtual = false, wide
       const j = Math.floor((ww - G.w0) / G.cell);
       if (j < 0 || j >= G.nw) return;
       const k = i * G.nw + j;
-      if (inO) accAll[k] += w;
+      if (inO) accAll[k] += w * wO;
       if (!G.pixOk[pk]) return;   // 면적(area)과 같은 규칙 — 제외 구역 광자는 판정에 세지 않음(면 전체 accAll 에만)
       if (inL) lumEsc += w;
       if (!inO) return;
-      acc[k] += w; cnt[k]++;
+      acc[k] += w * wO; cnt[k]++;
       counted = true;
       if (C) {
         nRw++;
-        for (let g = 0; g < nJ; g++) { const f = Math.exp(tK * C.lr[g] - C.dm[g] * tL); racc[g * nCell + k] += w * f; sf[g] += f; sf2[g] += f * f; }
+        for (let g = 0; g < nJ; g++) { const f = Math.exp(tK * C.lr[g] - C.dm[g] * tL); racc[g * nCell + k] += w * (wJ ? wJ[g] : wO) * f; sf[g] += f; sf2[g] += f * f; }
       }
     }
     return counted;

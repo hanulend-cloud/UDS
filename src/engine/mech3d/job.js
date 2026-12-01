@@ -52,15 +52,40 @@ const sumOf = (v) => { let t = 0; for (let k = 0; k < v.length; k++) t += v[k]; 
 export const obsVirtual = (S, obs) => !!S.off && (obs.faces ?? []).some((f) => S.off[f.part]);
 // 확산 관측면(2026-11-30 사용자: 확산면과 광택면에서 퍼짐이 다르게) — 부품 안에서 산란(Milky·반투과)하거나 백색 확산 반사 표면이면
 // 어느 방향에서 온 빛이든 그 자리에서 퍼지므로 전체 각도로 셈. 투명·광택·금속·흑색 = 보는 방향 빛만(±보는 각도)
-export function wideFaces(S, obs) {
-  const W = new Set();
+// 2026-12-01 사용자(1번): 산란 세기만큼 넓힘 — 반환 Map('부품|면' → 0~1). 보는 각도 밖 빛을 이 비율만큼 셈(안은 1).
+// 비율 = 1 − exp(−μs′·두께) — μs′ = μs(1−g)(델타 절단 뒤에도 같음), 두께 = 보는 방향으로 잰 부품 두께. 백색 확산 반사 표면 = 1.
+// (예전: Milky 가 0 만 아니면 전체 각도 → Milky 0.5 처럼 거의 투명한 판에서도 LED 밝은 점이 갑자기 사라졌음)
+const thickAlong = (mesh, d) => {
+  const P = mesh?.positions; if (!P?.length) return 0;
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < P.length; k += 3) { const v = P[k] * d[0] + P[k + 1] * d[1] + P[k + 2] * d[2]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  return hi - lo;
+};
+// 재가중(Milky 후보) 계수에 후보별 넓힘 비율을 붙임 — C.wide = Map('부품|면' → Float64Array(후보 수)). μs_j = μs₀·e^lr_j, g 같음
+export function rwWithWide(S, obs, line, rw) {
+  if (!rw) return null;
+  const o = S.optics?.[rw.part], d = obs.dir ?? line?.frame?.d ?? [0, 0, 1], wide = new Map();
   for (const { part, face } of obs.faces ?? []) {
-    if (S.optics?.[part]?.mus > 0 || S.finishOfFace?.(part, face)?.kind === 'whiteDiffuse') W.add(`${part}|${face}`);
+    if (part !== rw.part || !(o?.mus > 0) || S.finishOfFace?.(part, face)?.kind === 'whiteDiffuse') continue;
+    const t = thickAlong(S.mesh?.parts?.[part], d), a = new Float64Array(rw.C.n);
+    for (let j = 0; j < rw.C.n; j++) a[j] = 1 - Math.exp(-o.mus * Math.exp(rw.C.lr[j]) * (1 - (o.g ?? 0)) * t);
+    wide.set(`${part}|${face}`, a);
+  }
+  return { C: { ...rw.C, wide } };
+}
+export function wideFaces(S, obs, line = null) {
+  const W = new Map(), d = obs.dir ?? line?.frame?.d ?? [0, 0, 1];
+  for (const { part, face } of obs.faces ?? []) {
+    const k = `${part}|${face}`, o = S.optics?.[part];
+    if (S.finishOfFace?.(part, face)?.kind === 'whiteDiffuse') { W.set(k, 1); continue; }
+    if (!(o?.mus > 0)) continue;
+    const f = 1 - Math.exp(-o.mus * (1 - (o.g ?? 0)) * thickAlong(S.mesh?.parts?.[part], d));
+    if (f > 0) W.set(k, f);
   }
   return W;
 }
 export function runChunk({ S, line, obs, G, emitters, ledSpec, N, seed, rw = null }) {
-  const src = ledSources(emitters, ledSpec), a = makeAccumulator(G, line, obs, rw ? { C: rw.C } : null, { virtual: obsVirtual(S, obs), wide: wideFaces(S, obs) });
+  const src = ledSources(emitters, ledSpec), a = makeAccumulator(G, line, obs, rwWithWide(S, obs, line, rw), { virtual: obsVirtual(S, obs), wide: wideFaces(S, obs, line) });
   const virtual = obsVirtual(S, obs), faces = new Set(obs.faces.map((f) => `${f.part}|${f.face}`)), leak = {}, paths = {};
   let lastPart = -1, lastFace = -1, lastP = -1, escObs = 0, curP = -1, seq = [], refl = false;
   const r = runMC3D(S, {
@@ -93,7 +118,7 @@ export function runChunk({ S, line, obs, G, emitters, ledSpec, N, seed, rw = nul
 export function samplePath({ S, line, obs, G, emitters, ledSpec, want, nMech = Infinity, N = 400, seed = 1, batches = 6, maxEvents = 4000, enough = 15 }) {
   const src0 = ledSources(emitters, ledSpec), found = [];
   for (let b = 0; b < batches && found.length < enough; b++) {
-    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual, wide: wideFaces(S, obs) });
+    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual, wide: wideFaces(S, obs, line) });
     let curP = -1, pts = [], seq = [], at = [], refl = false, rf = [], start = null;   // rf = [[반사한 불투명 부품, 점 번호]] — 부품마다 처음 반사(2026-11-30 사용자: 광경로에 각 부품 이름)
     const source = { ...src0, sample: (rnd) => { const s0 = src0.sample(rnd); start = [s0[0], s0[1], s0[2]]; return s0; } };
     runMC3D(S, {
@@ -129,7 +154,7 @@ export function partsOnPath({ S, line, obs, G, emitters, ledSpec, nMech = Infini
   const src = ledSources(emitters, ledSpec), tr = {}, op = {}, t0 = now();
   let emitted = 0, observed = 0, photons = 0;
   for (let b = 0; b < batches && (b === 0 || now() - t0 < maxMs); b++) {
-    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual, wide: wideFaces(S, obs) });
+    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual, wide: wideFaces(S, obs, line) });
     let curP = -1, seen = new Set();
     const r = runMC3D(S, {
       source: src, N, seed: seed * 7919 + b, maxEvents,
@@ -162,7 +187,7 @@ export function partsOnPath({ S, line, obs, G, emitters, ledSpec, nMech = Infini
 // GPU 청크 — runChunk 와 같은 결과 형식. 광원 표본은 CPU 가 뽑고(seed), GPU 가 추적한 광자별 기록(gpu-trace.js REC)을
 // 같은 집계기에 차례로 넣는다(마지막 출사 → 탈출). gpu = createGpuTracer() 결과
 export async function runChunkGpu(gpu, { S, line, obs, G, emitters, ledSpec, N, seed, rw = null }) {
-  const src = ledSources(emitters, ledSpec), a = makeAccumulator(G, line, obs, rw ? { C: rw.C } : null, { virtual: obsVirtual(S, obs), wide: wideFaces(S, obs) }), rnd = rng(seed);
+  const src = ledSources(emitters, ledSpec), a = makeAccumulator(G, line, obs, rwWithWide(S, obs, line, rw), { virtual: obsVirtual(S, obs), wide: wideFaces(S, obs, line) }), rnd = rng(seed);
   const starts = new Float32Array(N * 6);
   for (let p = 0; p < N; p++) starts.set(src.sample(rnd), p * 6);
   const w0 = src.flux / N, { rec, ms } = await gpu.trace(S, { starts, N, seed: (seed * 2654435761) >>> 0, track: rw ? rw.part : -1, w0, wMin: w0 * 1e-3, obsFaces: obs.faces });
@@ -197,7 +222,7 @@ export function runJob({ S, line, obs, G, emitters, ledSpec, N, seed, batches = 
   let ms = 0;
   const per = Math.ceil(N / batches);
   for (let b = 0; b < batches; b++) {
-    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual, wide: wideFaces(S, obs) });
+    const virtual = obsVirtual(S, obs), a = makeAccumulator(G, line, obs, null, { virtual, wide: wideFaces(S, obs, line) });
     const r = runMC3D(S, virtual ? { source: src, N: per, seed: seed * 7919 + b, onExit: a.onExit, onEscape: a.onEscape } : { source: src, N: per, seed: seed * 7919 + b, onCross: a.onCross });
     accs.push(a.acc); cnts.push(a.cnt); ms += r.ms;
     for (const k in ledger) ledger[k] += r.ledger[k];

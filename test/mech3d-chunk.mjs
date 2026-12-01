@@ -166,8 +166,14 @@ const same = (a, b) => a.length === b.length && a.every((v, k) => v === b[k]);
   const fin = { '0|1': 'gloss', '1|1': 'gloss', '2|1': 'whiteDiffuse', '3|1': 'gloss', '4|1': 'metal' };
   const S = { optics: [{ transmissive: true, mus: 2 }, { transmissive: true, mus: 0 }, { transmissive: false }, { transmissive: false }, { transmissive: false }],
     finishOfFace: (p, f) => ({ kind: fin[`${p}|${f}`] }) };
-  const W = wideFaces(S, { faces: [0, 1, 2, 3, 4].map((part) => ({ part, face: 1 })) });
-  ok([...W].sort().join(',') === '0|1,2|1', `확산 관측면 = Milky(산란) · 백색 확산 반사 → ${[...W].join(',')} (투명·광택·금속 빠짐)`);
+  // 2026-12-01 사용자(1번): 산란 세기만큼 넓힘 — 비율 = 1 − exp(−μs′·두께), μs′ = μs(1−g), 두께 = 보는 방향으로 잰 부품 두께. 백색 확산 반사 = 1
+  const box = (h) => ({ positions: new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, h, 10, 10, h]) });
+  S.mesh = { parts: [box(4), box(4), box(4), box(4), box(4)] }; S.optics[0].g = 0.75;   // μs′ = 2·0.25 = 0.5/mm, 두께 4 mm → 1 − e^−2
+  const W = wideFaces(S, { faces: [0, 1, 2, 3, 4].map((part) => ({ part, face: 1 })), dir: [0, 0, 1] });
+  ok(W instanceof Map && [...W.keys()].sort().join(',') === '0|1,2|1', `확산 관측면 = Milky(산란) · 백색 확산 반사 → ${[...W.keys()].join(',')} (투명·광택·금속 빠짐)`);
+  ok(Math.abs(W.get('0|1') - (1 - Math.exp(-2))) < 1e-9 && W.get('2|1') === 1, `넓히는 비율: Milky ${W.get('0|1')?.toFixed(3)} · 백색 확산 1`);
+  S.optics[0] = { transmissive: true, mus: 0.01, g: 0.5 };   // 거의 투명(μs′·t = 0.02) → 거의 ±보는 각도
+  ok(wideFaces(S, { faces: [{ part: 0, face: 1 }], dir: [0, 0, 1] }).get('0|1') < 0.03, '약한 산란 = 거의 넓히지 않음(0→Milky 갑자기 바뀌지 않음)');
 }
 { // 광경로 반사 부품(2026-11-30 사용자: 광경로에 각 부품 이름) — 대표 광자가 불투명 부품에서 반사한 자리 refl = [[부품, 점 번호]]
   const { buildSceneMesh } = await import('../src/engine/mech3d/runtime.js');

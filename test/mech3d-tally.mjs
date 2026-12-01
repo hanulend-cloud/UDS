@@ -100,10 +100,20 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
   ok(!a.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false) && !a.onCross(0, 1, 40, 3, 2, 0.8, 0, -0.6, 1, 4, true) && sum(a) === 2, '보는 각도 밖은 양쪽 다 안 셈');
   ok(!a.onCross(0, 0, 40, 3, 2, 0, 0, 1, 1, 5, false) && sum(a) === 2, '다른 면은 안 셈');
   // 확산면 = 전체 각도, 광택면 = ±보는 각도(2026-11-30 사용자: 확산면과 광택면에서 퍼짐이 다르게 보이는 게 현실적)
-  const dw = makeAccumulator(G, line, obs, null, { wide: new Set(['0|1']) });
+  const dw = makeAccumulator(G, line, obs, null, { wide: new Map([['0|1', 1]]) });
   ok(dw.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false) === true && sum(dw) === 1, '확산면: 보는 각도 밖(53°)도 셈');
-  const dg = makeAccumulator(G, line, obs, null, { wide: new Set(['0|0']) });
+  const dg = makeAccumulator(G, line, obs, null, { wide: new Map([['0|0', 1]]) });
   ok(!dg.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false) && sum(dg) === 0, '광택면(확산 목록에 없음): 보는 각도 밖은 안 셈');
+  // 2026-12-01 사용자(1번): 산란 세기만큼 넓힘 — wide = Map('부품|면' → 0~1). 보는 각도 밖 빛은 그 비율만큼, 안은 그대로 1
+  const dp = makeAccumulator(G, line, obs, null, { wide: new Map([['0|1', 0.25]]) });
+  ok(dp.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false) === true && Math.abs(sum(dp) - 0.25) < 1e-12, `산란 25%: 보는 각도 밖 = 0.25 만큼 셈 → ${sum(dp)}`);
+  ok(dp.onCross(0, 1, 40, 3, 2, 0, 0, 1, 1, 4, false) === true && Math.abs(sum(dp) - 1.25) < 1e-12, '산란 25%: 보는 각도 안 = 1 그대로');
+  // 재가중(Milky 후보)도 후보마다 넓힘 비율이 다름 — C.wide = Map('부품|면' → 후보별 비율)
+  const C = { n: 2, lr: new Float64Array(2), dm: new Float64Array(2), wide: new Map([['0|1', new Float64Array([0.1, 0.6])]]) };
+  const dr = makeAccumulator(G, line, obs, { C }, { wide: new Map([['0|1', 0.25]]) });
+  dr.onCross(0, 1, 40, 3, 2, 0.8, 0, 0.6, 1, 3, false);
+  const rs = (j) => dr.rw.acc.slice(j * dr.acc.length, (j + 1) * dr.acc.length).reduce((t, v) => t + v, 0);
+  ok(Math.abs(rs(0) - 0.1) < 1e-12 && Math.abs(rs(1) - 0.6) < 1e-12, `재가중: 보는 각도 밖 = 후보별 비율 ${rs(0)}, ${rs(1)}`);
   const f = makeAccumulator(G, line, { ...obs, dist: 10 });
   ok(f.onCross(0, 1, 50, 3, 2, 0.5, 0, Math.sqrt(0.75), 1, 6, false) === true, '거리: 나가는 빛은 앞으로 평면까지(모든 각도)');
   ok(f.onCross(0, 1, 50, 3, 2, 0, 0, -1, 1, 7, true) === true && sum(f) === 2, '거리: 들어오는 빛은 지나온 평면에서(같은 평면)');

@@ -740,7 +740,7 @@ export function createResultsPanel(el, { onPalette = null, head = null, foot = n
       <div class="m3-sum-u" data-u="len"><div class="l" data-short="길이">길이 균일도</div><div class="v" data-r="ul">–</div>${gaugeHtml('ulg')}<div class="s" data-r="ulj"></div></div>
       <div class="m3-sum-u" data-u="wid"><div class="l" data-short="폭">폭 균일도</div><div class="v" data-r="uw">–</div>${gaugeHtml('uwg')}<div class="s" data-r="uwj"></div></div>
       <div class="m3-sum-c"><div class="l" data-r="avgl" data-short="휘도">평균 휘도</div><div class="v" data-r="avg" title="정면 ±10° 평균 휘도">–</div><div class="s" data-r="avgs" title="최대 대비 % — 광속 넣으면 cd/m²"></div><div class="s m3-need" data-r="need"></div>${gaugeHtml('avgg')}</div>
-      <div class="m3-sum-c" data-u="eff" title="광 효율 = 관측면에 닿은 빛 ÷ LED 방출 · 광택·투명 관측면은 ±보는 각도 안만, 확산 관측면(Milky·반투과·백색 확산)은 모든 각도"><div class="l" data-short="효율">광 효율</div><div class="v sm" data-r="eff">–</div></div>
+      <div class="m3-sum-c" data-u="eff" title="광 효율 = 관측면에 닿은 빛 ÷ LED 방출 · 광택·투명 관측면은 ±보는 각도 안만, Milky·반투과 관측면은 산란 세기만큼 넓힘(Milky·두께가 클수록 모든 각도에 가까움) · 백색 확산은 모든 각도"><div class="l" data-short="효율">광 효율</div><div class="v sm" data-r="eff">–</div></div>
       <div class="m3-sum-x"><div class="m3-regl" data-r="reg" hidden title="큰 창(⤢)에서 고른 영역 — 길이 / 폭 균일도"></div>${leakHtml}</div>
     </div>`;
   // 그림: 2D(위) · 길이 1D | 폭 1D(아래 좌우 나란히, 2026-11-22 사용자)
