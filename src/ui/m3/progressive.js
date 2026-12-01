@@ -97,11 +97,12 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
   function startTick() { stopTick(); ticker = timers.setInterval(onTick, o.tickMs); }
   const emit = () => { if (!disposed) onUpdate(snapshot()); };
   // 포트 응답에 제한 시간 — Worker 가 멈추면 'Worker 응답 없음' 으로 실패
-  function send(port, msg, ms) {
+  function send(port, msg, ms, pr = port.send(msg), label = ms) {   // pr = 이미 보낸 요청(더 기다릴 때 같은 답을 다시 기다림), label = 오류 문구의 초
     let id = null;
-    const to = new Promise((_, rej) => { id = timers.setTimeout(() => rej(new Error(`Worker 응답 없음 (${msg.type} ${ms / 1000}초)`)), ms); });
-    return Promise.race([port.send(msg), to]).finally(() => timers.clearTimeout(id));
+    const to = new Promise((_, rej) => { id = timers.setTimeout(() => rej(new Error(`Worker 응답 없음 (${msg.type} ${label / 1000}초)`)), ms); });
+    return Promise.race([pr, to]).finally(() => timers.clearTimeout(id));
   }
+  const LAST_GRACE = 4;   // 마지막 남은 포트는 제한 시간의 4배를 더 기다림(2026-12-01 사용자: 큰 도면 GPU 하나만 계산 중 'chunk 50.9초' 로 실패)
 
   // 물리 변경 — 진행 중 결과는 세대(gen)로 무효화하고 디바운스 뒤 새로 시작
   // seedFn(선택) = 시작 때 부르는 함수 — 값이 있으면(기구 최적화가 이미 잰 결과) 청크를 돌리지 않고 그 결과를 끝난 계산으로 받음
@@ -165,16 +166,26 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
         let c, N, b;
         if (retry.length > 0) ({ c, N, b } = retry.shift());
         else { c = nextChunk++; N = Math.min(o.fixedChunk ? o.chunkN : size[k], cap() - issued); issued += N; b = pickBin(c); binIssued[b] += N; }
-        let r;
+        let r = null, err = null, waited = chunkLimit;
         const t0 = now();
-        try { r = await send(ports[k], { type: 'chunk', sceneKey: job.sceneKey, seed: chunkSeed(o.seedBase, c), N, cpuMax: o.maxChunk }, chunkLimit); } catch (e) {
+        const cm = { type: 'chunk', sceneKey: job.sceneKey, seed: chunkSeed(o.seedBase, c), N, cpuMax: o.maxChunk }, pr = ports[k].send(cm);
+        try { r = await send(ports[k], cm, chunkLimit, pr); } catch (e0) {
+          err = e0;
+          // 남은 포트가 이 포트뿐이면 버리지 않고 같은 답을 더 기다림 — 늦게라도 오면 받고 청크를 1/4 로 줄여 계속(GPU 가 3D 조작·창 전환으로 잠시 느려진 경우)
+          const alone = g === gen && !ports.some((p, q) => q !== k && dead[q] !== g && !p.off?.());
+          if (alone) {
+            waited = chunkLimit * (1 + LAST_GRACE);
+            try { r = await send(ports[k], cm, chunkLimit * LAST_GRACE, pr, waited); size[k] = Math.max(o.minChunk, Math.round(size[k] / 4)); } catch (e1) { err = e1; }
+          }
+        }
+        if (!r) {
           // 이 포트만 늦음(2026-11-18 — 3D 화면을 돌리는 동안 GPU 청크가 몇 배 느려져 'Worker 응답 없음 (chunk 30초)' 로 계산 전체가 실패) → 이번 계산에서 이 포트만 빼고
           // 그 청크 번호는 다른 포트가 같은 시드로 다시 계산. 늦게 오는 답은 버림(pump 가 끝났으므로). 남은 포트가 없을 때만 실패
           if (g !== gen) return;
           dead[k] = g; retry.push({ c, N, b });
           const last = !ports.some((p, q) => dead[q] !== g && !p.off?.());
-          try { onSlow?.({ k, gpu: !!ports[k].gpu, N, ms: chunkLimit, t0, t1: now(), last }); } catch { /* 기록 실패가 계산을 막지 않게 */ }
-          if (last) { fail(g, e); return; }
+          try { onSlow?.({ k, gpu: !!ports[k].gpu, N, ms: waited, t0, t1: now(), last }); } catch { /* 기록 실패가 계산을 막지 않게 */ }
+          if (last) { fail(g, err); return; }
           pumpAll(g); return;
         }
         if (g !== gen) return;   // 그사이 다시 시작·취소됨 — 버림

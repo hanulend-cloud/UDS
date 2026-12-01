@@ -194,7 +194,9 @@ const frac = (x) => x - Math.floor(x);   // 시드별 유사 난수(평균이 1/
   Q.restart(job(1)); await T2.advance(500 + 2999);
   ok(Q.snapshot().state === 'running', '청크 응답 대기 중(제한 시간 전)');
   await T2.advance(1);
-  ok(Q.snapshot().state === 'error' && /Worker 응답 없음/.test(Q.snapshot().error), '청크 응답 없음 → error');
+  ok(Q.snapshot().state === 'running', '마지막 포트 = 제한 시간이 지나도 더 기다림(2026-12-01 사용자: chunk 50.9초 실패)');
+  await T2.advance(12000);
+  ok(Q.snapshot().state === 'error' && /Worker 응답 없음 \(chunk 15초\)/.test(Q.snapshot().error), `더 기다려도(×4) 답 없음 → error (${Q.snapshot().error})`);
 }
 {   // 포트 하나만 늦음(2026-11-18 사용자 'Worker 응답 없음 (chunk 30초)' 7번 — 3D 화면을 돌리면 GPU 청크가 몇 배 느려짐) → 그 포트만 이번 계산에서 빼고 나머지로 계속
   const T = fakeTimers(), a = manualPort(), b = delayedPort(T, 100);
@@ -222,8 +224,8 @@ const frac = (x) => x - Math.floor(x);   // 시드별 유사 난수(평균이 1/
   P.dispose();
   const T2 = fakeTimers(), c = manualPort(), g2 = [];
   const Q = createProgressive({ ports: [c], timers: T2, onSlow: (x) => g2.push(x), opts: { ...OPT, chunkTimeoutMs: 3000 } });
-  Q.restart(job(1)); await T2.advance(500 + 3000);
-  ok(g2.length === 1 && g2[0].gpu === false && g2[0].last === true && Q.snapshot().state === 'error', '마지막 포트도 알린 뒤 실패(last = true)');
+  Q.restart(job(1)); await T2.advance(500 + 3000 + 12000);
+  ok(g2.length === 1 && g2[0].gpu === false && g2[0].last === true && g2[0].ms === 15000 && Q.snapshot().state === 'error', `마지막 포트도 알린 뒤 실패(last = true, 기다린 시간 포함): ${JSON.stringify(g2[0])}`);
   Q.dispose();
 }
 {   // 조작 시간 겹침 · 기록 문구(순수)
@@ -236,8 +238,19 @@ const frac = (x) => x - Math.floor(x);   // 시드별 유사 난수(평균이 1/
 {   // 모든 포트가 늦으면 지금처럼 error
   const T = fakeTimers(), a = manualPort(), b = manualPort();
   const P = createProgressive({ ports: [a, b], timers: T, opts: { ...OPT, chunkTimeoutMs: 3000 } });
-  P.restart(job(1)); await T.advance(500 + 3000);
-  ok(P.snapshot().state === 'error' && /Worker 응답 없음 \(chunk 3초\)/.test(P.snapshot().error), `모든 포트 응답 없음 → error (${P.snapshot().error})`);
+  P.restart(job(1)); await T.advance(500 + 3000 + 12000);
+  ok(P.snapshot().state === 'error' && /Worker 응답 없음 \(chunk 15초\)/.test(P.snapshot().error), `모든 포트 응답 없음 → error (${P.snapshot().error})`);
+  P.dispose();
+}
+{   // 2026-12-01 사용자: 'Worker 응답 없음 (chunk 50.9초)' — 큰 도면은 GPU 포트 하나만 계산. 그 청크가 늦게라도 오면 받고 계속(청크는 1/4 로 줄임)
+  const T = fakeTimers(), a = manualPort();
+  a.gpu = true;
+  const P = createProgressive({ ports: [a], timers: T, opts: { ...OPT, fixedChunk: false, chunkN: 1000, minChunk: 1000, chunkTimeoutMs: 3000, targetNoise: 1e-9 } });
+  P.restart(job(1)); await T.advance(500 + 3000 + 2000);
+  const c0 = a.pend.shift(); c0.res(make(c0.msg)); await T.advance(0);
+  const s = P.snapshot();
+  ok(s.state === 'running' && !s.error && s.photons === c0.msg.N, `늦게 온 마지막 포트 답 = 받고 계속 (${s.state} ${s.error ?? ''} 광자 ${s.photons})`);
+  ok(chunks(a).length === 2, '다음 청크도 그 포트로 보냄');
   P.dispose();
 }
 {   // 대기·시작 중 일시정지 → 시작하면 바로 paused, 재개하면 진행
