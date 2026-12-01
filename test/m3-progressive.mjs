@@ -1,6 +1,8 @@
 // 점진 계산 제어기(가짜 Worker 포트 + Worker 모의 동등성): node test/m3-progressive.mjs
-import { createProgressive, interactOverlap, slowPortText, previewWanted, PREVIEW, chunkSeed, photometry, requiredFlux, photonCap, nextProgress, fmtProg } from '../src/ui/m3/progressive.js';
+import { trimPaths, PATH_KEEP, createProgressive, interactOverlap, slowPortText, previewWanted, PREVIEW, chunkSeed, photometry, requiredFlux, photonCap, nextProgress, fmtProg } from '../src/ui/m3/progressive.js';
 import { runJob } from '../src/engine/mech3d/job.js';
+import { topPaths } from '../src/ui/m3/opt-dash.js';
+import { readFileSync } from 'node:fs';
 import { makeChunkHost } from '../src/engine/mech3d/chunk-host.js';
 import { lightData } from '../src/engine/mech3d/line.js';
 import { tallyStats } from '../src/engine/mech3d/tally.js';
@@ -471,6 +473,23 @@ const perPhoton = (s) => Array.from(s.sum, (v) => v / (s.photons / 25000));   //
   ok(s1.preview === true && s1.targetNoise === 0.02 && s1.stats?.preview === true, `미리보기 작업: 노이즈 목표 2% 고정 · 결과에 미리보기 표시 (${s1.targetNoise})`);
   P.restart(job(2)); await T.advance(500); a.pend.shift().res(make(chunks(a).at(-1))); await T.advance(0);
   ok(!P.snapshot().preview && !P.snapshot().stats?.preview, '보통 작업은 미리보기 아님');
+  P.cancel();
+}
+{ // 긴 계산에서 광경로 목록이 끝없이 늘지 않게(2026-12-01 사용자: 오래 돌려도 기록이 쌓여 느려지면 안 됨)
+  const many = {}; for (let i = 0; i < 1000; i++) many[`:${i % 50}>${Math.floor(i / 50)}`] = i + 1;
+  const tot = Object.values(many).reduce((x, y) => x + y, 0), t = trimPaths(many), keys = Object.keys(t);
+  const sum = Object.values(t).reduce((x, y) => x + y, 0);
+  ok(keys.length === PATH_KEEP + 1 && Math.abs(sum - tot) < 1e-6 && t[':49>19'] === 1000 && t['~'] > 0 && !(':0>0' in t), `상위 ${PATH_KEEP}개 + 기타 1개만 남고 합은 같음 (${keys.length}개)`);
+  ok(trimPaths({ ':0': 1, ':1': 2 })[':0'] === 1, '적으면 그대로');
+  const tp = topPaths({ ':0': 6, '~': 4 }, 5);
+  ok(tp.length === 1 && Math.abs(tp[0].share - 0.6) < 1e-9 && tp[0].parts.join() === '0', `기타는 경로로 안 보이고 비중 계산에만 (${tp[0]?.share})`);
+  const T = fakeTimers(), a = manualPort(), P = createProgressive({ ports: [a], timers: T, opts: OPT });
+  P.restart(job(1)); await T.advance(500);
+  let tot2 = 0;
+  for (let c = 0; c < 60; c++) { const q = a.pend.shift(), x = make(q.msg); x.paths = {}; for (let i = 0; i < 20; i++) { x.paths[`:${c}>${i}`] = 1 + i; tot2 += 1 + i; } q.res(x); await T.advance(0); }
+  const sp = P.snapshot().paths, n2 = Object.keys(sp).length, s2 = Object.values(sp).reduce((x, y) => x + y, 0);
+  ok(P.snapshot().chunks === 60 && n2 <= 2 * PATH_KEEP + 1 && Math.abs(s2 - tot2) < 1e-6, `점진 계산: 광경로 ${n2}개로 묶임(1200개 들어옴, 합 같음)`);
+  ok(/trimPaths\(K\.paths\)/.test(readFileSync(new URL('../src/ui/m3/autodesign-run.js', import.meta.url), 'utf8')), '기구 최적화 계산도 광경로를 묶음');
   P.cancel();
 }
 done();

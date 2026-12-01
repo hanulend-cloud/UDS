@@ -388,6 +388,7 @@ export function createOptDash(el, h = {}) {
 export function topPaths(paths, nMech, k = 3, skip = []) {
   const m = new Map(); let tot = 0;
   for (const [key, w] of Object.entries(paths ?? {})) {
+    if (key === '~') { tot += w; continue; }   // 기타(상한으로 합친 드문 경로) — 비중 분모에만
     const [r, sq] = key.split(':'), parts = (sq ? sq.split('>').map(Number) : []).filter((q) => q < nMech && !skip.includes(q)), refl = r === 'R', kk = `${refl ? 'R' : ''}:${parts.join('>')}`;
     tot += w; const o = m.get(kk) ?? { parts, refl, w: 0 }; o.w += w; m.set(kk, o);
   }

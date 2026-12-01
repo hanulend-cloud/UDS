@@ -3,6 +3,7 @@
 // 시간 제한(maxMs): N 에 닿거나 (경과 ≥ maxMs 이고 ≥ minN 광자·배치마다 청크 1개) 이면 새 청크를 멈추고 진행 중 청크만 마저 받음.
 //   이때 청크 크기는 Worker 마다 잰 속도로 ≈chunkMs 분량(Milky 가 높으면 광자당 비용이 ~10배 → 고정 청크면 제한이 안 먹음).
 import { essRatio } from '../../engine/mech3d/reweight.js';
+import { trimPaths, PATH_KEEP } from './progressive.js';
 
 const MIN_CHUNK = 1000;
 // 앞 계산에 이어도 되는 원자료 — 같은 설계(sig) · 같은 격자(screen)일 때만. 아니면 null = 처음부터
@@ -143,6 +144,7 @@ export function createAdRunner({ ports, now: now0 = () => globalThis.performance
           for (const key in r.ledger) K.ledger[key] = (K.ledger[key] ?? 0) + r.ledger[key] * m;
           for (const key in r.leak ?? {}) K.leak[key] = (K.leak[key] ?? 0) + r.leak[key] * m;
           for (const key in r.paths ?? {}) K.paths[key] = (K.paths[key] ?? 0) + r.paths[key] * m;
+          if (Object.keys(K.paths).length > 2 * PATH_KEEP) K.paths = trimPaths(K.paths);   // 광경로 상한(긴 계산)
         }
         if (rw) { for (let i = 0; i < RB[b].length; i++) RB[b][i] += r.rw.acc[i] * f; for (let j = 0; j < sf.length; j++) { sf[j] += r.rw.sf[j]; sf2[j] += r.rw.sf2[j]; } n += r.rw.n; }
         ask();

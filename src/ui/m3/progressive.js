@@ -73,6 +73,17 @@ export function slowPortText({ gpu, N, ms, last }, interactMs, spanMs) {
 // 결과 파일 저장(2026-11-22 사용자) — exportSeed() 값을 .uds 에 넣을 글로(배열 = Float32 base64, 크기 절반 · 판정 값 차이 < 1e-5) · 되돌리기
 const b64 = (a) => { const u = new Uint8Array(new Float32Array(a).buffer); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (t) => { const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return Float64Array.from(new Float32Array(u.buffer)); };
+// 광경로 목록 상한(2026-12-01 사용자: 오래 돌려도 기록이 쌓여 느려지면 안 됨) — 드문 경로는 광자가 늘수록 끝없이 새로 생김.
+// 많아지면 비중 큰 PATH_KEEP 개만 남기고 나머지는 '~'(기타) 하나로 합침(합은 그대로 — 화면의 경로 비중 분모 유지)
+export const PATH_KEEP = 200;
+export function trimPaths(paths, keep = PATH_KEEP) {
+  const e = Object.entries(paths).filter(([k]) => k !== '~');
+  if (e.length + ('~' in paths ? 1 : 0) <= keep + 1) return paths;
+  e.sort((x, y) => y[1] - x[1]);
+  const out = Object.fromEntries(e.slice(0, keep)); let rest = paths['~'] ?? 0;
+  for (let i = keep; i < e.length; i++) rest += e[i][1];
+  out['~'] = rest; return out;
+}
 export const seedToJson = (sd) => sd && { ...sd, batches: sd.batches.map((b) => ({ n: b.n, photons: b.photons, acc: b64(b.acc), accAll: b64(b.accAll), cnt: b64(b.cnt) })) };
 export const seedFromJson = (j) => (j?.batches?.length ? { ...j, origin: 'file', batches: j.batches.map((b) => ({ n: b.n, photons: b.photons, acc: unb64(b.acc), accAll: unb64(b.accAll), cnt: unb64(b.cnt) })) } : null);
 // onSlow({ k, gpu, N, ms, t0, t1, last }) = 청크 제한 시간에 걸려 이번 계산에서 뺀 포트(last = 남은 포트 없음 → 곧 실패)
@@ -225,6 +236,7 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
     for (const key in ledger) ledger[key] += (r.ledger[key] ?? 0) * f;
     for (const key in r.leak ?? {}) leak[key] = (leak[key] ?? 0) + r.leak[key] * f;
     for (const key in r.paths ?? {}) paths[key] = (paths[key] ?? 0) + r.paths[key] * f;   // 광경로(관측면으로 나온 빛이 거친 부품 차례)
+    if (Object.keys(paths).length > 2 * PATH_KEEP) paths = trimPaths(paths);
     photons += N; doneChunks++;
   }
   // 기구 최적화 최종 판정의 누적 결과를 그대로 받음(2026-11-03) — seed 값은 광자 수를 곱해 더한 합이라 chunkN 으로 나누면 accumulate 와 같은 꼴
