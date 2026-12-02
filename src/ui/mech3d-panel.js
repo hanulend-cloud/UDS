@@ -9,11 +9,13 @@ import { materialGroups, pickOf, materialSummary, MORE_ID } from '../engine/mech
 // 소재 목록 확장(기타 소재…) — 고르면 다시 기본 목록으로
 let MAT_ALL = false;
 import { weightHtml, wireWeight, weightSpd } from '../model/led-spectrum.js';
+import { BEAD_CHOICES, BEAD_D, BEAD_N, nextUserMilkyName, defaultBeadFor, isUserMilky, beadText } from '../model/user-milky.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XF_LOCK = new WeakMap();   // 패널 요소 → 비율 고정 체크(세션 동안)
 const REFL_FORM = new WeakMap();   // 패널 요소 → 반사 소재 추가 양식 { open, msg }
 const CLEAR_FORM = new WeakMap();   // 패널 요소 → 투명 소재 측정값 양식 { addOpen, msg, part }
+const UM_FORM = new WeakMap();   // 패널 요소 → 새 사용자 Milky 양식 { open, msg, f(입력 유지) }
 // 접는 구역(<details>) 열림 상태 — 세션 동안 구역 id 별로 기억(패널은 innerHTML 로 자주 다시 그려짐)
 const SEC_OPEN = new Map();
 let SEC_FACE = null;   // 마지막으로 본 선택 면('부품:면') — 새 면이 선택되면 '면 처리' 구역을 자동으로 연다
@@ -62,6 +64,24 @@ export function clearAddFormHtml(msg = '') {
     ${msg ? `<div class="m3-warn" role="status">${esc(msg)}</div>` : ''}
     <div class="m3-row"><button data-m3-caok>등록하고 적용</button><button data-m3-cacancel>취소</button></div></div>`;
 }
+// 새 사용자 Milky 양식(순수, 기본 탭 · Milky 부품) — 비드 사양으로 소재를 만들어 DB 사용자 항목에 저장 + 이 부품에 적용.
+// list = 소재 DB 목록(사용자 Milky 만 아래 목록에) · used = { id: 쓰는 부품 수 } · f = 이전 입력(오류 시 유지)
+export function userMilkyFormHtml({ host = 'PC', list = [], used = {}, msg = '', f = null } = {}) {
+  const um = list.filter(isUserMilky), d = defaultBeadFor(host), v = { name: nextUserMilkyName(um), host, bead: d.bead, nP: '', d_um: d.d_um, ...(f ?? {}) };
+  const custom = !BEAD_CHOICES[v.bead];
+  const sel = (k, o) => `<select data-m3-um="${k}" aria-label="${k}">${o.map(([x, t]) => `<option value="${x}"${x === v[k] ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const rows = um.map((e) => `<tr><th>${esc(e.name)}</th><td class="mut">${esc(beadText(e))}</td><td>${used[e.id] ? `부품 ${used[e.id]}` : `<button type="button" class="m3-link" data-m3-umdel="${esc(e.id)}" title="소재 DB 에서 지움">지우기</button>`}</td></tr>`).join('');
+  return `<div class="m3-edit m3-umadd">
+    <div class="m3-row"><label>이름</label><input data-m3-um="name" value="${esc(v.name)}" aria-label="새 Milky 소재 이름"></div>
+    <div class="m3-row"><label>바탕 수지</label>${sel('host', [['PC', 'PC'], ['PMMA', 'PMMA']])}</div>
+    <div class="m3-row"><label>비드</label>${sel('bead', [...Object.entries(BEAD_CHOICES).map(([k, b]) => [k, `${b.label} (n ${b.nP})`]), ['custom', '직접 입력']])}
+</div>
+    <div class="m3-row" data-m3-umnp${custom ? '' : ' hidden'}><label>굴절률</label><input type="number" min="${BEAD_N.min}" max="${BEAD_N.max}" step="0.01" data-m3-um="nP" value="${esc(custom ? v.nP : '')}" placeholder="1.30~2.00" aria-label="비드 굴절률"${custom ? '' : ' disabled'}></div>
+    <div class="m3-row" title="확산 정도(Milky)는 부품마다 위 칸에서 — 같은 Milky 값 = 같은 산란 세기(기본 비드 눈금), 비드가 다르면 퍼지는 각도가 다름"><label>비드 크기</label><input type="number" min="${BEAD_D.min}" max="${BEAD_D.max}" step="0.1" data-m3-um="d_um" value="${esc(v.d_um)}" aria-label="비드 지름 µm"> µm</div>
+    ${msg ? `<div class="m3-warn" role="status">${esc(msg)}</div>` : ''}
+    <div class="m3-row"><button data-m3-umok>저장하고 적용</button><button data-m3-umcancel>취소</button></div>
+    ${rows ? `<div class="m3-sub">사용자 Milky ${um.length}개</div><div class="m3-cat-wrap"><table class="m3-cmp m3-cat">${rows}</table></div>` : ''}</div>`;
+}
 // 실측 Milky 소재 DB(순수, 상세 탭 · Milky 부품) — 목록(이름 · 굴절률 · 기본/사용자) · 쓰는 부품 수 · 내보내기·불러오기. 등록·피팅은 기본 탭 [＋ BSDF 측정값]
 export function milkyDbHtml(list, used = {}) {
   const row = (e) => `<tr><th>${esc(e.name)}</th><td>n ${esc(e.n)}</td><td>${e.origin === 'base' ? '기본' : '사용자'}</td><td>${used[e.id] ? `부품 ${used[e.id]}` : ''}</td></tr>`;
@@ -91,7 +111,9 @@ export function materialPickHtml(p, groups) {
 function basicMaterialHtml(p, dbList, catalog, sel = {}) {
   const mat = p.material, groups = materialGroups({ milky: dbList, clear: sel.clearList ?? [], refl: catalog }, { all: MAT_ALL, keep: pickOf(p) });
   const milky = mat.kind === 'milky' ? `<div class="m3-row"><label>확산 정도</label><input type="number" min="0" max="10" step="0.1" value="${esc(mat.milky)}" data-m3-mat="milky" aria-label="Milky 값"> <span class="mut" title="Milky 0 = 투명 · 높을수록 빛이 고르게 퍼지지만 어두워짐">${+mat.milky > 0 ? '0 = 투명' : '<b>지금 투명</b>'}</span></div>` : '';
-  return `<div class="m3-sub">소재</div><div class="m3-row"><label>소재 이름</label>${materialPickHtml(p, groups)}</div>${milky}
+  const uf = sel.umForm ?? {};
+  const um = mat.kind === 'milky' ? `<div class="m3-links"><button type="button" class="m3-link" data-m3-umadd aria-expanded="${uf.open ? 'true' : 'false'}" title="비드 사양(수지·비드 굴절률·크기)으로 새 Milky 소재를 만들어 소재 DB 에 저장">＋ 새 Milky 소재</button></div>${uf.open ? userMilkyFormHtml({ host: mat.resin === 'PMMA' ? 'PMMA' : 'PC', list: dbList, used: sel.milkyUsed ?? {}, msg: uf.msg, f: uf.f }) : ''}` : '';
+  return `<div class="m3-sub">소재</div><div class="m3-row"><label>소재 이름</label>${materialPickHtml(p, groups)}</div>${milky}${um}
     <div class="m3-row mut m3-matsum">${esc(materialSummary(p, { milky: dbList, refl: catalog, thick: sel?.meshInfo?.size ? Math.min(...sel.meshInfo.size) : null }))}</div>
     ${sel.admin ? `<div class="m3-admin"><div class="m3-sub">관리자 · 물성 직접 조정</div>${adminMaterialHtml(p, catalog)}</div>` : ''}`;
 }
@@ -133,6 +155,19 @@ export function wireMaterialDb(el, h, redraw, clearList = []) {
   el.querySelectorAll('button[data-m3-io]').forEach((b) => { const [db, op] = b.dataset.m3Io.split(':'); b.onclick = () => h.onDbIo?.(db, op); });
   el.querySelectorAll('input[data-m3-io]').forEach((x) => { const [db] = x.dataset.m3Io.split(':'); x.onchange = async () => { const f = x.files?.[0]; if (!f) return; const t = await f.text(); x.value = ''; h.onDbIo?.(db, 'import', t); redraw(); }; });
   wireMeasForms(el);
+}
+// 새 사용자 Milky 양식 배선(DOM) — h.onUserMilkyAdd(i, f) / h.onUserMilkyDel(id) → 오류 문구 | null
+function wireUserMilkyForm(el, i, h, redraw) {
+  const set = (st) => { UM_FORM.set(el, st); redraw(); };
+  el.querySelector('[data-m3-umadd]')?.addEventListener('click', () => set({ open: !UM_FORM.get(el)?.open }));
+  el.querySelector('[data-m3-umcancel]')?.addEventListener('click', () => set({}));
+  const read = () => { const f = {}; el.querySelectorAll('[data-m3-um]').forEach((x) => { f[x.dataset.m3Um] = x.value; }); return f; };
+  const bead = el.querySelector('select[data-m3-um="bead"]'), nP = el.querySelector('[data-m3-um="nP"]');
+  if (bead && nP) bead.onchange = () => { nP.disabled = bead.value !== 'custom'; el.querySelector('[data-m3-umnp]').hidden = nP.disabled; if (nP.disabled) nP.value = ''; else nP.focus(); };
+  const host = el.querySelector('select[data-m3-um="host"]');
+  if (host) host.onchange = () => { const d = defaultBeadFor(host.value), f = read(); if (BEAD_CHOICES[f.bead]) { bead.value = d.bead; el.querySelector('[data-m3-um="d_um"]').value = d.d_um; } };   // 수지 바꾸면 그 수지 기본 비드(직접 입력 중이면 그대로)
+  el.querySelector('[data-m3-umok]')?.addEventListener('click', () => { const f = read(); UM_FORM.set(el, {}); const err = h.onUserMilkyAdd?.(i, f); if (err) set({ open: true, msg: err, f }); });   // 성공 = 패널이 다시 그려지며 양식 닫힘
+  el.querySelectorAll('[data-m3-umdel]').forEach((b) => { b.onclick = () => { if (!globalThis.confirm?.('이 사용자 Milky 소재를 소재 DB 에서 지울까요?')) return; UM_FORM.set(el, { open: true }); const err = h.onUserMilkyDel?.(b.dataset.m3Umdel); if (err) set({ open: true, msg: err }); }; });
 }
 // 측정값 양식(투명·반사)의 파장별 txt · 파장 가중 배선(DOM) — 소재 DB 관리 창에서 씀
 export function wireMeasForms(root) {
@@ -298,7 +333,7 @@ export function partHeaderText(p, info) {
 // 부품 노드 — sel = { part, face|null, catalog? }, h = { onKind(part, kind), onMat(part, key, value), onFinish(part, face|null, finish|null), onReflMaterial(part, id|null) }
 // 반사율 상한 자르기는 onFinish 쪽(partFinishEdit)
 export function renderPartProps(el, m, sel0, dbList, h) {
-  const sel = { ...sel0, formEl: el, lock: XF_LOCK.get(el.ownerDocument ?? XF_LOCK) ?? false, reflForm: REFL_FORM.get(el)?.part === sel0.part ? REFL_FORM.get(el) : {} };   // 비율 고정: 기본 꺼짐(한 치수만 바꾸는 경우가 대부분), 켜면 다시 그려도 유지
+  const sel = { ...sel0, formEl: el, umForm: UM_FORM.get(el) ?? {}, lock: XF_LOCK.get(el.ownerDocument ?? XF_LOCK) ?? false, reflForm: REFL_FORM.get(el)?.part === sel0.part ? REFL_FORM.get(el) : {} };   // 비율 고정: 기본 꺼짐(한 치수만 바꾸는 경우가 대부분), 켜면 다시 그려도 유지
   const p = m.parts[sel.part];
   if (!p) { el.innerHTML = '<div class="mut">부품을 찾을 수 없음</div>'; return; }
   const fk = sel.face != null ? `${sel.part}:${sel.face}` : null;
@@ -311,6 +346,7 @@ export function renderPartProps(el, m, sel0, dbList, h) {
   el.querySelectorAll('details[data-m3-sec]').forEach((d) => d.addEventListener('toggle', () => SEC_OPEN.set(d.dataset.m3Sec, d.open)));
   el.querySelector('[data-m3-untrace]')?.addEventListener('change', (e) => h.onUntrace?.(i, e.target.checked));
   el.querySelector('[data-m3-pcbr]')?.addEventListener('change', (e) => h.onPartPcbR?.(i, e.target.value));
+  wireUserMilkyForm(el, i, h, () => renderPartProps(el, m, sel0, dbList, h));
   const pk = el.querySelector('[data-m3-pick]');
   if (pk) pk.onchange = () => { if (pk.value === MORE_ID) { MAT_ALL = true; renderPartProps(el, m, sel0, dbList, h); el.querySelector('[data-m3-pick]')?.focus(); return; } MAT_ALL = false; if (pk.value) h.onMatPick?.(i, pk.value); };
   el.querySelectorAll('[data-m3-mat]').forEach((x) => {

@@ -91,7 +91,7 @@ function renderView(v, ctx, desc) {
   const mat = { musR: info.musR, g: info.g, mua: info.mua, n: info.n };
   const p = predictSample(table, mat, info.t);
   const ent = info.material ? db.get(info.material.id) : null;
-  const near = !ent ? nearestByMilky(table, db.list(), info.milky) : null;
+  const near = !ent ? nearestByMilky(table, db.list().filter((e) => e.model !== 'bead'), info.milky) : null;
   const val = ent?.validation ?? {};
   v.innerHTML = `
     <table class="adv-props">
@@ -178,7 +178,7 @@ function mieVsHg(info) {
 
 function renderDbList(d, ctx) {
   const { table, db } = ctx;
-  const rows = db.list().map((e) => `<tr><td>${esc(e.name)}</td><td>${STATUS[e.status]}</td><td>${milkyOf(table, e).toFixed(2)}</td>
+  const rows = db.list().filter((e) => e.model !== 'bead').map((e) => `<tr><td>${esc(e.name)}</td><td>${STATUS[e.status]}</td><td>${milkyOf(table, e).toFixed(2)}</td>
     <td>${num(e.fitted.musR)}</td><td>${e.fitted.g.toFixed(3)}</td><td>${badge(e.validation?.V6)} ${badge(e.validation?.V9)}</td>
     <td>${e.origin === 'user' ? `<button data-act="del" data-id="${esc(e.id)}">삭제</button>` : '<span class="mut">공용</span>'}</td></tr>`).join('');
   d.innerHTML = `<table class="adv-db"><thead><tr><th>소재</th><th>상태</th><th>Milky</th><th>μs′ mm⁻¹</th><th>g</th><th>검증</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="mut">없음</td></tr>'}</tbody></table>`;

@@ -58,3 +58,18 @@ export function presetMaterial(table, milky, resin) {
   const base = clearResinMua(resin);
   return { milky: m, preset: key, musR, mus, g, mua: base + kPhi(table, key) * phi, muaResin: base, phi, wt: wtFromVolume(phi, p.rhoP, p.rhoH), n: p.nH };
 }
+
+// 사용자 Milky(비드 사양, model 'bead' — user-milky.js) → 물성. μs′·흡수 = 같은 수지 기본 비드의 Milky 눈금(presetMaterial),
+// g·위상함수 = 이 비드의 Mie(크기 분포 σ). 반환 presetMaterial 과 같은 모양 + opt(비드 광학)
+const beadCache = new Map();
+export function beadOptics(ent) {
+  const p = ent.particle, k = `${ent.n}|${p.nP}|${p.d_um}|${p.sigma ?? 0.25}|${p.lambda_um ?? 0.55}`;
+  if (!beadCache.has(k)) beadCache.set(k, polyParticleOptics({ d_um: p.d_um, sigma: p.sigma ?? 0.25, nP: p.nP, nH: ent.n, lambda_um: p.lambda_um ?? 0.55 }));
+  return beadCache.get(k);
+}
+export function beadMaterial(table, milky, ent) {
+  const a = presetMaterial(table, milky, ent.host);
+  if (a.clear) return { ...a, n: ent.n };
+  const opt = beadOptics(ent), g = opt.g, mus = a.musR / (1 - g), phi = volumeFractionFromMus(opt, mus);
+  return { ...a, mus, g, phi, wt: wtFromVolume(phi, ent.particle.rho ?? 1.2, MIE_PRESETS[a.preset].rhoH), n: ent.n, opt };
+}

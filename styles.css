@@ -447,6 +447,13 @@ canvas.m3-g { width: 100%; display: block; border-radius: 4px; background: #fafb
 .m3-cat-wrap { overflow-x: auto; max-width: 100%; }
 .m3-file { display: inline-block; font-size: 11.5px; padding: 3px 8px; border: 1px solid #c9cfdb; border-radius: 5px; background: #fff; cursor: pointer; }
 .m3-refladd .m3-row label { min-width: 64px; }
+.m3-umadd { margin: 4px 0; padding: 6px; border: 1px solid var(--m3-line, #ccd); border-radius: 6px; }
+.m3-umadd .m3-row label { min-width: 56px; flex: none; }
+.m3-umadd input[data-m3-um="name"] { width: 10em; min-width: 0; }
+.m3-umadd input[data-m3-um="nP"] { width: 5em; }
+.m3-umadd input[data-m3-um="d_um"] { width: 4em; }
+.m3-umadd select { min-width: 0; max-width: 100%; }
+.m3-umadd [hidden] { display: none !important; }
 .m3-fitdlg .zoom-modal-inner { width: min(94vw, 900px); height: auto; max-height: 90vh; }
 .m3-fitdlg .m3-fitdlg-body { overflow: auto; padding: 10px 14px; font-size: 12px; }
 

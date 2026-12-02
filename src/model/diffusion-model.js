@@ -47,7 +47,7 @@ export function transmitCurve(table, key, milky, t = MAP_T) {
 export const TRUST = { assumed: '가정', fit: '실측보정', fitBad: '실측보정(오차 큼)', range: '측정 범위 밖' };
 export function trustLabel({ ent, thick = null }) {
   const ts = (ent?.samples ?? []).map((s) => s.t).filter((t) => t > 0);
-  if (!ent || !ts.length) return { code: 'assumed', label: TRUST.assumed, why: ent ? '측정값 없음 — 기본 비드로 계산' : '소재 이름 없음 — 기본 비드로 계산' };
+  if (!ent || !ts.length) return { code: 'assumed', label: TRUST.assumed, why: ent?.model === 'bead' ? '사용자 비드 사양 — 측정값 없음' : ent ? '측정값 없음 — 기본 비드로 계산' : '소재 이름 없음 — 기본 비드로 계산' };
   const tMin = Math.min(...ts), tMax = Math.max(...ts), lo = 0.5 * tMin, hi = 2 * tMax;
   if (thick != null && (thick < lo || thick > hi)) return { code: 'range', label: TRUST.range, why: `부품 ${thick.toFixed(1)} mm · 측정 ${tMin}~${tMax} mm (허용 ${lo}~${hi} mm)` };
   const v6 = ent.validation?.V6, src = ent.status === 'datasheet' ? ' · 제조사 자료값' : '';

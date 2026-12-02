@@ -5,7 +5,7 @@
 import { milkyFromMusR } from '../engine/l2/milky.js';
 
 export const DB_VERSION = 1;
-export const STATUS = { measured: '실측', datasheet: '데이터시트', example: '예시' };
+export const STATUS = { measured: '실측', datasheet: '데이터시트', example: '예시', user: '사용자 비드' };
 
 export function validateEntry(e) {
   const err = [];
@@ -14,6 +14,14 @@ export function validateEntry(e) {
   if (!e.name) err.push('이름 없음');
   if (!STATUS[e.status]) err.push(`status 는 ${Object.keys(STATUS).join('|')}`);
   if (!(e.n >= 1.3 && e.n <= 1.8)) err.push('굴절률 n 범위(1.3~1.8) 밖');
+  // 사용자 Milky(비드 사양, user-milky.js) — 측정값·피팅 없이 비드 Mie 로 계산
+  if (e.model === 'bead') {
+    const p = e.particle;
+    if (!['PC', 'PMMA'].includes(e.host)) err.push('바탕 수지(host) 는 PC|PMMA');
+    if (!(p?.nP >= 1.3 && p.nP <= 2.0)) err.push('비드 굴절률 범위(1.3~2.0) 밖');
+    if (!(p?.d_um >= 0.2 && p.d_um <= 30)) err.push('비드 크기 범위(0.2~30 µm) 밖');
+    return err;
+  }
   if (!Array.isArray(e.samples) || !e.samples.length) err.push('측정 시료 없음');
   else e.samples.forEach((s, i) => {
     if (!(s.t > 0)) err.push(`시료 ${i + 1}: 두께 t 없음`);

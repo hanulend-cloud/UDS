@@ -2,11 +2,14 @@
 // 반환: 불투명 { transmissive:false } / 투과성 { transmissive:true, n, mus, g, mua, phase(null = HG(g)) }
 import { l2Material, L2_G, MUA_RESIN, MILKY_UI_MAX } from '../l2/material.js';
 import { musRFromMilky } from '../l2/milky.js';
-import { presetMaterial, presetOptics, truncatePhase, thetaCFor, milkyEff, clearResinMua } from '../l2/mie-preset.js';
+import { presetMaterial, presetOptics, truncatePhase, thetaCFor, milkyEff, clearResinMua, beadMaterial, beadOptics } from '../l2/mie-preset.js';
 
 // 일반 Milky = 기본 비드 Mie + 델타 절단(spec 2026-11-20 §3.4) — 위상함수·g 는 비드마다 하나(Milky 는 μs·μa 만 바꿈 → 재가중 최적화 유지)
 const cutCache = new Map();
 function presetCut(key, g, deg) { const k = `${key}|${deg}`; if (!cutCache.has(k)) cutCache.set(k, truncatePhase(presetOptics(key).phase, g, deg)); return cutCache.get(k); }
+// 사용자 Milky(비드 사양) — 비드 광학 객체마다 절단 결과 기억
+const beadCut = new WeakMap();
+function beadCutOf(opt, deg) { let m = beadCut.get(opt); if (!m) beadCut.set(opt, m = new Map()); if (!m.has(deg)) m.set(deg, truncatePhase(opt.phase, opt.g, deg)); return m.get(deg); }
 import { particleOptics } from '../l2/mie.js';
 import { materialN, clearMua } from './materials.js';
 
@@ -53,6 +56,12 @@ export function partOptics(part, { table, db = null, thetaC = null }) {
     if (a.clear) return { transmissive: true, n: n0, mus: 0, g: 0, mua: a.mua, phase: null };   // Milky 0 = 투명 수지
     const t = presetCut(a.preset, a.g, thetaC ?? thetaCFor(a.milky));
     return { transmissive: true, n: n0, mus: a.mus * t.scale, g: t.g, mua: a.mua, phase: t.phase };
+  }
+  if (ent.model === 'bead') {   // 사용자 Milky — 기본 Milky 와 같은 절단·흡수 규칙, 비드만 다름
+    const a = beadMaterial(table, Math.min(m.milky, MILKY_UI_MAX), ent);
+    if (a.clear) return { transmissive: true, n: ent.n, mus: 0, g: 0, mua: a.mua, phase: null };
+    const t = beadCutOf(beadOptics(ent), thetaC ?? thetaCFor(a.milky));
+    return { transmissive: true, n: ent.n, mus: a.mus * t.scale, g: t.g, mua: a.mua, phase: t.phase };
   }
   const mk = milkyEff(Math.min(m.milky, MILKY_UI_MAX));
   if (mk === 0) return { transmissive: true, n: ent.n, mus: 0, g: 0, mua: clearResinMua(m.resin), phase: null };   // Milky 0 = 투명 수지

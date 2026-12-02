@@ -24,6 +24,7 @@ export function materialGroups(src = {}, { all = false, keep = '' } = {}) {
   if (all) return full;
   const known = new Set(full.flatMap((g) => g.items.map((it) => it.id)));
   const G = MAIN.map((g) => ({ label: g.label, items: g.items.filter(([id]) => known.has(id)).map(([id, name]) => ({ id, name })) }));
+  G[0].items.push(...(src.milky ?? []).filter((e) => e.model === 'bead').map((e) => ({ id: `milky:${e.id}`, name: e.name })));   // 사용자 Milky(비드 사양) — 기본 목록에 바로
   if (keep && known.has(keep) && !G.some((g) => g.items.some((it) => it.id === keep))) {
     const it = full.flatMap((g) => g.items).find((x) => x.id === keep);
     if (keep === 'wt') G.splice(2, 0, { label: '반투과', items: [it] });
@@ -46,7 +47,7 @@ export function pickOf(part) {
 export function materialSummary(part, { milky = [], refl = [], thick = null } = {}) {
   const m = part.material ?? {};
   switch (m.kind) {
-    case 'milky': { const e = m.dbId ? milky.find((x) => x.id === m.dbId) : null; return e ? `실측 소재 · 굴절률 ${e.n} · 산란 각분포 = 측정 BSDF 피팅` : `굴절률 ${materialN(m)} (${m.resin ?? 'PC'}) · 확산 모델`; }
+    case 'milky': { const e = m.dbId ? milky.find((x) => x.id === m.dbId) : null; if (e?.model === 'bead') return `사용자 Milky · ${e.particle.type === 'custom' ? `비드 n ${e.particle.nP}` : `${{ silicone: '실리콘', PMMA: 'PMMA', PS: 'PS' }[e.particle.type] ?? e.particle.type} 비드`} ${e.particle.d_um} µm · ${e.host} (n ${e.n})`; return e ? `실측 소재 · 굴절률 ${e.n} · 산란 각분포 = 측정 BSDF 피팅` : `굴절률 ${materialN(m)} (${m.resin ?? 'PC'}) · 확산 모델`; }
     case 'clear': return `굴절률 ${materialN(m)} · 투과율 ${pc(m.T)} (${m.tRef} mm)${thick > 0 ? ` · 이 부품 ${+thick.toFixed(1)} mm → ${pc(clearT(m, thick))}` : ''}${Number.isFinite(m.n) ? ' · 측정값' : ''}`;
     case 'whiteTrans': return `투과율 ${pc(m.T)} (${m.tRef} mm) · 굴절률 ${materialN(m)}`;
     case 'opaque': {

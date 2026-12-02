@@ -13,6 +13,7 @@ import { mountSplit, mountColSplit } from './pane-split.js';
 import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, findPcbParts } from '../../engine/mech3d/led-detect.js';
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
 import { partName, partNames, setPartMaterial, setPartMaterialParam, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
+import { userMilkyEntry, isUserMilky, beadText, usedUserMilky, restoreUserMilky } from '../../model/user-milky.js';
 import { lineFromData, lightData, obsDirection, widthDirection, ledRowAxis } from '../../engine/mech3d/line.js';
 import { tallyGeometry, tallyStats, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE, obsDist } from '../../engine/mech3d/tally.js';
 import { isUntraced, tracedParts } from '../../engine/mech3d/scene3d.js';
@@ -1876,7 +1877,8 @@ function propHandlers() {
       let q = setPartMaterialParam(p, key, v);
       // DB 소재 선택: Milky 칸을 그 소재의 피팅 μs' 에 해당하는 값으로(Milky = 농도 — 이후 사용자가 조절)
       const ent = key === 'dbId' && v ? ctx.materialDb()?.get(v) : null, tbl = ctx.l2Table();
-      if (ent && tbl) q = setPartMaterialParam(q, 'milky', Math.round(ctx.milkyFromMusR(tbl, ent.fitted.musR) * 100) / 100);
+      if (isUserMilky(ent)) q = setPartMaterialParam(q, 'resin', ent.host);   // 사용자 Milky = 확산 정도는 그대로
+      else if (ent && tbl) q = setPartMaterialParam(q, 'milky', Math.round(ctx.milkyFromMusR(tbl, ent.fitted.musR) * 100) / 100);
       return q;
     }),
     // 면 처리: 반사 소재(또는 특수 처리) 상한을 넘으면 상한으로 자르고 알림(spec P4 §2.3d)
@@ -1903,12 +1905,31 @@ function propHandlers() {
       if (kind === 'milky') {
         p = setPartMaterialParam(p, 'dbId', ref);
         const ent = ref ? ctx.materialDb()?.get(ref) : null, tbl = ctx.l2Table();
-        if (ent && tbl) p = setPartMaterialParam(p, 'milky', Math.round(ctx.milkyFromMusR(tbl, ent.fitted.musR) * 100) / 100);   // 그 소재의 측정 확산 정도에서 시작
+        if (isUserMilky(ent)) p = setPartMaterialParam(p, 'resin', ent.host);   // 사용자 Milky(비드 사양) — 확산 정도는 지금 값 그대로
+        else if (ent && tbl) p = setPartMaterialParam(p, 'milky', Math.round(ctx.milkyFromMusR(tbl, ent.fitted.musR) * 100) / 100);   // 그 소재의 측정 확산 정도에서 시작
       } else if (kind === 'clear') p = applyClearEntry(p, CLEAR_BASE.find((e) => e.id === ref) ?? clearUser().find((e) => e.id === ref));
       else if (kind === 'opaque') p = setReflMaterial(p, ref || null, reflCat());
       m.parts[i] = p; x.status = `${p.name}: 소재 바꿈`;
     }),
 
+    // 새 사용자 Milky(비드 사양, 메인 화면 양식) — 소재 DB 사용자 항목에 저장 + 이 부품에 적용. 오류 문구 | null
+    onUserMilkyAdd: (i, f) => {
+      const db = ctx.materialDb?.(); if (!db) return '소재 DB 가 아직 준비되지 않음';
+      const r = userMilkyEntry(f, db.list()); if (r.error) return r.error;
+      try { db.add(r.entry); } catch (err) { return err.message; }
+      pool?.setDb(ctx.dbLists()); ctx.onMaterialDbChanged?.();
+      const e = r.entry;
+      st.update('material', (m, x) => { const p0 = m.parts[i].material?.kind === 'milky' ? m.parts[i] : setPartMaterial(m.parts[i], 'milky'); m.parts[i] = setPartMaterialParam(setPartMaterialParam(p0, 'dbId', e.id), 'resin', e.host); x.status = `새 Milky 소재 "${e.name}" 저장 · 적용 (${beadText(e)})`; });
+      return null;
+    },
+    onUserMilkyDel: (id) => {
+      const db = ctx.materialDb?.(), e = db?.get(id);
+      if (!isUserMilky(e)) return '사용자 Milky 소재가 아님';
+      if (st.mspec.parts.some((p) => p.material?.kind === 'milky' && p.material.dbId === id)) return `"${e.name}" 을 쓰는 부품이 있어 지우지 않음`;
+      db.remove(id); pool?.setDb(ctx.dbLists()); ctx.onMaterialDbChanged?.();
+      st.update('session', (_, x) => { x.status = `Milky 소재 "${e.name}" 지움`; });
+      return null;
+    },
     // 투명 소재 측정값 DB 관리(상세 탭) — edit: arg = { key, value } · delete. 쓰던 부품 소재도 맞춤. 오류 문구 | null
     onClearDb: (op, id, arg) => {
       const list = clearUser(), k = list.findIndex((e) => e.id === id);

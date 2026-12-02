@@ -10,6 +10,7 @@ import { buildGeometry, combinedEffect, activeLevels, effectiveEdgeMargin } from
 import { computeField, computeCameraLuminance, evalGrid, l2Describe } from './engine/directLit.js';
 import { initL2, browserLoader, l2State, l2Raw, setMaterialDb, materialDb } from './engine/l2/runtime.js';
 import { createDb } from './model/materials-db.js';
+import { usedUserMilky, restoreUserMilky } from './model/user-milky.js';
 import { createReflectDb } from './model/reflect-db.js';
 import { renderL2Panel } from './ui/l2-panel.js';
 import { migrateMilkyV13 } from './engine/l2/material.js';
@@ -959,8 +960,15 @@ function downloadJson(text, name) {
   a.href = URL.createObjectURL(new Blob([text], { type: /\.uds$/i.test(name) ? 'application/octet-stream' : 'application/json' }));
   a.download = name; a.click(); URL.revokeObjectURL(a.href);
 }
+// .uds·.json 저장 글 — 도면이 쓰는 사용자 Milky(비드 사양) 소재를 함께(2026-12-02 사용자). 열 때 DB 에 없으면 등록
+function projectText() {
+  const um = usedUserMilky(spec.mech3d?.parts, materialDb());
+  return JSON.stringify(um.length ? { ...spec, userMilky: um } : spec, null, 2);
+}
 function applyProjectText(text) {
-  spec = JSON.parse(text); migrate(spec);
+  spec = JSON.parse(text);
+  if (spec.userMilky) { const db = materialDb(); if (db) restoreUserMilky(spec.userMilky, db); delete spec.userMilky; }
+  migrate(spec);
   // 지금 메쉬와 다른 기구면 버리지 않고 보관(안내 띠) — 같은 기구 STEP 을 다시 불러오면 복원
   if (isBlankMech3d(spec.mech3d)) setBlankMech3d();
   else if (spec.mech3d && !(getMech3d() && matchesPending(spec.mech3d, partInfo(getMech3d().raw.parts)))) shelveMech3d();
@@ -1047,7 +1055,7 @@ function renderProjFile(st) {
 }
 function setupProjectFile() {
   const mechName = () => String(spec?.mech3d?.name ?? spec?.mech3dPending?.name ?? 'uds-project').replace(/\.(stp|step)$/i, '');
-  projFile = createProjectFile({ getText: () => JSON.stringify(spec, null, 2), onOpen: (f) => openProjectFile(f), read: (f) => f, pack: packProject, extra: () => `${sourcesKey(spec)}|${m3app.resultsStamp()}`, onState: renderProjFile, suggest: () => `${mechName()}.uds`, download: downloadJson });
+  projFile = createProjectFile({ getText: () => projectText(), onOpen: (f) => openProjectFile(f), read: (f) => f, pack: packProject, extra: () => `${sourcesKey(spec)}|${m3app.resultsStamp()}`, onState: renderProjFile, suggest: () => `${mechName()}.uds`, download: downloadJson });
   onStepSourcesChange(() => projFile?.touched());   // STEP 원본 압축이 끝나면 통합 파일에도
   window.addEventListener('keydown', (e) => {   // 어느 칸에 있어도(브라우저의 페이지 저장 대신)
     if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyS') return;
