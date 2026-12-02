@@ -105,13 +105,18 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   ok(/value="silicone" selected/.test(h) && /data-m3-um="d_um"[^>]*value="2"/.test(h), 'PMMA → 실리콘 2 µm 기본');
   ok(/data-m3-um="nP"[^>]*disabled/.test(h), '굴절률 칸은 직접 입력일 때만');
   ok(/data-m3-umok/.test(h) && /오류문구/.test(h), '저장 버튼 · 오류 표시');
-  ok(!h.includes(`data-m3-umdel="${r1.entry.id}"`) && h.includes(`data-m3-umdel="${rc.entry.id}"`), '쓰는 부품 있으면 지우기 없음');
+  // 2026-12-02 사용자: 아래 목록 표 없이 — 찾기 칸(dropdown 검색)에서 고르면 가운데 입력 칸에 모든 사양 + wt
+  ok(!/<table/.test(h) && !/data-m3-umedit=/.test(h), '열린 양식 = 목록 표 없음');
+  ok(/<input[^>]*data-m3-umfind[^>]*list="/.test(h) && /<datalist[^>]*>[\s\S]*value="user_milky_1"[\s\S]*<\/datalist>/.test(h), '찾기 칸 = 사용자 Milky 이름 dropdown 검색');
+  ok(/data-m3-umwt/.test(userMilkyFormHtml({ host: 'PC', list: [r1.entry], milky: 2 })), '새 소재 양식에도 wt 칸(가운데)');
+  const hu = userMilkyFormHtml({ host: 'PC', list: [r1.entry, rc.entry], used: { [r1.entry.id]: 2 }, f: { ...userMilkyFormOf(rc.entry), edit: rc.entry.id } });
+  ok(hu.includes(`data-m3-umdel="${rc.entry.id}"`) && !userMilkyFormHtml({ host: 'PC', list: [r1.entry], used: { [r1.entry.id]: 2 }, f: { ...userMilkyFormOf(r1.entry), edit: r1.entry.id } }).includes('data-m3-umdel'), '고른 소재: 안 쓰면 지우기, 쓰면 지우기 없음');
+  ok(new RegExp(`data-m3-umfind[^>]*value="${rc.entry.name}"`).test(hu), '고른 소재 이름이 찾기 칸에');
   // 목록 표 — 비드끼리 첨가량 비교: 'Milky 5 ≈ 0.41 wt%'(값 없으면 칸 비움)
   const hw = userMilkyFormHtml({ host: 'PC', list: [r1.entry, rc.entry], wt5: { [r1.entry.id]: 0.0041 } });
-  ok(h.includes(`data-m3-umedit="${r1.entry.id}"`) && h.includes(`data-m3-umedit="${rc.entry.id}"`), '목록 표 = 수정 단추(쓰는 부품 있어도)');
   const he = userMilkyFormHtml({ host: 'PC', list: [r1.entry], f: { ...userMilkyFormOf(r1.entry), edit: r1.entry.id }, used: { [r1.entry.id]: 2 } });
   ok(/data-m3-um="name"[^>]*value="user_milky_1"/.test(he) && /value="silicone" selected/.test(he) && /수정 사양 저장/.test(he) && /부품 2개에 반영/.test(he), '수정 양식 = 기존 사양 · 저장 단추 · 쓰는 부품 수');
-  ok(/Milky 5 ≈ 0\.41 wt%/.test(hw) && (hw.match(/wt%/g) ?? []).length === 1, '목록 표 Milky 5 ≈ wt%');
+  ok(/<option value="user_milky_1"[^>]*label="[^"]*Milky 5 ≈ 0\.41 wt%/.test(hw), '찾기 목록에 Milky 5 ≈ wt%(비드끼리 비교)');
   // 2026-12-02 사용자: user_milky 를 고르면 소재 이름 바로 아래 사양 수정 칸이 늘 보임 — [수정 사양 저장]을 눌러야 반영
   const { basicMaterialHtml } = await import('../src/ui/mech3d-panel.js');
   const pU = { material: { kind: 'milky', milky: 2, dbId: r1.entry.id, resin: 'PC' } }, pG = { material: { kind: 'milky', milky: 2, resin: 'PC' } };
@@ -133,7 +138,8 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   const { readFileSync } = await import('node:fs');
   const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   ok(/usedUserMilky\(spec\.mech3d\?\.parts/.test(src('main.js')) && /restoreUserMilky\(spec\.userMilky/.test(src('main.js')), 'main.js: .uds 저장·열기');
-  ok(/wt5:/.test(src('ui/m3/app.js')) && /wt5/.test(src('ui/m3/property-panel.js')) && /wt5: sel\.wt5/.test(src('ui/mech3d-panel.js')), '목록 표 첨가량 배선');
+  ok(/wt5:/.test(src('ui/m3/app.js')) && /wt5/.test(src('ui/m3/property-panel.js')) && /wt5: sel\.wt5/.test(src('ui/mech3d-panel.js')), '찾기 목록 첨가량 배선');
+  ok(/data-m3-umfind/.test(src('ui/mech3d-panel.js')) && /userMilkyGet/.test(src('ui/mech3d-panel.js')), '찾기 칸 배선(고르면 사양 불러옴)');
   ok(/beadWt:/.test(src('ui/m3/app.js')) && /beadWt/.test(src('ui/m3/property-panel.js')) && /beadWt/.test(src('ui/mech3d-panel.js')), '첨가량 값 배선(app → 속성 패널 → 요약)');
   ok(/onUserMilkyEdit:/.test(src('ui/m3/app.js')) && /h\.onUserMilkyEdit/.test(src('ui/mech3d-panel.js')), 'app.js: 수정 처리기');
   ok(/dataset\.m3Umid/.test(src('ui/mech3d-panel.js')), '바로 보이는 수정 칸 저장 = 그 항목 id 로 수정');
