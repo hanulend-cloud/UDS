@@ -1,5 +1,5 @@
 // 사용자 Milky 소재(비드 사양) — 2026-12-02: node test/user-milky.mjs
-import { userMilkyEntry, nextUserMilkyName, usedUserMilky, restoreUserMilky, BEAD_CHOICES, isUserMilky } from '../src/model/user-milky.js';
+import { userMilkyEntry, nextUserMilkyName, usedUserMilky, restoreUserMilky, BEAD_CHOICES, isUserMilky, userMilkyFormOf } from '../src/model/user-milky.js';
 import { validateEntry, createDb } from '../src/model/materials-db.js';
 import { presetMaterial } from '../src/engine/l2/mie-preset.js';
 import { partOptics } from '../src/engine/mech3d/optics.js';
@@ -28,6 +28,15 @@ ok(userMilkyEntry({ name: 'c', host: 'PC', bead: 'custom', nP: '1.586', d_um: '2
 ok(userMilkyEntry({ name: ' ', host: 'PC', bead: 'PMMA', d_um: '3' }, []).error, '이름 없음 → 오류');
 ok(userMilkyEntry({ name: 'user_milky_1', host: 'PC', bead: 'PMMA', d_um: '3' }, [r1.entry]).error, '같은 이름 → 오류');
 ok(BEAD_CHOICES.PMMA && BEAD_CHOICES.silicone && BEAD_CHOICES.PS, '비드 목록');
+// 사양 수정 — 같은 id 유지, 자기 이름은 중복 아님, 다른 항목 이름과는 중복
+{
+  const fe = userMilkyFormOf(r1.entry);
+  ok(fe.name === 'user_milky_1' && fe.host === 'PC' && fe.bead === 'silicone' && fe.d_um === 2 && fe.nP === '', `수정 양식 시작값 ${JSON.stringify(fe)}`);
+  ok(userMilkyFormOf(rc.entry).bead === 'custom' && userMilkyFormOf(rc.entry).nP === 1.55, '직접 입력 비드 = 굴절률 채움');
+  const e2 = userMilkyEntry({ ...fe, d_um: '5' }, [r1.entry, rc.entry], r1.entry.id);
+  ok(!e2.error && e2.entry.id === r1.entry.id && e2.entry.particle.d_um === 5 && e2.entry.created === r1.entry.created, `수정 항목 = 같은 id·만든 날 ${e2.error ?? ''}`);
+  ok(userMilkyEntry({ ...fe, name: rc.entry.name }, [r1.entry, rc.entry], r1.entry.id).error, '다른 항목 이름으로 바꾸기 = 오류');
+}
 
 // DB 에 저장 · 다시 읽기(검사 통과해야 사라지지 않음)
 {
@@ -99,6 +108,9 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   ok(!h.includes(`data-m3-umdel="${r1.entry.id}"`) && h.includes(`data-m3-umdel="${rc.entry.id}"`), '쓰는 부품 있으면 지우기 없음');
   // 목록 표 — 비드끼리 첨가량 비교: 'Milky 5 ≈ 0.41 wt%'(값 없으면 칸 비움)
   const hw = userMilkyFormHtml({ host: 'PC', list: [r1.entry, rc.entry], wt5: { [r1.entry.id]: 0.0041 } });
+  ok(h.includes(`data-m3-umedit="${r1.entry.id}"`) && h.includes(`data-m3-umedit="${rc.entry.id}"`), '목록 표 = 수정 단추(쓰는 부품 있어도)');
+  const he = userMilkyFormHtml({ host: 'PC', list: [r1.entry], f: { ...userMilkyFormOf(r1.entry), edit: r1.entry.id }, used: { [r1.entry.id]: 2 } });
+  ok(/data-m3-um="name"[^>]*value="user_milky_1"/.test(he) && /value="silicone" selected/.test(he) && /수정 사양 저장/.test(he) && /부품 2개에 반영/.test(he), '수정 양식 = 기존 사양 · 저장 단추 · 쓰는 부품 수');
   ok(/Milky 5 ≈ 0\.41 wt%/.test(hw) && (hw.match(/wt%/g) ?? []).length === 1, '목록 표 Milky 5 ≈ wt%');
 }
 // 배선(원본 확인) — 저장 글에 사용자 Milky · 열 때 등록 · 부품 처리기 · 2D 목록 제외
@@ -108,6 +120,7 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   ok(/usedUserMilky\(spec\.mech3d\?\.parts/.test(src('main.js')) && /restoreUserMilky\(spec\.userMilky/.test(src('main.js')), 'main.js: .uds 저장·열기');
   ok(/wt5:/.test(src('ui/m3/app.js')) && /wt5/.test(src('ui/m3/property-panel.js')) && /wt5: sel\.wt5/.test(src('ui/mech3d-panel.js')), '목록 표 첨가량 배선');
   ok(/beadWt:/.test(src('ui/m3/app.js')) && /beadWt/.test(src('ui/m3/property-panel.js')) && /beadWt/.test(src('ui/mech3d-panel.js')), '첨가량 값 배선(app → 속성 패널 → 요약)');
+  ok(/onUserMilkyEdit:/.test(src('ui/m3/app.js')) && /h\.onUserMilkyEdit/.test(src('ui/mech3d-panel.js')), 'app.js: 수정 처리기');
   ok(/onUserMilkyAdd:/.test(src('ui/m3/app.js')) && /onUserMilkyDel:/.test(src('ui/m3/app.js')), 'app.js: 저장·지우기 처리기');
   ok(/model !== 'bead'/.test(src('ui/l2-panel.js')) && /model !== 'bead'/.test(src('ui/l2-advanced.js')), '2D(L2) 목록에서 제외');
 }

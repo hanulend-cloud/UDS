@@ -1924,6 +1924,21 @@ function propHandlers() {
       st.update('material', (m, x) => { const p0 = m.parts[i].material?.kind === 'milky' ? m.parts[i] : setPartMaterial(m.parts[i], 'milky'); m.parts[i] = setPartMaterialParam(setPartMaterialParam(p0, 'dbId', e.id), 'resin', e.host); x.status = `새 Milky 소재 "${e.name}" 저장 · 적용 (${beadText(e)})`; });
       return null;
     },
+    userMilkyGet: (id) => { const e = ctx.materialDb?.()?.get(id); return isUserMilky(e) ? e : null; },
+    // 사용자 Milky 사양 수정 — 같은 id 로 덮어씀 → 쓰는 부품 모두 반영(바탕 수지가 바뀌면 부품 수지도). 오류 문구 | null
+    onUserMilkyEdit: (id, f) => {
+      const db = ctx.materialDb?.(), old = db?.get(id); if (!isUserMilky(old)) return '사용자 Milky 소재가 아님';
+      const r = userMilkyEntry(f, db.list(), id); if (r.error) return r.error;
+      try { db.add(r.entry); } catch (err) { return err.message; }
+      pool?.setDb(ctx.dbLists()); ctx.onMaterialDbChanged?.();
+      const e = r.entry;
+      st.update('material', (m, x) => {
+        let k = 0;
+        m.parts.forEach((p, j) => { if (p.material?.kind === 'milky' && p.material.dbId === id) { k++; if (p.material.resin !== e.host) m.parts[j] = setPartMaterialParam(p, 'resin', e.host); } });
+        x.status = `Milky 소재 "${e.name}" 사양 변경 (${beadText(e)}) — 쓰는 부품 ${k}개에 반영`;
+      });
+      return null;
+    },
     onUserMilkyDel: (id) => {
       const db = ctx.materialDb?.(), e = db?.get(id);
       if (!isUserMilky(e)) return '사용자 Milky 소재가 아님';

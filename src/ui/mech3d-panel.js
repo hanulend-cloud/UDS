@@ -9,7 +9,7 @@ import { materialGroups, pickOf, materialSummary, MORE_ID } from '../engine/mech
 // 소재 목록 확장(기타 소재…) — 고르면 다시 기본 목록으로
 let MAT_ALL = false;
 import { weightHtml, wireWeight, weightSpd } from '../model/led-spectrum.js';
-import { BEAD_CHOICES, BEAD_D, BEAD_N, nextUserMilkyName, defaultBeadFor, isUserMilky, beadText } from '../model/user-milky.js';
+import { BEAD_CHOICES, BEAD_D, BEAD_N, nextUserMilkyName, defaultBeadFor, isUserMilky, beadText, userMilkyFormOf } from '../model/user-milky.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XF_LOCK = new WeakMap();   // 패널 요소 → 비율 고정 체크(세션 동안)
@@ -70,8 +70,8 @@ export function userMilkyFormHtml({ host = 'PC', list = [], used = {}, msg = '',
   const um = list.filter(isUserMilky), d = defaultBeadFor(host), v = { name: nextUserMilkyName(um), host, bead: d.bead, nP: '', d_um: d.d_um, ...(f ?? {}) };
   const custom = !BEAD_CHOICES[v.bead];
   const sel = (k, o) => `<select data-m3-um="${k}" aria-label="${k}">${o.map(([x, t]) => `<option value="${x}"${x === v[k] ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
-  const rows = um.map((e) => `<tr><th>${esc(e.name)}</th><td class="mut">${esc(beadText(e))}</td><td class="mut" title="같은 Milky 5 에서 실제 넣는 비드 양(무게 %)">${wt5[e.id] > 0 ? `Milky 5 ≈ ${(wt5[e.id] * 100).toFixed(wt5[e.id] < 0.1 ? 2 : 1)} wt%` : ''}</td><td>${used[e.id] ? `부품 ${used[e.id]}` : `<button type="button" class="m3-link" data-m3-umdel="${esc(e.id)}" title="소재 DB 에서 지움">지우기</button>`}</td></tr>`).join('');
-  return `<div class="m3-edit m3-umadd">
+  const rows = um.map((e) => `<tr><th>${esc(e.name)}</th><td class="mut">${esc(beadText(e))}</td><td class="mut" title="같은 Milky 5 에서 실제 넣는 비드 양(무게 %)">${wt5[e.id] > 0 ? `Milky 5 ≈ ${(wt5[e.id] * 100).toFixed(wt5[e.id] < 0.1 ? 2 : 1)} wt%` : ''}</td><td><button type="button" class="m3-link" data-m3-umedit="${esc(e.id)}" title="이 소재의 비드 사양 수정 — 쓰는 부품 모두에 반영">수정</button></td><td>${used[e.id] ? `부품 ${used[e.id]}` : `<button type="button" class="m3-link" data-m3-umdel="${esc(e.id)}" title="소재 DB 에서 지움">지우기</button>`}</td></tr>`).join('');
+  return `<div class="m3-edit m3-umadd">${v.edit ? `<div class="m3-sub">사양 수정 · ${esc(list.find((e) => e.id === v.edit)?.name ?? '')}</div>` : ''}
     <div class="m3-row"><label>이름</label><input data-m3-um="name" value="${esc(v.name)}" aria-label="새 Milky 소재 이름"></div>
     <div class="m3-row"><label>바탕 수지</label>${sel('host', [['PC', 'PC'], ['PMMA', 'PMMA']])}</div>
     <div class="m3-row"><label>비드</label>${sel('bead', [...Object.entries(BEAD_CHOICES).map(([k, b]) => [k, `${b.label} (n ${b.nP})`]), ['custom', '직접 입력']])}
@@ -79,7 +79,7 @@ export function userMilkyFormHtml({ host = 'PC', list = [], used = {}, msg = '',
     <div class="m3-row" data-m3-umnp${custom ? '' : ' hidden'}><label>굴절률</label><input type="number" min="${BEAD_N.min}" max="${BEAD_N.max}" step="0.01" data-m3-um="nP" value="${esc(custom ? v.nP : '')}" placeholder="1.30~2.00" aria-label="비드 굴절률"${custom ? '' : ' disabled'}></div>
     <div class="m3-row" title="확산 정도(Milky)는 부품마다 위 칸에서 — 같은 Milky 값 = 같은 산란 세기(기본 비드 눈금), 비드가 다르면 퍼지는 각도가 다름"><label>비드 크기</label><input type="number" min="${BEAD_D.min}" max="${BEAD_D.max}" step="0.1" data-m3-um="d_um" value="${esc(v.d_um)}" aria-label="비드 지름 µm"> µm</div>
     ${msg ? `<div class="m3-warn" role="status">${esc(msg)}</div>` : ''}
-    <div class="m3-row"><button data-m3-umok>저장하고 적용</button><button data-m3-umcancel>취소</button></div>
+    <div class="m3-row"><button data-m3-umok>${v.edit ? '수정 사양 저장' : '저장하고 적용'}</button><button data-m3-umcancel>취소</button>${v.edit && used[v.edit] ? ` <span class="mut">쓰는 부품 ${used[v.edit]}개에 반영</span>` : ''}</div>
     ${rows ? `<div class="m3-sub">사용자 Milky ${um.length}개</div><div class="m3-cat-wrap"><table class="m3-cmp m3-cat">${rows}</table></div>` : ''}</div>`;
 }
 // 실측 Milky 소재 DB(순수, 상세 탭 · Milky 부품) — 목록(이름 · 굴절률 · 기본/사용자) · 쓰는 부품 수 · 내보내기·불러오기. 등록·피팅은 기본 탭 [＋ BSDF 측정값]
@@ -166,7 +166,8 @@ function wireUserMilkyForm(el, i, h, redraw) {
   if (bead && nP) bead.onchange = () => { nP.disabled = bead.value !== 'custom'; el.querySelector('[data-m3-umnp]').hidden = nP.disabled; if (nP.disabled) nP.value = ''; else nP.focus(); };
   const host = el.querySelector('select[data-m3-um="host"]');
   if (host) host.onchange = () => { const d = defaultBeadFor(host.value), f = read(); if (BEAD_CHOICES[f.bead]) { bead.value = d.bead; el.querySelector('[data-m3-um="d_um"]').value = d.d_um; } };   // 수지 바꾸면 그 수지 기본 비드(직접 입력 중이면 그대로)
-  el.querySelector('[data-m3-umok]')?.addEventListener('click', () => { const f = read(); UM_FORM.set(el, {}); const err = h.onUserMilkyAdd?.(i, f); if (err) set({ open: true, msg: err, f }); });   // 성공 = 패널이 다시 그려지며 양식 닫힘
+  el.querySelector('[data-m3-umok]')?.addEventListener('click', () => { const f = read(); const ed = UM_FORM.get(el)?.f?.edit; UM_FORM.set(el, {}); const err = ed ? h.onUserMilkyEdit?.(ed, f) : h.onUserMilkyAdd?.(i, f); if (err) set({ open: true, msg: err, f: { ...f, edit: ed } }); });   // 성공 = 패널이 다시 그려지며 양식 닫힘
+  el.querySelectorAll('[data-m3-umedit]').forEach((b) => { b.onclick = () => { const e = h.userMilkyGet?.(b.dataset.m3Umedit); if (e) set({ open: true, f: { ...userMilkyFormOf(e), edit: e.id } }); }; });
   el.querySelectorAll('[data-m3-umdel]').forEach((b) => { b.onclick = () => { if (!globalThis.confirm?.('이 사용자 Milky 소재를 소재 DB 에서 지울까요?')) return; UM_FORM.set(el, { open: true }); const err = h.onUserMilkyDel?.(b.dataset.m3Umdel); if (err) set({ open: true, msg: err }); }; });
 }
 // 측정값 양식(투명·반사)의 파장별 txt · 파장 가중 배선(DOM) — 소재 DB 관리 창에서 씀

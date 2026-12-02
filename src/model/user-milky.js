@@ -18,11 +18,11 @@ export function nextUserMilkyName(list = []) {
   return `user_milky_${k + 1}`;
 }
 
-// f = 양식 값(문자열) { name, host, bead, nP(직접 입력일 때), d_um } · list = 지금 DB 목록 → { entry } | { error }
-export function userMilkyEntry(f, list = []) {
+// f = 양식 값(문자열) { name, host, bead, nP(직접 입력일 때), d_um } · list = 지금 DB 목록 · editId = 수정하는 항목 id(같은 id·만든 날 유지) → { entry } | { error }
+export function userMilkyEntry(f, list = [], editId = null) {
   const name = String(f.name ?? '').trim();
   if (!name) return { error: '이름을 넣으세요' };
-  if (list.some((e) => e.name === name)) return { error: `같은 이름 "${name}" 이 이미 있음` };
+  if (list.some((e) => e.name === name && e.id !== editId)) return { error: `같은 이름 "${name}" 이 이미 있음` };
   const host = HOST[f.host] ? f.host : null;
   if (!host) return { error: '바탕 수지는 PC 또는 PMMA' };
   const b = BEAD_CHOICES[f.bead], nP = b ? b.nP : +f.nP;
@@ -30,12 +30,15 @@ export function userMilkyEntry(f, list = []) {
   if (Math.abs(nP - HOST[host].n) < 0.005) return { error: '비드 굴절률이 수지와 같으면 빛이 퍼지지 않음' };
   const d = +f.d_um;
   if (!(d >= BEAD_D.min && d <= BEAD_D.max)) return { error: `비드 크기는 ${BEAD_D.min}~${BEAD_D.max} µm` };
-  const entry = { id: newId(name), name, status: 'user', model: 'bead', n: HOST[host].n, host,
-    particle: { type: b ? f.bead : 'custom', nP, rho: b ? b.rho : 1.2, d_um: d, sigma: 0.25, lambda_um: 0.55 }, created: new Date().toISOString().slice(0, 10) };
+  const prev = editId ? list.find((e) => e.id === editId) : null;
+  const entry = { id: prev ? prev.id : newId(name), name, status: 'user', model: 'bead', n: HOST[host].n, host,
+    particle: { type: b ? f.bead : 'custom', nP, rho: b ? b.rho : 1.2, d_um: d, sigma: 0.25, lambda_um: 0.55 }, created: prev?.created ?? new Date().toISOString().slice(0, 10), ...(prev ? { modified: new Date().toISOString().slice(0, 10) } : {}) };
   const errs = validateEntry(entry);
   return errs.length ? { error: errs.join(', ') } : { entry };
 }
 
+// 수정 양식 시작값 — 저장된 항목 → 양식 값
+export const userMilkyFormOf = (e) => ({ name: e.name, host: e.host, bead: BEAD_CHOICES[e.particle.type] ? e.particle.type : 'custom', nP: BEAD_CHOICES[e.particle.type] ? '' : e.particle.nP, d_um: e.particle.d_um });
 export const beadText = (e) => `${BEAD_CHOICES[e.particle.type]?.label ?? `비드 n ${e.particle.nP}`} ${e.particle.d_um} µm · ${e.host}`;
 
 // .uds 에 넣을 항목 — 부품이 쓰는 사용자 Milky(중복 없이, origin 뺌)
