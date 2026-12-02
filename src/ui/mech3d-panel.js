@@ -114,7 +114,7 @@ function basicMaterialHtml(p, dbList, catalog, sel = {}) {
   const uf = sel.umForm ?? {};
   const um = mat.kind === 'milky' ? `<div class="m3-links"><button type="button" class="m3-link" data-m3-umadd aria-expanded="${uf.open ? 'true' : 'false'}" title="비드 사양(수지·비드 굴절률·크기)으로 새 Milky 소재를 만들어 소재 DB 에 저장">＋ 새 Milky 소재</button></div>${uf.open ? userMilkyFormHtml({ host: mat.resin === 'PMMA' ? 'PMMA' : 'PC', list: dbList, used: sel.milkyUsed ?? {}, msg: uf.msg, f: uf.f }) : ''}` : '';
   return `<div class="m3-sub">소재</div><div class="m3-row"><label>소재 이름</label>${materialPickHtml(p, groups)}</div>${milky}${um}
-    <div class="m3-row mut m3-matsum">${esc(materialSummary(p, { milky: dbList, refl: catalog, thick: sel?.meshInfo?.size ? Math.min(...sel.meshInfo.size) : null }))}</div>
+    <div class="m3-row mut m3-matsum">${esc(materialSummary(p, { milky: dbList, refl: catalog, beadWt: sel?.beadWt ?? null, thick: sel?.meshInfo?.size ? Math.min(...sel.meshInfo.size) : null }))}</div>
     ${sel.admin ? `<div class="m3-admin"><div class="m3-sub">관리자 · 물성 직접 조정</div>${adminMaterialHtml(p, catalog)}</div>` : ''}`;
 }
 // 관리자 숫자 칸(순수) — 수지·투과율·두께·반사율

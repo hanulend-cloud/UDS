@@ -14,6 +14,8 @@ import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, fin
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
 import { partName, partNames, setPartMaterial, setPartMaterialParam, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
 import { userMilkyEntry, isUserMilky, beadText, usedUserMilky, restoreUserMilky } from '../../model/user-milky.js';
+import { beadMaterial } from '../../engine/l2/mie-preset.js';
+import { MILKY_UI_MAX } from '../../engine/l2/material.js';
 import { lineFromData, lightData, obsDirection, widthDirection, ledRowAxis } from '../../engine/mech3d/line.js';
 import { tallyGeometry, tallyStats, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE, obsDist } from '../../engine/mech3d/tally.js';
 import { isUntraced, tracedParts } from '../../engine/mech3d/scene3d.js';
@@ -2347,7 +2349,7 @@ function renderAll(tag = 'all') {
   const pi = S.node?.startsWith('part:') ? +S.node.slice(5) : -1, clr = pi >= 0 ? clearanceOf(pi) : null;
   if (clr !== A.clrShown) { A.clrShown = clr; renderMarkers(); }
   watchNumInputs($('#m3-props'));
-  if (tag !== 'view') renderPropertyPanel($('#m3-props'), M, S, { admin: isAdmin(), dbList: A.ctx.materialDb()?.list() ?? [], catalog: reflCat(), clearList: clearUser(), clearUsed: M.parts.reduce((o, p) => { const id = p.material?.matId; if (id) o[id] = (o[id] ?? 0) + 1; return o; }, {}), milkyUsed: M.parts.reduce((o, p) => { const id = p.material?.kind === 'milky' && p.material.dbId; if (id) o[id] = (o[id] ?? 0) + 1; return o; }, {}), auto: autoGrid(), dir: M.observe.dir ?? S.line?.frame.d, lineInfo: lineInfo(), clearance: clr, xfInfo: pi >= 0 ? xformInfoOf(pi) : null, meshInfo: pi >= 0 ? partMeshInfo(pi) : null, xfMsg: S.xfMsg?.part === pi ? S.xfMsg.text : '', lay: lay ?? null, led: S.node === 'leds' && S.ledSel != null ? ledUi(LS, S.ledSel) : null, ...(S.node === 'leds' ? { ledList: ledRows(LS), ledGap: minFinite(ledGaps(LS.em)), ledChange: ledChangeNow() } : {}), ...(S.node === 'pcbs' ? pcbUi(M) : {}) }, propHandlers());
+  if (tag !== 'view') renderPropertyPanel($('#m3-props'), M, S, { admin: isAdmin(), dbList: A.ctx.materialDb()?.list() ?? [], catalog: reflCat(), clearList: clearUser(), clearUsed: M.parts.reduce((o, p) => { const id = p.material?.matId; if (id) o[id] = (o[id] ?? 0) + 1; return o; }, {}), milkyUsed: M.parts.reduce((o, p) => { const id = p.material?.kind === 'milky' && p.material.dbId; if (id) o[id] = (o[id] ?? 0) + 1; return o; }, {}), auto: autoGrid(), dir: M.observe.dir ?? S.line?.frame.d, lineInfo: lineInfo(), clearance: clr, xfInfo: pi >= 0 ? xformInfoOf(pi) : null, meshInfo: pi >= 0 ? partMeshInfo(pi) : null, beadWt: pi >= 0 ? beadWtOf(M.parts[pi]) : null, xfMsg: S.xfMsg?.part === pi ? S.xfMsg.text : '', lay: lay ?? null, led: S.node === 'leds' && S.ledSel != null ? ledUi(LS, S.ledSel) : null, ...(S.node === 'leds' ? { ledList: ledRows(LS), ledGap: minFinite(ledGaps(LS.em)), ledChange: ledChangeNow() } : {}), ...(S.node === 'pcbs' ? pcbUi(M) : {}) }, propHandlers());
   if (tag === 'session' || tag === 'all') renderMarkers();
   A.cmd.update(S, M);
   renderStatus();
@@ -2419,4 +2421,11 @@ function renderSectionCtl() {
     const s = A.store.session; s.section = { ...s.section, pos: +e.target.value };
     A.view.setSection(s.section); el.querySelector('b').textContent = s.section.pos.toFixed(1);
   };
+}
+
+// 사용자 Milky 부품의 실제 비드 첨가량(무게 비율) — 요약 줄 'Milky 5 ≈ 비드 ○ wt%'. 응답표가 아직 없거나 Milky 0 이면 null
+function beadWtOf(p) {
+  const m = p?.material, ent = m?.kind === 'milky' && m.dbId ? A.ctx.materialDb?.()?.get(m.dbId) : null, table = ent?.model === 'bead' ? A.ctx.l2Table?.() : null;
+  if (!table) return null;
+  try { const a = beadMaterial(table, Math.min(+m.milky || 0, MILKY_UI_MAX), ent); return a.clear ? null : a.wt; } catch { return null; }
 }

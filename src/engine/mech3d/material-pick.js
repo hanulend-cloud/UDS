@@ -44,10 +44,10 @@ export function pickOf(part) {
   }
 }
 // 고른 소재의 핵심 물성 한 줄(읽기 전용) — 설계자가 무엇이 들어갔는지만 확인
-export function materialSummary(part, { milky = [], refl = [], thick = null } = {}) {
+export function materialSummary(part, { milky = [], refl = [], thick = null, beadWt = null } = {}) {
   const m = part.material ?? {};
   switch (m.kind) {
-    case 'milky': { const e = m.dbId ? milky.find((x) => x.id === m.dbId) : null; if (e?.model === 'bead') return `사용자 Milky · ${e.particle.type === 'custom' ? `비드 n ${e.particle.nP}` : `${{ silicone: '실리콘', PMMA: 'PMMA', PS: 'PS' }[e.particle.type] ?? e.particle.type} 비드`} ${e.particle.d_um} µm · ${e.host} (n ${e.n})`; return e ? `실측 소재 · 굴절률 ${e.n} · 산란 각분포 = 측정 BSDF 피팅` : `굴절률 ${materialN(m)} (${m.resin ?? 'PC'}) · 확산 모델`; }
+    case 'milky': { const e = m.dbId ? milky.find((x) => x.id === m.dbId) : null; if (e?.model === 'bead') return `사용자 Milky · ${e.particle.type === 'custom' ? `비드 n ${e.particle.nP}` : `${{ silicone: '실리콘', PMMA: 'PMMA', PS: 'PS' }[e.particle.type] ?? e.particle.type} 비드`} ${e.particle.d_um} µm · ${e.host} (n ${e.n})${beadWt > 0 ? ` · Milky ${+(+m.milky).toFixed(2)} ≈ 비드 ${(beadWt * 100).toFixed(beadWt < 0.1 ? 2 : 1)} wt%` : ''}`; return e ? `실측 소재 · 굴절률 ${e.n} · 산란 각분포 = 측정 BSDF 피팅` : `굴절률 ${materialN(m)} (${m.resin ?? 'PC'}) · 확산 모델`; }
     case 'clear': return `굴절률 ${materialN(m)} · 투과율 ${pc(m.T)} (${m.tRef} mm)${thick > 0 ? ` · 이 부품 ${+thick.toFixed(1)} mm → ${pc(clearT(m, thick))}` : ''}${Number.isFinite(m.n) ? ' · 측정값' : ''}`;
     case 'whiteTrans': return `투과율 ${pc(m.T)} (${m.tRef} mm) · 굴절률 ${materialN(m)}`;
     case 'opaque': {

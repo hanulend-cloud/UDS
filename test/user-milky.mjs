@@ -67,6 +67,13 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   const s = materialSummary(P(5, r1.entry.id), { milky: [r1.entry] });
   ok(/사용자 Milky/.test(s) && /2\s?µm/.test(s), `요약 "${s}"`);
   ok(trustLabel({ ent: r1.entry }).code === 'assumed', '신뢰 표시 = 가정(측정값 없음)');
+  // 실제 첨가량 — 'Milky 5 ≈ 비드 1.23 wt%'(값은 app.js 가 beadMaterial().wt 로 넘김), 없으면 안 보임
+  const sw = materialSummary(P(5, r1.entry.id), { milky: [r1.entry], beadWt: 0.0123 });
+  ok(/Milky 5 ≈ 비드 1\.23 wt%/.test(sw), `첨가량 표시 "${sw}"`);
+  ok(!/wt%/.test(s), '첨가량 값 없으면 표시 없음');
+  const { beadMaterial } = await import('../src/engine/l2/mie-preset.js');
+  const w = beadMaterial(table, 5, r1.entry).wt;
+  ok(w > 0 && w < 0.5, `beadMaterial wt 범위 ${w}`);
 }
 
 // .uds — 도면이 쓰는 사용자 Milky 만 넣기 · 열 때 없으면 등록
@@ -96,6 +103,7 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   const { readFileSync } = await import('node:fs');
   const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   ok(/usedUserMilky\(spec\.mech3d\?\.parts/.test(src('main.js')) && /restoreUserMilky\(spec\.userMilky/.test(src('main.js')), 'main.js: .uds 저장·열기');
+  ok(/beadWt:/.test(src('ui/m3/app.js')) && /beadWt/.test(src('ui/m3/property-panel.js')) && /beadWt/.test(src('ui/mech3d-panel.js')), '첨가량 값 배선(app → 속성 패널 → 요약)');
   ok(/onUserMilkyAdd:/.test(src('ui/m3/app.js')) && /onUserMilkyDel:/.test(src('ui/m3/app.js')), 'app.js: 저장·지우기 처리기');
   ok(/model !== 'bead'/.test(src('ui/l2-panel.js')) && /model !== 'bead'/.test(src('ui/l2-advanced.js')), '2D(L2) 목록에서 제외');
 }
