@@ -120,6 +120,11 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   ok(bu.indexOf('data-m3-umid') > bu.indexOf('data-m3-pick') && bu.indexOf('data-m3-umid') < bu.indexOf('data-m3-mat="milky"'), '수정 칸 = 소재 이름 바로 아래(확산 정도 위)');
   ok(!/data-m3-umedit=/.test(bu), '바로 보이는 수정 칸에는 목록 표 없음');
   ok(!/data-m3-umid/.test(basicMaterialHtml(pG, [r1.entry], [], {})), '일반 Milky = 수정 칸 없음');
+  // 저장 전 미리보기(2026-12-02) — 칸을 바꾸면 '저장하면 Milky 2 ≈ 비드 0.31 wt% (지금 0.25)'
+  const { umWtText } = await import('../src/ui/mech3d-panel.js');
+  ok(typeof umWtText === 'function' && umWtText(2, 0.0031, 0.0025) === '저장하면 Milky 2 ≈ 비드 0.31 wt% (지금 0.25)' && umWtText(2, 0.0025, 0.0025) === 'Milky 2 ≈ 비드 0.25 wt%' && umWtText(2, null, 0.0025) === '' && umWtText(0, 0.003, 0.003) === '', '미리보기 글: 바뀌면 지금 값과 비교 · 값 없음/Milky 0 = 빈칸');
+  const bw = basicMaterialHtml(pU, [r1.entry], [], { beadWt: 0.0025 });
+  ok(/data-m3-umwt[^>]*>Milky 2 ≈ 비드 0\.25 wt%</.test(bw), '수정 칸에 지금 비드 양 표시(미리보기 자리)');
   const bn = basicMaterialHtml(pU, [r1.entry], [], { umForm: { open: true } });
   ok(/저장하고 적용/.test(bn) && !/data-m3-umid/.test(bn), '[＋ 새 Milky 소재] 양식을 열면 그 양식만');
 }
@@ -132,6 +137,7 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   ok(/beadWt:/.test(src('ui/m3/app.js')) && /beadWt/.test(src('ui/m3/property-panel.js')) && /beadWt/.test(src('ui/mech3d-panel.js')), '첨가량 값 배선(app → 속성 패널 → 요약)');
   ok(/onUserMilkyEdit:/.test(src('ui/m3/app.js')) && /h\.onUserMilkyEdit/.test(src('ui/mech3d-panel.js')), 'app.js: 수정 처리기');
   ok(/dataset\.m3Umid/.test(src('ui/mech3d-panel.js')), '바로 보이는 수정 칸 저장 = 그 항목 id 로 수정');
+  ok(/userMilkyWtPreview:/.test(src('ui/m3/app.js')) && /h\.userMilkyWtPreview/.test(src('ui/mech3d-panel.js')), '저장 전 미리보기 배선');
   ok(/onUserMilkyAdd:/.test(src('ui/m3/app.js')) && /onUserMilkyDel:/.test(src('ui/m3/app.js')), 'app.js: 저장·지우기 처리기');
   ok(/model !== 'bead'/.test(src('ui/l2-panel.js')) && /model !== 'bead'/.test(src('ui/l2-advanced.js')), '2D(L2) 목록에서 제외');
 }

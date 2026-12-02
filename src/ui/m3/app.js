@@ -1924,6 +1924,12 @@ function propHandlers() {
       st.update('material', (m, x) => { const p0 = m.parts[i].material?.kind === 'milky' ? m.parts[i] : setPartMaterial(m.parts[i], 'milky'); m.parts[i] = setPartMaterialParam(setPartMaterialParam(p0, 'dbId', e.id), 'resin', e.host); x.status = `새 Milky 소재 "${e.name}" 저장 · 적용 (${beadText(e)})`; });
       return null;
     },
+    // 저장 전 비드 양 미리보기 — 칸 값으로 사양을 만들어(DB 는 그대로) 이 Milky 값의 비드 무게 비율. { wt } | { error } | null(표 아직 없음)
+    userMilkyWtPreview: (id, f, milky) => {
+      const db = ctx.materialDb?.(), r = db ? userMilkyEntry(f, db.list(), id) : null, table = ctx.l2Table?.();
+      if (!r) return null; if (r.error) return { error: r.error }; if (!table) return null;
+      try { const a = beadMaterial(table, Math.min(+milky || 0, MILKY_UI_MAX), r.entry); return { wt: a.clear ? null : a.wt }; } catch { return null; }
+    },
     userMilkyGet: (id) => { const e = ctx.materialDb?.()?.get(id); return isUserMilky(e) ? e : null; },
     // 사용자 Milky 사양 수정 — 같은 id 로 덮어씀 → 쓰는 부품 모두 반영(바탕 수지가 바뀌면 부품 수지도). 오류 문구 | null
     onUserMilkyEdit: (id, f) => {
