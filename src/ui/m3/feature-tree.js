@@ -241,17 +241,19 @@ const NAV_VIEWS = [['top', '평면 (XY)', ['top', 'bottom']], ['front', '정면 
 export function viewNavItems({ part = null, names = [], view = 'iso', xray = false, lines = false, pick = false } = {}) {   // xray·lines = 투시·선 보기 지금 상태(2026-11-30 사용자: 투시, 선 뷰도)
   const out = [];
   if (pick) out.push({ k: 'pickEnd', label: '고르기 취소 (Esc)' });   // 고르기 중 = 부품 메뉴 대신(2026-12-01 사용자: 우클릭이 안 될 때가 있음)
-  else if (part != null) out.push({ k: 'fitPart', label: `${names[part] ?? `부품 ${part + 1}`}에 맞춤` });
+  // 'OO에 맞춤'(선택 부품에 맞춤)은 뺌 — 메뉴 항목이 너무 많음(2026-12-02 사용자)
   out.push({ k: 'fitAll', label: '전체 맞춤 (F)' });
   for (const [k, lb, same] of NAV_VIEWS) if (!same.includes(view)) out.push({ k: `view:${k}`, label: `시점: ${lb}` });
   out.push({ k: 'xray', label: xray ? '투시 끄기' : '투시 켜기' }, { k: 'lines', label: lines ? '선 보기 끄기' : '선 보기 켜기' });
   out[0].sep = true;
   return out;
 }
+// 우클릭 메뉴 한 줄(순수) — 광선 추적 제외 항목(부품·PCB)은 트리와 같은 ⊘ 표시(2026-12-02)
+export const ctxItemHtml = (it) => `<button type="button" role="menuitem" data-k="${it.k}"${it.sep ? ' class="sep"' : ''}>${it.k === 'untrace' || it.k === 'pcbOff' ? '<span class="m3-untr-ic" aria-hidden="true">⊘</span>' : ''}${esc(it.label)}</button>`;
 export function showCtxMenu(doc, x, y, items, onPick, host = doc.body) {   // host = 테마 변수를 물려받을 곳
   doc.querySelector('.m3-ctx')?.remove();
   const m = doc.createElement('div'); m.className = 'm3-ctx'; m.setAttribute('role', 'menu');
-  m.innerHTML = items.map((it) => `<button type="button" role="menuitem" data-k="${it.k}"${it.sep ? ' class="sep"' : ''}>${esc(it.label)}</button>`).join('');
+  m.innerHTML = items.map(ctxItemHtml).join('');
   host.appendChild(m);
   const W = doc.defaultView, r = m.getBoundingClientRect();
   m.style.left = `${Math.max(4, Math.min(x, W.innerWidth - r.width - 4))}px`; m.style.top = `${Math.max(4, Math.min(y, W.innerHeight - r.height - 4))}px`;

@@ -928,7 +928,10 @@ done();
   const H2 = treeHtml(M0, { node: null, hidden: [0, 1] }, undefined, rows), row = (h, i) => h.match(new RegExp(`<div class="m3-node[^>]*data-node="part:${i}"[^>]*>.*?</div>`, 's'))?.[0] ?? '';
   okL(/m3-untr-ic/.test(row(H, 0)) && !/m3-untr-ic/.test(row(H, 1)), '추적 제외 부품 = ⊘ 표시');
   okL(/title="광선 추적 제외"/.test(row(H, 0)) && /title="숨김"/.test(row(H2, 1)) && /title="숨김 · 광선 추적 제외"/.test(row(H2, 0)) && !/title="[^"]*(숨김|추적)/.test(row(H, 1)), '상태 글: 숨김 / 추적 제외 / 둘 다');
-  okL(/class="m3-node[^"]*hid untr/.test(row(H2, 0)), '둘 다 = hid + untr'); }
+  okL(/class="m3-node[^"]*hid untr/.test(row(H2, 0)), '둘 다 = hid + untr');
+  // 우클릭 메뉴(트리·3D 공용) — 광선 추적 제외 항목도 같은 ⊘ 표시(2026-12-02)
+  const { ctxItemHtml } = await import('../src/ui/m3/feature-tree.js');
+  okL(typeof ctxItemHtml === 'function' && /m3-untr-ic[^>]*>⊘<\/span>광선 추적 제외/.test(ctxItemHtml({ k: 'untrace', label: '광선 추적 제외' })) && /m3-untr-ic/.test(ctxItemHtml({ k: 'pcbOff', label: 'PCB 광선 추적 제외' })) && !/m3-untr-ic/.test(ctxItemHtml({ k: 'eye', label: '보이기 / 숨기기' })) && /data-k="untrace"/.test(ctxItemHtml({ k: 'untrace', label: 'x' })), '우클릭 메뉴 추적 제외 = ⊘'); }
 { // 우클릭 빛 계산 제외(2026-11-02)
   const { untraceItem, treeCtxItems, viewCtxItems } = await import('../src/ui/m3/feature-tree.js');
   const okU = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
@@ -2014,7 +2017,7 @@ done();
   const { viewNavItems } = await import('../src/ui/m3/feature-tree.js');
   const okN = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
   const a = viewNavItems({ part: 1, names: ['A', 'B'], view: 'iso' }), ks = a.map((x) => x.k).join();
-  okN(ks === 'fitPart,fitAll,view:top,view:front,view:side,xray,lines' && a[0].label === 'B에 맞춤' && a[0].sep, `부품 위 = 맞춤 + 시점(지금 시점 뺌): ${ks}`);
+  okN(ks === 'fitAll,view:top,view:front,view:side,xray,lines' && a[0].sep, `부품 위 = 전체 맞춤 + 시점(부품에 맞춤 없음, 2026-12-02 사용자): ${ks}`);
   const b = viewNavItems({ part: null, view: 'top' }).map((x) => x.k).join();
   okN(b === 'fitAll,view:front,view:side,view:iso,xray,lines', `빈 곳 = 전체 맞춤 + 시점: ${b}`);
   okN(viewNavItems({ part: null, view: 'bottom' }).every((x) => x.k !== 'view:top'), '반대 시점(아래)도 평면으로 봄');
