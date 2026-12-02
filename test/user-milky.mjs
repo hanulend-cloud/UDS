@@ -112,6 +112,16 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   const he = userMilkyFormHtml({ host: 'PC', list: [r1.entry], f: { ...userMilkyFormOf(r1.entry), edit: r1.entry.id }, used: { [r1.entry.id]: 2 } });
   ok(/data-m3-um="name"[^>]*value="user_milky_1"/.test(he) && /value="silicone" selected/.test(he) && /수정 사양 저장/.test(he) && /부품 2개에 반영/.test(he), '수정 양식 = 기존 사양 · 저장 단추 · 쓰는 부품 수');
   ok(/Milky 5 ≈ 0\.41 wt%/.test(hw) && (hw.match(/wt%/g) ?? []).length === 1, '목록 표 Milky 5 ≈ wt%');
+  // 2026-12-02 사용자: user_milky 를 고르면 소재 이름 바로 아래 사양 수정 칸이 늘 보임 — [수정 사양 저장]을 눌러야 반영
+  const { basicMaterialHtml } = await import('../src/ui/mech3d-panel.js');
+  const pU = { material: { kind: 'milky', milky: 2, dbId: r1.entry.id, resin: 'PC' } }, pG = { material: { kind: 'milky', milky: 2, resin: 'PC' } };
+  const bu = basicMaterialHtml(pU, [r1.entry, rc.entry], [], { milkyUsed: { [r1.entry.id]: 2 } });
+  ok(bu.includes(`data-m3-umid="${r1.entry.id}"`) && /수정 사양 저장/.test(bu) && /value="silicone" selected/.test(bu) && /부품 2개에 반영/.test(bu), 'user_milky 선택 = 사양 수정 칸 바로 보임(저장 단추)');
+  ok(bu.indexOf('data-m3-umid') > bu.indexOf('data-m3-pick') && bu.indexOf('data-m3-umid') < bu.indexOf('data-m3-mat="milky"'), '수정 칸 = 소재 이름 바로 아래(확산 정도 위)');
+  ok(!/data-m3-umedit=/.test(bu), '바로 보이는 수정 칸에는 목록 표 없음');
+  ok(!/data-m3-umid/.test(basicMaterialHtml(pG, [r1.entry], [], {})), '일반 Milky = 수정 칸 없음');
+  const bn = basicMaterialHtml(pU, [r1.entry], [], { umForm: { open: true } });
+  ok(/저장하고 적용/.test(bn) && !/data-m3-umid/.test(bn), '[＋ 새 Milky 소재] 양식을 열면 그 양식만');
 }
 // 배선(원본 확인) — 저장 글에 사용자 Milky · 열 때 등록 · 부품 처리기 · 2D 목록 제외
 {
@@ -121,6 +131,7 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   ok(/wt5:/.test(src('ui/m3/app.js')) && /wt5/.test(src('ui/m3/property-panel.js')) && /wt5: sel\.wt5/.test(src('ui/mech3d-panel.js')), '목록 표 첨가량 배선');
   ok(/beadWt:/.test(src('ui/m3/app.js')) && /beadWt/.test(src('ui/m3/property-panel.js')) && /beadWt/.test(src('ui/mech3d-panel.js')), '첨가량 값 배선(app → 속성 패널 → 요약)');
   ok(/onUserMilkyEdit:/.test(src('ui/m3/app.js')) && /h\.onUserMilkyEdit/.test(src('ui/mech3d-panel.js')), 'app.js: 수정 처리기');
+  ok(/dataset\.m3Umid/.test(src('ui/mech3d-panel.js')), '바로 보이는 수정 칸 저장 = 그 항목 id 로 수정');
   ok(/onUserMilkyAdd:/.test(src('ui/m3/app.js')) && /onUserMilkyDel:/.test(src('ui/m3/app.js')), 'app.js: 저장·지우기 처리기');
   ok(/model !== 'bead'/.test(src('ui/l2-panel.js')) && /model !== 'bead'/.test(src('ui/l2-advanced.js')), '2D(L2) 목록에서 제외');
 }
