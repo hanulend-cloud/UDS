@@ -1219,7 +1219,7 @@ done();
   const css = rd('../styles.css'), rp = rd('../src/ui/m3/results-panel.js'), mon = rd('../src/ui/m3/monitor.js');
   const MG = { ...M, groups: [{ id: 'g1', name: '그룹 1', parts: [1] }] };
   const h = treeHtml(MG, { node: null, line: null }), gRow = h.match(/<div class="m3-node[^"]*grp[^"]*"[^>]*>.*?<\/div>/s)?.[0] ?? '';
-  okC(/\.m3-node\.untr \{[^}]*box-shadow: inset 3px[^}]*#f0a020/.test(css) && /\.m3-untr-ic \{[^}]*color: #f0a020/.test(css) && /\.m3-node\.untr \.m3-lbl[^{]*\{[^}]*text-decoration-color: #f0a020/.test(css), '추적 제외 = 주황 왼쪽 줄 · 주황 취소선 · ⊘');
+  okC(!/\.m3-node\.untr \{[^}]*(box-shadow|border-left)/.test(css) && /\.m3-untr-ic \{[^}]*color: #f0a020/.test(css) && /\.m3-node\.untr \.m3-lbl[^{]*\{[^}]*text-decoration-color: #f0a020/.test(css), '추적 제외 = ⊘ · 주황 취소선(왼쪽 줄 없음)');
   okC(/gi-group/.test(gRow) && /<svg/.test(gRow), '그룹 줄 = 그룹 아이콘');
   okC(/\.m3-node\.d1\.grp \.m3-fold \{[^}]*margin-left: -1\dpx/.test(css), '그룹 접기 화살표는 왼쪽 여백으로 — 눈·이름이 일반 부품과 같은 단계');
   okC(/\.m3-node\.untr \.m3-badge[^{]*\{[^}]*line-through/.test(css) || /\.m3-node\.untr \.m3-lbl, [^{]*\.m3-node\.untr \.m3-badge[^{]*\{[^}]*line-through/.test(css), '빛 계산 제외 = 소재 배지에도 취소선');

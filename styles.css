@@ -345,7 +345,7 @@ main:has(#mech3d-wrap:not([hidden])) { grid-template-rows: minmax(0, 1fr); }
 .m3-node.hid { color: var(--m3-mut); }
 .m3-node.hid .m3-lbl, .m3-node.hid .m3-badge, .m3-node.hid .b, .m3-node.hid .m3-gi { opacity: .42; font-style: italic; }   /* 숨긴 부품 = 확 흐리게(2026-12-01 사용자) — 눈 단추는 그대로 */
 .m3-node.untr .m3-lbl, .m3-node.untr .m3-badge, .m3-title.m3-untr { text-decoration: line-through; }
-.m3-node.untr { box-shadow: inset 3px 0 0 #f0a020; }   /* 광선 추적 제외 = 주황 왼쪽 줄 + 주황 취소선 + ⊘ (숨김 = 흐림·기울임과 확실히 구분, 2026-12-02 사용자) */
+/* 광선 추적 제외 = ⊘ + 주황 취소선(왼쪽 줄 없음 — 2026-12-02 사용자), 숨김 = 흐림·기울임 */
 .m3-node.untr .m3-lbl, .m3-node.untr .m3-badge { text-decoration-color: #f0a020; text-decoration-thickness: 2px; }
 .m3-untr-ic { color: #f0a020; font-weight: 700; margin-right: 3px; }
 .m3-node.hid .m3-untr-ic { opacity: .6; }   /* 빛 계산 제외 = 이름·소재 모두(2026-11-13) */
