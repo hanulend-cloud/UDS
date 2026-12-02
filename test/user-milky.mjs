@@ -97,12 +97,16 @@ const P = (milky, dbId = '', resin = 'PC') => { let p = setPartMaterial(defaultP
   ok(/data-m3-um="nP"[^>]*disabled/.test(h), '굴절률 칸은 직접 입력일 때만');
   ok(/data-m3-umok/.test(h) && /오류문구/.test(h), '저장 버튼 · 오류 표시');
   ok(!h.includes(`data-m3-umdel="${r1.entry.id}"`) && h.includes(`data-m3-umdel="${rc.entry.id}"`), '쓰는 부품 있으면 지우기 없음');
+  // 목록 표 — 비드끼리 첨가량 비교: 'Milky 5 ≈ 0.41 wt%'(값 없으면 칸 비움)
+  const hw = userMilkyFormHtml({ host: 'PC', list: [r1.entry, rc.entry], wt5: { [r1.entry.id]: 0.0041 } });
+  ok(/Milky 5 ≈ 0\.41 wt%/.test(hw) && (hw.match(/wt%/g) ?? []).length === 1, '목록 표 Milky 5 ≈ wt%');
 }
 // 배선(원본 확인) — 저장 글에 사용자 Milky · 열 때 등록 · 부품 처리기 · 2D 목록 제외
 {
   const { readFileSync } = await import('node:fs');
   const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   ok(/usedUserMilky\(spec\.mech3d\?\.parts/.test(src('main.js')) && /restoreUserMilky\(spec\.userMilky/.test(src('main.js')), 'main.js: .uds 저장·열기');
+  ok(/wt5:/.test(src('ui/m3/app.js')) && /wt5/.test(src('ui/m3/property-panel.js')) && /wt5: sel\.wt5/.test(src('ui/mech3d-panel.js')), '목록 표 첨가량 배선');
   ok(/beadWt:/.test(src('ui/m3/app.js')) && /beadWt/.test(src('ui/m3/property-panel.js')) && /beadWt/.test(src('ui/mech3d-panel.js')), '첨가량 값 배선(app → 속성 패널 → 요약)');
   ok(/onUserMilkyAdd:/.test(src('ui/m3/app.js')) && /onUserMilkyDel:/.test(src('ui/m3/app.js')), 'app.js: 저장·지우기 처리기');
   ok(/model !== 'bead'/.test(src('ui/l2-panel.js')) && /model !== 'bead'/.test(src('ui/l2-advanced.js')), '2D(L2) 목록에서 제외');

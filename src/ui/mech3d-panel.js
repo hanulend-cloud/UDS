@@ -66,11 +66,11 @@ export function clearAddFormHtml(msg = '') {
 }
 // 새 사용자 Milky 양식(순수, 기본 탭 · Milky 부품) — 비드 사양으로 소재를 만들어 DB 사용자 항목에 저장 + 이 부품에 적용.
 // list = 소재 DB 목록(사용자 Milky 만 아래 목록에) · used = { id: 쓰는 부품 수 } · f = 이전 입력(오류 시 유지)
-export function userMilkyFormHtml({ host = 'PC', list = [], used = {}, msg = '', f = null } = {}) {
+export function userMilkyFormHtml({ host = 'PC', list = [], used = {}, msg = '', f = null, wt5 = {} } = {}) {   // wt5 = { id: Milky 5 일 때 비드 무게 비율 } — 비드끼리 첨가량 비교
   const um = list.filter(isUserMilky), d = defaultBeadFor(host), v = { name: nextUserMilkyName(um), host, bead: d.bead, nP: '', d_um: d.d_um, ...(f ?? {}) };
   const custom = !BEAD_CHOICES[v.bead];
   const sel = (k, o) => `<select data-m3-um="${k}" aria-label="${k}">${o.map(([x, t]) => `<option value="${x}"${x === v[k] ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
-  const rows = um.map((e) => `<tr><th>${esc(e.name)}</th><td class="mut">${esc(beadText(e))}</td><td>${used[e.id] ? `부품 ${used[e.id]}` : `<button type="button" class="m3-link" data-m3-umdel="${esc(e.id)}" title="소재 DB 에서 지움">지우기</button>`}</td></tr>`).join('');
+  const rows = um.map((e) => `<tr><th>${esc(e.name)}</th><td class="mut">${esc(beadText(e))}</td><td class="mut" title="같은 Milky 5 에서 실제 넣는 비드 양(무게 %)">${wt5[e.id] > 0 ? `Milky 5 ≈ ${(wt5[e.id] * 100).toFixed(wt5[e.id] < 0.1 ? 2 : 1)} wt%` : ''}</td><td>${used[e.id] ? `부품 ${used[e.id]}` : `<button type="button" class="m3-link" data-m3-umdel="${esc(e.id)}" title="소재 DB 에서 지움">지우기</button>`}</td></tr>`).join('');
   return `<div class="m3-edit m3-umadd">
     <div class="m3-row"><label>이름</label><input data-m3-um="name" value="${esc(v.name)}" aria-label="새 Milky 소재 이름"></div>
     <div class="m3-row"><label>바탕 수지</label>${sel('host', [['PC', 'PC'], ['PMMA', 'PMMA']])}</div>
@@ -112,7 +112,7 @@ function basicMaterialHtml(p, dbList, catalog, sel = {}) {
   const mat = p.material, groups = materialGroups({ milky: dbList, clear: sel.clearList ?? [], refl: catalog }, { all: MAT_ALL, keep: pickOf(p) });
   const milky = mat.kind === 'milky' ? `<div class="m3-row"><label>확산 정도</label><input type="number" min="0" max="10" step="0.1" value="${esc(mat.milky)}" data-m3-mat="milky" aria-label="Milky 값"> <span class="mut" title="Milky 0 = 투명 · 높을수록 빛이 고르게 퍼지지만 어두워짐">${+mat.milky > 0 ? '0 = 투명' : '<b>지금 투명</b>'}</span></div>` : '';
   const uf = sel.umForm ?? {};
-  const um = mat.kind === 'milky' ? `<div class="m3-links"><button type="button" class="m3-link" data-m3-umadd aria-expanded="${uf.open ? 'true' : 'false'}" title="비드 사양(수지·비드 굴절률·크기)으로 새 Milky 소재를 만들어 소재 DB 에 저장">＋ 새 Milky 소재</button></div>${uf.open ? userMilkyFormHtml({ host: mat.resin === 'PMMA' ? 'PMMA' : 'PC', list: dbList, used: sel.milkyUsed ?? {}, msg: uf.msg, f: uf.f }) : ''}` : '';
+  const um = mat.kind === 'milky' ? `<div class="m3-links"><button type="button" class="m3-link" data-m3-umadd aria-expanded="${uf.open ? 'true' : 'false'}" title="비드 사양(수지·비드 굴절률·크기)으로 새 Milky 소재를 만들어 소재 DB 에 저장">＋ 새 Milky 소재</button></div>${uf.open ? userMilkyFormHtml({ host: mat.resin === 'PMMA' ? 'PMMA' : 'PC', list: dbList, used: sel.milkyUsed ?? {}, wt5: sel.wt5 ?? {}, msg: uf.msg, f: uf.f }) : ''}` : '';
   return `<div class="m3-sub">소재</div><div class="m3-row"><label>소재 이름</label>${materialPickHtml(p, groups)}</div>${milky}${um}
     <div class="m3-row mut m3-matsum">${esc(materialSummary(p, { milky: dbList, refl: catalog, beadWt: sel?.beadWt ?? null, thick: sel?.meshInfo?.size ? Math.min(...sel.meshInfo.size) : null }))}</div>
     ${sel.admin ? `<div class="m3-admin"><div class="m3-sub">관리자 · 물성 직접 조정</div>${adminMaterialHtml(p, catalog)}</div>` : ''}`;

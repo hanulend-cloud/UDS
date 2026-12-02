@@ -923,7 +923,12 @@ done();
   okL(treeNodes(M0, { node: null, hidden: [], fold: { leds: true } }, undefined, rows).every((x) => !x.id.startsWith('led:')), 'LED 접기');
   okL(treeNodes(M0, { node: null, hidden: [] }, undefined, Array.from({ length: 31 }, (_, i) => ({ n: i, rank: i + 1, s: i }))).every((x) => !x.id.startsWith('led:')), 'LED 31개 = 처음엔 접힘');
   const H = treeHtml(M0, { node: null, hidden: [] }, undefined, rows);
-  okL(/class="m3-node[^"]* untr"[^>]*data-node="part:0"/.test(H) && treeHead().includes('구성') && !treeHead().includes('설계 트리'), 'untr 클래스 · 제목 구성'); }
+  okL(/class="m3-node[^"]* untr"[^>]*data-node="part:0"/.test(H) && treeHead().includes('구성') && !treeHead().includes('설계 트리'), 'untr 클래스 · 제목 구성');
+  // 숨김 / 추적 제외 / 둘 다 — 줄 모양으로 확실히 구분(2026-12-02 사용자): 추적 제외 = ⊘ 표시 + 주황, 마우스 올리면 상태 글
+  const H2 = treeHtml(M0, { node: null, hidden: [0, 1] }, undefined, rows), row = (h, i) => h.match(new RegExp(`<div class="m3-node[^>]*data-node="part:${i}"[^>]*>.*?</div>`, 's'))?.[0] ?? '';
+  okL(/m3-untr-ic/.test(row(H, 0)) && !/m3-untr-ic/.test(row(H, 1)), '추적 제외 부품 = ⊘ 표시');
+  okL(/title="광선 추적 제외"/.test(row(H, 0)) && /title="숨김"/.test(row(H2, 1)) && /title="숨김 · 광선 추적 제외"/.test(row(H2, 0)) && !/title="[^"]*(숨김|추적)/.test(row(H, 1)), '상태 글: 숨김 / 추적 제외 / 둘 다');
+  okL(/class="m3-node[^"]*hid untr/.test(row(H2, 0)), '둘 다 = hid + untr'); }
 { // 우클릭 빛 계산 제외(2026-11-02)
   const { untraceItem, treeCtxItems, viewCtxItems } = await import('../src/ui/m3/feature-tree.js');
   const okU = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
@@ -1214,6 +1219,7 @@ done();
   const css = rd('../styles.css'), rp = rd('../src/ui/m3/results-panel.js'), mon = rd('../src/ui/m3/monitor.js');
   const MG = { ...M, groups: [{ id: 'g1', name: '그룹 1', parts: [1] }] };
   const h = treeHtml(MG, { node: null, line: null }), gRow = h.match(/<div class="m3-node[^"]*grp[^"]*"[^>]*>.*?<\/div>/s)?.[0] ?? '';
+  okC(/\.m3-node\.untr \{[^}]*box-shadow: inset 3px[^}]*#f0a020/.test(css) && /\.m3-untr-ic \{[^}]*color: #f0a020/.test(css) && /\.m3-node\.untr \.m3-lbl[^{]*\{[^}]*text-decoration-color: #f0a020/.test(css), '추적 제외 = 주황 왼쪽 줄 · 주황 취소선 · ⊘');
   okC(/gi-group/.test(gRow) && /<svg/.test(gRow), '그룹 줄 = 그룹 아이콘');
   okC(/\.m3-node\.d1\.grp \.m3-fold \{[^}]*margin-left: -1\dpx/.test(css), '그룹 접기 화살표는 왼쪽 여백으로 — 눈·이름이 일반 부품과 같은 단계');
   okC(/\.m3-node\.untr \.m3-badge[^{]*\{[^}]*line-through/.test(css) || /\.m3-node\.untr \.m3-lbl, [^{]*\.m3-node\.untr \.m3-badge[^{]*\{[^}]*line-through/.test(css), '빛 계산 제외 = 소재 배지에도 취소선');

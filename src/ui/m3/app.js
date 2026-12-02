@@ -2349,7 +2349,7 @@ function renderAll(tag = 'all') {
   const pi = S.node?.startsWith('part:') ? +S.node.slice(5) : -1, clr = pi >= 0 ? clearanceOf(pi) : null;
   if (clr !== A.clrShown) { A.clrShown = clr; renderMarkers(); }
   watchNumInputs($('#m3-props'));
-  if (tag !== 'view') renderPropertyPanel($('#m3-props'), M, S, { admin: isAdmin(), dbList: A.ctx.materialDb()?.list() ?? [], catalog: reflCat(), clearList: clearUser(), clearUsed: M.parts.reduce((o, p) => { const id = p.material?.matId; if (id) o[id] = (o[id] ?? 0) + 1; return o; }, {}), milkyUsed: M.parts.reduce((o, p) => { const id = p.material?.kind === 'milky' && p.material.dbId; if (id) o[id] = (o[id] ?? 0) + 1; return o; }, {}), auto: autoGrid(), dir: M.observe.dir ?? S.line?.frame.d, lineInfo: lineInfo(), clearance: clr, xfInfo: pi >= 0 ? xformInfoOf(pi) : null, meshInfo: pi >= 0 ? partMeshInfo(pi) : null, beadWt: pi >= 0 ? beadWtOf(M.parts[pi]) : null, xfMsg: S.xfMsg?.part === pi ? S.xfMsg.text : '', lay: lay ?? null, led: S.node === 'leds' && S.ledSel != null ? ledUi(LS, S.ledSel) : null, ...(S.node === 'leds' ? { ledList: ledRows(LS), ledGap: minFinite(ledGaps(LS.em)), ledChange: ledChangeNow() } : {}), ...(S.node === 'pcbs' ? pcbUi(M) : {}) }, propHandlers());
+  if (tag !== 'view') renderPropertyPanel($('#m3-props'), M, S, { admin: isAdmin(), dbList: A.ctx.materialDb()?.list() ?? [], catalog: reflCat(), clearList: clearUser(), clearUsed: M.parts.reduce((o, p) => { const id = p.material?.matId; if (id) o[id] = (o[id] ?? 0) + 1; return o; }, {}), milkyUsed: M.parts.reduce((o, p) => { const id = p.material?.kind === 'milky' && p.material.dbId; if (id) o[id] = (o[id] ?? 0) + 1; return o; }, {}), auto: autoGrid(), dir: M.observe.dir ?? S.line?.frame.d, lineInfo: lineInfo(), clearance: clr, xfInfo: pi >= 0 ? xformInfoOf(pi) : null, meshInfo: pi >= 0 ? partMeshInfo(pi) : null, beadWt: pi >= 0 ? beadWtOf(M.parts[pi]) : null, wt5: pi >= 0 && M.parts[pi].material?.kind === 'milky' ? userMilkyWt5() : {}, xfMsg: S.xfMsg?.part === pi ? S.xfMsg.text : '', lay: lay ?? null, led: S.node === 'leds' && S.ledSel != null ? ledUi(LS, S.ledSel) : null, ...(S.node === 'leds' ? { ledList: ledRows(LS), ledGap: minFinite(ledGaps(LS.em)), ledChange: ledChangeNow() } : {}), ...(S.node === 'pcbs' ? pcbUi(M) : {}) }, propHandlers());
   if (tag === 'session' || tag === 'all') renderMarkers();
   A.cmd.update(S, M);
   renderStatus();
@@ -2428,4 +2428,11 @@ function beadWtOf(p) {
   const m = p?.material, ent = m?.kind === 'milky' && m.dbId ? A.ctx.materialDb?.()?.get(m.dbId) : null, table = ent?.model === 'bead' ? A.ctx.l2Table?.() : null;
   if (!table) return null;
   try { const a = beadMaterial(table, Math.min(+m.milky || 0, MILKY_UI_MAX), ent); return a.clear ? null : a.wt; } catch { return null; }
+}
+// 사용자 Milky 목록 표 — 같은 Milky 5 에서 비드별 첨가량(무게 비율) { id: wt }
+function userMilkyWt5() {
+  const table = A.ctx.l2Table?.(), out = {};
+  if (!table) return out;
+  for (const e of A.ctx.materialDb?.()?.list() ?? []) if (isUserMilky(e)) { try { out[e.id] = beadMaterial(table, 5, e).wt; } catch { /* 계산 불가 = 칸 비움 */ } }
+  return out;
 }
