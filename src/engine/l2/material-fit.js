@@ -5,16 +5,19 @@ import { fitMaterial } from './fit.js';
 import { fitParticle, buildMieTable, checkTransition, BEADS, HOST } from './mie-material.js';
 import { f32ToB64 } from '../../model/materials-db.js';
 
+// 비드 사양이 있으면 HG 가 맞아도 항상 Mie (2026-12-03 사용자 결정: 실제 비드 g ≈ 0.99 — HG 가 g 0.7 같은 값으로 맞아도 쓰지 않음)
+export const useMieFor = (e) => !!(e.particle && BEADS[e.particle.type]);
+
 export function fitEntry(table, e, { onProgress, date = new Date().toISOString().slice(0, 10) } = {}) {
   const hg = fitMaterial(table, e);
   let out = { ...e, model: 'HG', fitted: { musR: hg.mat.musR, g: hg.mat.g, mua: hg.mat.mua, free: hg.free }, validation: { V6: hg.V6, V9: hg.V9 },
     notes: hg.notes, fittedWith: { table: table.meta.created, date } };
-  if (hg.V6.ok || !e.particle || !BEADS[e.particle.type]) return out;
+  if (!useMieFor(e)) return out;
   const bead = BEADS[e.particle.type], host = HOST[e.particle.host ?? 'PC'];
   onProgress?.({ stage: 'mie-fit', done: 0 });
   const p = fitParticle(table, e, bead, host, { onProgress: (n) => onProgress?.({ stage: 'mie-fit', done: n }) });
-  const notes = [`HG 불일치(${hg.V6.note}) → Mie(${e.particle.type}${e.particle.assumed ? ' 가정' : ''}) 로 재피팅`, ...p.notes, ...p.fit.notes];
-  if (!p.fit.V6.ok) return { ...out, notes: [...out.notes, ...notes, `Mie 도 불일치(${p.fit.V6.note}) — HG 결과 유지`] };
+  const notes = [`비드 사양 있음 → Mie(${e.particle.type}${e.particle.assumed ? ' 가정' : ''}) 로 피팅 (HG 참고: ${hg.V6.ok ? '일치' : '불일치'} g ${hg.mat.g.toFixed(2)})`, ...p.notes, ...p.fit.notes];
+  if (!p.fit.V6.ok) notes.push(`Mie 불일치(${p.fit.V6.note}) — 가장 잘 맞는 Mie 값 사용(오차 큼), HG 로 돌아가지 않음`);
   onProgress?.({ stage: 'mie-table', done: 0 });
   const tauMax = Math.min(4, p.fit.mat.musR * 10);                    // 두께 10mm 까지 소재표로
   const sys = buildMieTable({ opt: p.opt, n: host.n, tauMax, N: 20000, seed: 11, onProgress: (f) => onProgress?.({ stage: 'mie-table', done: f }) });

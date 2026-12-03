@@ -201,7 +201,9 @@ export function fitMaterial(table, entry, opts = {}) {
     let wT = 0, wR = 0, wH = 0;
     for (const tj of new Set(samples.map((s) => s.t))) {
       const train = samples.filter((s) => s.t !== tj), test = samples.filter((s) => s.t === tj);
-      const fr = fitCore(table, train, n, { g: free.g, mua: train.some((s) => s.R != null) || new Set(train.map((s) => s.t)).size >= 2 }, gFix);
+      // g 는 전체 두께 피팅 값으로 고정(2026-12-03 사용자 결정) — 두꺼운 시료 하나로는 g 가 정해지지 않아(상한 0.99 로 수렴)
+      // 얇은 두께 HPA 를 15° 틀리게 예측했다. V9 의 목적은 두께가 바뀌어도 μs′·μa 가 일관되는지 보는 것.
+      const fr = fitCore(table, train, n, { g: false, mua: train.some((s) => s.R != null) || new Set(train.map((s) => s.t)).size >= 2 }, r.mat.g);
       for (const s of test) {
         const p = predictSample(table, fr.mat, s.t);
         if (s.T != null) wT = Math.max(wT, Math.abs(s.T - p.T));

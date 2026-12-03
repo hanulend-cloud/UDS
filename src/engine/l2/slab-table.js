@@ -218,6 +218,8 @@ export function kernelRms(rad) {
 //   10° 이후 bin 은 이웃 3-bin 가중 평균으로 평활. 확산근사(무한 통계)는 그대로.
 const MIN_CNT = 400;
 // { hpa, sigma } — sigma = MC 통계 불확도(°): 풀링 I(0) 와 교차점 부근 bin 의 상대 노이즈 √(1/n₀+1/n_c) 를 기울기로 환산
+// HPA 는 산란광 분포 기준(데이터시트 정의) — 직진광 Tb 는 뺀다(2026-12-03). Tb 를 0~1° 칸에 더하면 Tb 1% 만으로도
+// 정면 광도가 수십 배가 되어 HPA ≈ 1° 가 됨. 소재 피팅(fit.js)도 같은 정의 — 실측소재 DB 는 이 기준으로 재피팅.
 export function hpaStats(q) {
   const dO = (k) => 2 * Math.PI * (Math.cos(angEdgeDeg(k) * DEG) - Math.cos(angEdgeDeg(k + 1) * DEG));
   const nS = q.nScat ?? Infinity, cnt = (k) => q.ang[k] * nS;
@@ -229,7 +231,7 @@ export function hpaStats(q) {
   const I = new Float64Array(N_ANG);
   for (let k = 0; k < N_ANG; k++) {
     const v = k < pool ? pP / pO : smooth(k) ? (Is(k - 1) + Is(k) + Is(k + 1)) / 3 : Is(k);
-    I[k] = q.Ts * v + (k === 0 ? q.Tb / dO(0) : 0);
+    I[k] = q.Ts * v;
   }
   if (!(I[0] > 0)) return { hpa: 0, sigma: 0 };
   const half = I[0] / 2;

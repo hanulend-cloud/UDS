@@ -30,7 +30,8 @@ const table = loadTable();
 }
 {
   const db = JSON.parse(fs.readFileSync(new URL('../data/materials-db.json', import.meta.url), 'utf8')).entries;
-  const dq = db.find((e) => e.id === 'covestro-dq5142');
+  const dq = db.find((e) => e.id === 'covestro-dq5122');   // V6 통과 소재(DQ5142 는 2026-12-03 정밀 응답표 재피팅에서 불일치)
+  ok(trustLabel({ ent: db.find((e) => e.id === 'covestro-dq5142'), thick: 2 }).code === 'fitBad', 'DQ5142(Mie 불일치) = 실측보정(오차 큼)');
   ok(trustLabel({ ent: null }).code === 'assumed' && trustLabel({ ent: null }).label === '가정', '이름 없는 Milky = 가정');
   const t2 = trustLabel({ ent: dq, thick: 2 });
   ok(t2.code === 'fit' && t2.label === '실측보정 · 제조사 자료값', `V6 통과 + 자료값 = ${t2.label}`);

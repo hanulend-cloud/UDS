@@ -53,7 +53,10 @@ for (const [name, T, hpa] of DQ) {
   // 따라서 V6 이 "보정 불일치" 로 잡아내는 것이 정답 — 자체검증이 모델 한계를 숨기지 않는지 확인한다.
   // DQ5142·5162 도 HG 한계(2026-10-14 재확인): 직접 MC 로 HG 최적(μs' 0.29, g 0.98~0.99, 2mm)은 HPA 40~42° < 측정 43°·T 63.8 < 65% —
   // 예전 통과는 응답표 각분포 오차(+1°)의 우연. 세 등급 모두 PMMA 비드 확산판 → 소재 DB 는 Mie 로 등록(tools/fit-db).
-  const expectOk = false;
+  // 2026-12-03 HPA 를 산란광 기준(직진광 제외)으로 바꾼 뒤: DQ5122 는 HG 로도 맞지만 g ≈ 0.70 — 실제 비드(g ≈ 0.99)와
+  // 동떨어진 값. "HG 한계 T≈75%" 는 직진광이 HPA 를 1° 로 만들던 이전 정의의 결과였다. 비드 소재는 항상 Mie(material-fit useMieFor).
+  const expectOk = name === 'DQ5122';
+  if (expectOk) ok(f.mat.g < 0.8, `  ${name}: HG 로 맞을 때 g ${f.mat.g.toFixed(2)} < 0.8 — 비드(g≈0.99)와 다른 비물리 값 → DB 는 Mie`);
   ok(f.V6.ok === expectOk, `${name}: V6 ${f.V6.ok ? '통과' : '불일치(예상: HG 한계)'} — T ${(p.T * 100).toFixed(1)}%(측정 ${(T * 100).toFixed(0)}%) HPA ${p.hpa.toFixed(1)}°(측정 ${hpa}°) → μs' ${f.mat.musR.toFixed(3)}/mm g ${f.mat.g.toFixed(2)} Milky ${f.milky.toFixed(2)}`);
   ok(!f.free.mua && f.notes.some((s) => s.includes('μa')), `  ${name}: R 미측정 → μa 고정 고지`);
   if (f.milky <= prevMilky) mono = false; prevMilky = f.milky;

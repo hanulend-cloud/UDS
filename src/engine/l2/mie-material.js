@@ -64,19 +64,19 @@ export function checkTransition(mie, main, g, n) {
 }
 
 // 비드 종류 고정, d 탐색. entry = { n, samples }, bead = { nP, rho }, host = { n, rho }
-export function fitParticle(mainTable, entry, bead, host, { lambda_um = 0.55, N = 20000, onProgress } = {}) {
+export function fitParticle(mainTable, entry, bead, host, { lambda_um = 0.55, N = 60000, seed = 7, onProgress } = {}) {
   const hg = fitMaterial(mainTable, entry);                      // 1차(HG) — τ' 범위 추정용
   const ts = entry.samples.map((s) => s.t), tMin = Math.min(...ts), tMax = Math.max(...ts);
-  // 피팅 표는 필요한 τ' 범위만: μs' ∈ [μs'_HG/3, 3μs'_HG] × 시료 두께 범위 (+0), 로그 8점
+  // 피팅 표는 필요한 τ' 범위만: μs' ∈ [μs'_HG/3, 3μs'_HG] × 시료 두께 범위 (+0), 로그 16점(2026-12-03: 8점은 보간 오차로 2mm HPA 를 ~2° 낮게 예측 → 지름이 쏠림)
   const lo = Math.max(1e-3, (hg.mat.musR * tMin) / 3), hi = 3 * hg.mat.musR * tMax;
-  const fitGrid = [0, ...Array.from({ length: 8 }, (_, i) => lo * Math.pow(hi / lo, i / 7))];
+  const fitGrid = [0, ...Array.from({ length: 16 }, (_, i) => lo * Math.pow(hi / lo, i / 15))];
   const tauFit = hi;
   const cache = new Map();
   const evalD = (d) => {
     const key = d.toPrecision(5);
     if (cache.has(key)) return cache.get(key);
     const opt = particleOptics({ d_um: d, nP: bead.nP, nH: host.n, lambda_um });
-    const { table } = buildMieTable({ opt, n: host.n, rows: [1], N, seed: 7, grid: fitGrid });
+    const { table } = buildMieTable({ opt, n: host.n, rows: [1], N, seed, grid: fitGrid });
     const f = fitMaterial(table, { ...entry, n: host.n }, { gFix: opt.g });
     const r = { d, opt, f, J: f.J };
     cache.set(key, r);

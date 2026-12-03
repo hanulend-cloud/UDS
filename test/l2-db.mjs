@@ -56,7 +56,10 @@ ok(near.entry.id === 'mid', `가까운 소재 = mid (Milky 차 ${near.diff.toFix
   const base = JSON.parse(fs.readFileSync(new URL('../data/materials-db.json', import.meta.url))).entries;
   ok(base.length >= 3 && base.every((e) => validateEntry(e).length === 0), `공용 DB ${base.length}건 형식 유효`);
   // 모델 선택(spec §13): HG 로 재현되면 HG, 아니면 입자(Mie) — DQ5122 는 HG 불일치 → Mie(PMMA 가정) 로 통과
-  for (const e of base) ok(e.validation?.V6?.ok, `  ${e.name}: [${e.model}] Milky ${milkyOf(table, e).toFixed(2)} · V6 ${e.validation?.V6?.note}`);
+  // DQ5142 는 불일치가 정답(2026-12-03 사용자 결정): 응답표 없는 직접 MC 도 PMMA 비드 2~7µm 전부 T 65% 에서 HPA ≈ 50° (자료 43°).
+  // 예전 통과는 8점 피팅 표가 HPA 를 낮게 예측한 덕. 가장 잘 맞는 Mie 값을 쓰고 '오차 큼' 을 알린다.
+  for (const e of base) if (e.id === 'covestro-dq5142') ok(e.model === 'mie' && e.validation.V6.ok === false && e.notes.some((n) => n.includes('Mie 불일치')), `  ${e.name}: [${e.model}] 불일치 고지 · V6 ${e.validation.V6.note}`);
+  else ok(e.validation?.V6?.ok, `  ${e.name}: [${e.model}] Milky ${milkyOf(table, e).toFixed(2)} · V6 ${e.validation?.V6?.note}`);
   const d5122 = base.find((e) => e.id === 'covestro-dq5122');
   ok(d5122.model === 'mie' && d5122.particle.d_um > 0 && d5122.particle.wt > 0 && d5122.validation.V13 && d5122.notes.some((n) => n.includes('식별 불가') || n.includes('Mie')),
     `  DQ5122 Mie: PMMA ${d5122.particle.d_um.toFixed(2)}µm (${d5122.particle.dRange.map((v) => v.toFixed(1)).join('~')}) ${(d5122.particle.wt * 100).toFixed(2)} wt%`);
