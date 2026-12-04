@@ -1,0 +1,1141 @@
+{
+ "schema": "uds-lt-spec/1",
+ "units": "mm",
+ "wavelength_um": 0.55,
+ "polarizationTrace": true,
+ "note": "LightTools 면 이름·번호는 UDS 와 다름 → center·normal·area_mm2 로 면을 찾을 것. 좌표 = STEP 좌표 그대로(이동·회전 0)",
+ "files": [
+  {
+   "role": "mech",
+   "name": "mech3d-sample.stp",
+   "bytes": 60416,
+   "sha256": "96578f931158eb006c5fbd240f093894cb4a3043e20d43fa2acdf76fb25afd26"
+  },
+  {
+   "role": "led",
+   "name": "mech3d-led-sample.stp",
+   "bytes": 315935,
+   "sha256": "b00acb15e7ab0749f7002eacaf5ccd33c068fb42ec4854d0ef86d6c16d4c6050"
+  }
+ ],
+ "parts": [
+  {
+   "id": 0,
+   "name": "P0",
+   "udsName": "부품 1",
+   "bbox": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     120,
+     20,
+     12
+    ]
+   },
+   "volume_mm3": 10240,
+   "material": {
+    "type": "opaque"
+   },
+   "faces": [
+    {
+     "udsFace": 0,
+     "center": [
+      0,
+      10,
+      6
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "area_mm2": 240,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 1,
+     "center": [
+      60,
+      0,
+      6
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ],
+     "area_mm2": 1440,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 2,
+     "center": [
+      60,
+      10,
+      12
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "area_mm2": 544,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 3,
+     "center": [
+      60,
+      20,
+      6
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ],
+     "area_mm2": 1440,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 4,
+     "center": [
+      60,
+      10,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "area_mm2": 2400,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 5,
+     "center": [
+      120,
+      10,
+      6
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "area_mm2": 240,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 6,
+     "center": [
+      60,
+      2,
+      7
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ],
+     "area_mm2": 1160,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 7,
+     "center": [
+      118,
+      10,
+      7
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "area_mm2": 160,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 8,
+     "center": [
+      60,
+      18,
+      7
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ],
+     "area_mm2": 1160,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 9,
+     "center": [
+      2,
+      10,
+      7
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "area_mm2": 160,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    },
+    {
+     "udsFace": 10,
+     "center": [
+      60,
+      10,
+      2
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "area_mm2": 1856,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "name": "P1",
+   "udsName": "부품 2",
+   "bbox": {
+    "min": [
+     2,
+     2,
+     10
+    ],
+    "max": [
+     118,
+     18,
+     12
+    ]
+   },
+   "volume_mm3": 3712,
+   "material": {
+    "type": "volumeScatter",
+    "n": 1.586,
+    "absorption_per_mm": 0.006863501,
+    "absorptionNote": "LightTools 에는 이 값을 바탕 소재 흡수로 넣음(UDS 전체 흡수 = 수지 + 비드 몫)",
+    "absorptionResinOnly_per_mm": 0.006836314,
+    "mie": {
+     "particle": "PMMA",
+     "n_particle": 1.49,
+     "k_particle": 0,
+     "n_host": 1.586,
+     "diameter_um": 3,
+     "distribution": "lognormal",
+     "distributionBasis": "개수 기준 · 중앙값 = diameter_um · ln(d) 표준편차 = sigma_ln",
+     "sigma_ln": 0.25,
+     "wavelength_um": 0.55,
+     "volumeFraction": 0.002505228,
+     "weightFraction": 0.002484403,
+     "number_per_mm3": 136437.6,
+     "mus_per_mm": 2.849798,
+     "g": 0.9906881,
+     "musReduced_per_mm": 0.02653698,
+     "sizeRange": "UDS 는 ±2.5σ 까지만 적분",
+     "lightToolsInput": {
+      "fullLognormal": {
+       "number_per_mm3": 136220,
+       "volumeFraction": 0.0025512,
+       "g": 0.99062
+      },
+      "singleDiameter": {
+       "number_per_mm3": 149650,
+       "volumeFraction": 0.0021156,
+       "g": 0.99108
+      }
+     },
+     "matchRule": "μs 를 mus_per_mm 에 맞춘다(농도를 조정) — 농도 값보다 μs·g 가 기준"
+    },
+    "source": {
+     "resin": "PC",
+     "milky": 2,
+     "preset": "PC"
+    }
+   },
+   "faces": [
+    {
+     "udsFace": 0,
+     "center": [
+      2,
+      10,
+      11
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "area_mm2": 32,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0,
+      "from": "P0 면 9 와 전면 접촉"
+     },
+     "contactCoverage": 1
+    },
+    {
+     "udsFace": 1,
+     "center": [
+      118,
+      10,
+      11
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "area_mm2": 32,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0,
+      "from": "P0 면 7 와 전면 접촉"
+     },
+     "contactCoverage": 1
+    },
+    {
+     "udsFace": 2,
+     "center": [
+      60,
+      2,
+      11
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ],
+     "area_mm2": 232,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0,
+      "from": "P0 면 6 와 전면 접촉"
+     },
+     "contactCoverage": 1
+    },
+    {
+     "udsFace": 3,
+     "center": [
+      60,
+      18,
+      11
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ],
+     "area_mm2": 232,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0,
+      "from": "P0 면 8 와 전면 접촉"
+     },
+     "contactCoverage": 1
+    },
+    {
+     "udsFace": 4,
+     "center": [
+      60,
+      10,
+      10
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "area_mm2": 1856,
+     "property": {
+      "type": "fresnel",
+      "scatter": "none"
+     },
+     "opticalContactWith": [
+      {
+       "part": 2,
+       "udsFace": 5,
+       "area_mm2": 464,
+       "gap_mm": 0
+      }
+     ]
+    },
+    {
+     "udsFace": 5,
+     "center": [
+      60,
+      10,
+      12
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "area_mm2": 1856,
+     "property": {
+      "type": "fresnel",
+      "scatter": "none"
+     },
+     "observe": true
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "P2",
+   "udsName": "부품 3",
+   "bbox": {
+    "min": [
+     2,
+     8,
+     4
+    ],
+    "max": [
+     118,
+     12,
+     10
+    ]
+   },
+   "volume_mm3": 2784,
+   "material": {
+    "type": "transparent",
+    "n": 1.586,
+    "absorption_per_mm": 0.006836314,
+    "volumeScatter": "none",
+    "source": {
+     "resin": "PC",
+     "transmittance": 0.89,
+     "thickness_mm": 2
+    }
+   },
+   "faces": [
+    {
+     "udsFace": 0,
+     "center": [
+      2,
+      10,
+      7
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ],
+     "area_mm2": 24,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0,
+      "from": "P0 면 9 와 전면 접촉"
+     },
+     "contactCoverage": 1
+    },
+    {
+     "udsFace": 1,
+     "center": [
+      118,
+      10,
+      7
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "area_mm2": 24,
+     "property": {
+      "type": "lambertian",
+      "R": 0.85,
+      "A": 0.15,
+      "T": 0,
+      "from": "P0 면 7 와 전면 접촉"
+     },
+     "contactCoverage": 1
+    },
+    {
+     "udsFace": 2,
+     "center": [
+      60,
+      8,
+      7
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ],
+     "area_mm2": 696,
+     "property": {
+      "type": "fresnel",
+      "scatter": "none"
+     }
+    },
+    {
+     "udsFace": 3,
+     "center": [
+      60,
+      12,
+      7
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ],
+     "area_mm2": 696,
+     "property": {
+      "type": "fresnel",
+      "scatter": "none"
+     }
+    },
+    {
+     "udsFace": 4,
+     "center": [
+      60,
+      10,
+      4
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "area_mm2": 464,
+     "property": {
+      "type": "fresnel",
+      "scatter": "none"
+     }
+    },
+    {
+     "udsFace": 5,
+     "center": [
+      60,
+      10,
+      10
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "area_mm2": 464,
+     "property": {
+      "type": "fresnel",
+      "scatter": "none"
+     },
+     "opticalContactWith": [
+      {
+       "part": 1,
+       "udsFace": 4,
+       "area_mm2": 464,
+       "gap_mm": 0
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "ledPlacement": {
+  "offset": [
+   0,
+   0,
+   0
+  ],
+  "rot": [
+   0,
+   0,
+   0
+  ]
+ },
+ "ledParts": [
+  {
+   "id": 0,
+   "role": "pcb",
+   "bbox": {
+    "min": [
+     2,
+     4,
+     2
+    ],
+    "max": [
+     118,
+     16,
+     2.5
+    ]
+   },
+   "volume_mm3": 696,
+   "property": {
+    "type": "lambertian",
+    "R": 0.3,
+    "T": 0
+   }
+  },
+  {
+   "id": 1,
+   "role": "led",
+   "bbox": {
+    "min": [
+     6.3,
+     9,
+     2.5
+    ],
+    "max": [
+     9.3,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 2,
+   "role": "led",
+   "bbox": {
+    "min": [
+     17.9,
+     9,
+     2.5
+    ],
+    "max": [
+     20.9,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 3,
+   "role": "led",
+   "bbox": {
+    "min": [
+     75.9,
+     9,
+     2.5
+    ],
+    "max": [
+     78.9,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 4,
+   "role": "led",
+   "bbox": {
+    "min": [
+     110.7,
+     9,
+     2.5
+    ],
+    "max": [
+     113.7,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 5,
+   "role": "led",
+   "bbox": {
+    "min": [
+     29.5,
+     9,
+     2.5
+    ],
+    "max": [
+     32.5,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 6,
+   "role": "led",
+   "bbox": {
+    "min": [
+     41.1,
+     9,
+     2.5
+    ],
+    "max": [
+     44.1,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 7,
+   "role": "led",
+   "bbox": {
+    "min": [
+     52.7,
+     9,
+     2.5
+    ],
+    "max": [
+     55.7,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 8,
+   "role": "led",
+   "bbox": {
+    "min": [
+     64.3,
+     9,
+     2.5
+    ],
+    "max": [
+     67.3,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 9,
+   "role": "led",
+   "bbox": {
+    "min": [
+     87.5,
+     9,
+     2.5
+    ],
+    "max": [
+     90.5,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  },
+  {
+   "id": 10,
+   "role": "led",
+   "bbox": {
+    "min": [
+     99.1,
+     9,
+     2.5
+    ],
+    "max": [
+     102.1,
+     11,
+     3.5
+    ]
+   },
+   "volume_mm3": 4.5,
+   "property": {
+    "type": "lambertian",
+    "R": 0.8,
+    "T": 0
+   }
+  }
+ ],
+ "sources": [
+  {
+   "ledPart": 1,
+   "udsFace": 10,
+   "center": [
+    7.8,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 2,
+   "udsFace": 10,
+   "center": [
+    19.4,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 5,
+   "udsFace": 10,
+   "center": [
+    31,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 6,
+   "udsFace": 10,
+   "center": [
+    42.6,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 7,
+   "udsFace": 10,
+   "center": [
+    54.2,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 8,
+   "udsFace": 10,
+   "center": [
+    65.8,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 3,
+   "udsFace": 10,
+   "center": [
+    77.4,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 9,
+   "udsFace": 10,
+   "center": [
+    89,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 10,
+   "udsFace": 10,
+   "center": [
+    100.6,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  },
+  {
+   "ledPart": 4,
+   "udsFace": 10,
+   "center": [
+    112.2,
+    10,
+    3.5
+   ],
+   "normal": [
+    0,
+    0,
+    1
+   ],
+   "xAxis": null,
+   "size_mm": [
+    2,
+    2
+   ],
+   "angular": "lambertian",
+   "flux_lm": 1,
+   "fluxAssumed": true,
+   "wavelength_um": 0.55
+  }
+ ],
+ "receiver": {
+  "part": 1,
+  "udsFace": 5,
+  "center": [
+   60,
+   10,
+   12
+  ],
+  "normal": [
+   0,
+   0,
+   1
+  ],
+  "partBbox": {
+   "min": [
+    2,
+    2,
+    10
+   ],
+   "max": [
+    118,
+    18,
+    12
+   ]
+  },
+  "rays": "면 밖으로 나가는 빛만",
+  "halfAngle_deg": 30,
+  "secondHalfAngle_deg": 10,
+  "edgeExclude_mm": 0.5,
+  "cell_mm": 1
+ },
+ "notTransferable": [
+  "UDS δ-절단(Milky ≤5: 10°, >5: 5°) — LightTools 는 Mie 위상함수 전체",
+  "UDS 비드 흡수 몫 — 바탕 소재 흡수에 합쳐 넣음"
+ ],
+ "warnings": []
+}
