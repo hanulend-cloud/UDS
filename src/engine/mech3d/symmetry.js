@@ -2,7 +2,7 @@
 // 도면을 자르지 않고, 대칭인 관측 칸의 값을 합친다(접기) — 칸마다 광선이 대칭 수만큼 늘어 같은 노이즈에 일찍 닿음.
 // 쓰는 곳 = 최적화 빠른 검토 · 광분포 시뮬레이션. 최종 판정(정밀 검증)은 쓰지 않음(판정 숫자 그대로).
 // 대칭 확인: 계산 전 = LED 위치·방향 · 관측면 칸(detectSym), 계산 중 = 짝 칸 차이가 노이즈보다 큰지(asymCheck) — 크면 끄고 이유 표시.
-import { tallyStats } from './tally.js';
+import { tallyStats, smoothAccs } from './tally.js';
 
 export const SYM_TOL = { pos: 0.25, rotPos: 0.05, dir: 0.035, area: 0.05 };   // LED 위치 mm · 링 회전 LED 위치 mm(간격이 정확히 같을 때만 — 5.75/6.00 mm 섞인 링을 합치면 길이 +9%p, 2026-11-17) · 방향 성분(≈2°) · 칸 면적 비
 
@@ -127,6 +127,7 @@ export function asymCheck(P, G, accs) {
 // 대칭 합치기 판정값(순수) — sym = 작업의 대칭 정보(detectSym 결과, 이 함수가 off 를 적어 둠). 없거나 끔 = tallyStats 그대로
 // 결과의 profile·map 은 전체 격자 크기로 펼침(짝 칸 같은 값) · sym = { label, factor, off }
 export function symStats(G, accs, obs, cnts = null, sym = null) {
+  if (obs?.smooth) { accs = smoothAccs(G, accs, obs); obs = { ...obs, smooth: '' }; }   // 평활은 접기 전 전체 격자에서 한 번(2026-12-08) — 접은 격자 경계에서 하면 대칭 중심 칸이 틀어짐
   if (!sym) return tallyStats(G, accs, obs, cnts);
   if (!sym.len && !sym.wid && !sym.rot) return { ...tallyStats(G, accs, obs, cnts), sym: { label: '', factor: 1, off: sym.why?.[0] ?? '대칭 없음' } };   // 켜져 있지만 대칭 아님 — 상태 줄에 '대칭 아님'
   const P = foldPlan(G, sym);

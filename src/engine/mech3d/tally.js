@@ -236,6 +236,7 @@ export function regionStats(G, accs, obs, rect) {
   const ns = i1 - i0, nw = j1 - j0;
   const crop = (a) => { const o = new a.constructor(ns * nw); for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) o[i * nw + j] = a[(i0 + i) * G.nw + j0 + j]; return o; };
   const g = { ...G, ns, nw, valid: crop(G.valid), area: crop(G.area), w0: G.w0 + j0 * G.cell, L: ns * G.ds, closed: false, validAll: undefined, areaAll: undefined };
+  if (obs?.smooth) { accs = smoothAccs(G, accs, obs); obs = { ...obs, smooth: '' }; }   // 평활은 자르기 전 전체 격자에서(판정 지도와 같은 값)
   const sub = accs.map(crop), st = tallyStats(g, sub, obs);
   const avg = (gg, as) => { let s = 0, ar = 0; for (const a of as) for (let k = 0; k < a.length; k++) if (gg.valid[k]) { s += a[k]; ar += gg.area[k]; } return ar > 0 ? s / ar : NaN; };
   // 면적 균일도(2026-11-13 사용자) = 영역 안 칸 밝기(칸 합 ÷ 칸 면적) 최소/최대 — 길이·폭 단면 평균이 아니라 칸 하나하나
@@ -330,9 +331,39 @@ const estOf = (per, narrow) => {
   const L = debiasU(per.map((x) => x.p)), W = narrow ? null : debiasW(per.map((x) => x.cols));
   return L ? { Ulen: L.U, seLen: L.se, Uwid: W?.U ?? null, seWid: W?.se ?? null, iWin: W?.iWin ?? -1 } : null;
 };
+// 결과 격자 평활(2026-12-08 사용자) — LightTools 수신기 기본 smoothing 3 bin 과 맞춰 비교하려고. obs.smooth: ''(끔, 기본) | 'box3'(3칸 평균) | 'tri3'(3칸 1:2:1)
+// 길이·폭 방향 각각 3칸(3×3). 밝기(값/면적)를 평활하고 면적을 다시 곱함 · 안 쓰는 칸은 이웃에서 빼고 있는 이웃끼리 다시 나눔 · 닫힌 경로는 길이 방향 순환
+// 끔이면 받은 배열 그대로 반환. 실측 2026-12-08 flat-1row ±30°: UDS 폭 ±1/±2/±3 mm 99/54/5% → 1:2:1 평활 89/54/17% (LT 87/51/16%)
+const SMOOTH_K = { box3: [1, 1, 1], tri3: [1, 2, 1] };
+export function smoothAccs(G, accs, obs) {
+  const K = SMOOTH_K[obs?.smooth]; if (!K) return accs;
+  const { ns, nw, valid, area, closed } = G, n = ns * nw;
+  const pass = (src, along) => {   // along: true = 길이(s) 방향
+    const out = new Float64Array(n);
+    for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) {
+      const k = i * nw + j; if (!valid[k]) continue;
+      let s = 0, w = 0;
+      for (let d = -1; d <= 1; d++) {
+        let ii = i, jj = j;
+        if (along) { ii = i + d; if (closed) ii = (ii + ns) % ns; else if (ii < 0 || ii >= ns) continue; } else { jj = j + d; if (jj < 0 || jj >= nw) continue; }
+        const q = ii * nw + jj; if (!valid[q]) continue;
+        s += K[d + 1] * src[q]; w += K[d + 1];
+      }
+      out[k] = w > 0 ? s / w : 0;
+    }
+    return out;
+  };
+  return accs.map((a) => {
+    const d = new Float64Array(n); for (let k = 0; k < n; k++) d[k] = valid[k] && area[k] > 0 ? a[k] / area[k] : 0;
+    const b = pass(pass(d, true), false), o = new Float64Array(n);
+    for (let k = 0; k < n; k++) o[k] = valid[k] ? b[k] * area[k] : 0;
+    return o;
+  });
+}
 // 판정 값 Ulen·Uwid = 노이즈 보정값(2026-11-15 사용자: 정밀 판정에도 보정값) · seLen·seWid = 그 오차. 그대로 값(최저÷최고)은 rawUlen·rawUwid.
 // 묶음이 3개 미만이면 보정하지 않음(그대로 값)
 export function tallyStats(G, accs, obs, cnts = null) {
+  accs = smoothAccs(G, accs, obs);
   const B = accs.length, nCell = G.ns * G.nw, { ns, nw, ds, area, valid } = G;
   let nValid = 0; for (let k = 0; k < nCell; k++) if (valid[k]) nValid++;
   const empty = { empty: true, profile: new Float64Array(ns).fill(NaN), map: new Float64Array(nCell), Ulen: 0, seLen: null, Uwid: null, seWid: null, sWorst: null, passLen: false, passWid: false, counted: 0, nbar: 0, relNoise: null, noiseWarn: true, win: null };

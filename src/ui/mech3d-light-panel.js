@@ -329,6 +329,7 @@ export function obsDetailHtml(O, C, ui) {
       ${O.dist > 0 ? `<div class="m3-row"><label title="가상 관측면(3D 점선)을 관측면 양옆으로 넓히는 폭 · 빈칸 = 자동(거리와 면 폭×5 중 작은 값) · 링은 중심까지만 · 판정은 면 범위(3D 실선) 안">스크린 넓힘 ±</label><input type="number" min="0" step="5" value="${O.screenW ?? ''}" placeholder="자동" data-lp-obs="screenW" data-lp-auto>mm</div>` : ''}</div>
     <div class="m3-card"><div class="m3-sub" title="빈칸 = 화질에 맞춰 자동">해상도 · 오차</div>
       <div class="m3-row"><label title="해상도 = 칸 크기 길이×폭(빈칸 = 자동) — 균일도 판정과 2D 광량 분포가 같은 해상도로 계산 · 작을수록 자세하지만 오래 걸림 · 2D 광량 제목줄에 지금 값">해상도</label>길이<input type="number" min="0.2" step="0.5" value="${O.cellS ?? ''}" placeholder="${autoPh(ui.auto?.cellS)}" data-lp-obs="cellS" data-lp-auto> × 폭<input type="number" min="0.1" step="0.1" value="${O.cellW ?? ''}" placeholder="${autoPh(ui.auto?.cellW)}" data-lp-obs="cellW" data-lp-auto>mm</div>
+      <div class="m3-row"><label title="결과 격자를 이웃 칸과 섞어 매끄럽게 · 균일도 판정·2D·1D 에 모두 적용 · LightTools 수신기 기본(smoothing 3 bin)과 비교할 때 켬 · 광속·효율은 그대로 · 기본 끔">평활</label><select data-lp-smooth>${[['', '끔'], ['box3', '3칸 평균'], ['tri3', '3칸 1:2:1']].map(([v, t]) => `<option value="${v}"${(O.smooth ?? '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="m3-row"><label title="폭 균일도를 볼 때 길이 방향으로 묶는 길이(빈칸 = 자동)">폭 판정 창</label><input type="number" min="1" step="1" value="${O.winS ?? ''}" placeholder="${autoPh(ui.auto?.winS)}" data-lp-obs="winS" data-lp-auto>mm</div>
       <div class="m3-row"><label title="이 오차 이하가 되면 계산을 멈춤(작을수록 오래 걸림)">오차 목표</label><input type="number" min="0.2" max="20" step="0.5" value="${num((O.targetNoise ?? 0.01) * 100, 1)}" data-lp-tgt="targetNoise" data-lp-pct>%</div></div>
     ${dir}${chk}`;
@@ -359,6 +360,7 @@ export function renderObserveProps(el, m, ui, h) {
   wireTabs(el, 'obs', () => renderObserveProps(el, m, ui, h));
   wireSections(el);   // 보는 방향·점검 기준 접기
   wirePick(el, ui, h);
+  on(el, '[data-lp-smooth]', 'change', (x) => h.onObs('smooth', x.value));   // 결과 평활 '' | box3 | tri3 (2026-12-08)
   on(el, '[data-lp-obs]', 'change', (x) => { const v = readNum(x); if (v != null || 'lpAuto' in x.dataset) h.onObs(x.dataset.lpObs, v); });   // 자동 칸은 빈칸 = null
   const val = (x) => { const v = readNum(x); return v == null ? null : 'lpPct' in x.dataset ? v / 100 : v; };
   on(el, '[data-lp-tgt]', 'change', (x) => { const v = val(x); if (v != null || 'lpAuto' in x.dataset) h.onTarget?.(x.dataset.lpTgt, v); });   // 밝기 목표는 빈칸 = 없음
