@@ -14,7 +14,7 @@ export function defaultLight() {
   };
 }
 export function defaultObserve() {
-  return { faces: [], dir: null, cone: 30, cell: null, cellS: null, cellW: null, quality: 'low', winS: null, edgeExcl: 0.5, targetLen: 0.8, targetWid: 0.8, targetLum: null, smooth: '', targetNoise: 0.02, noiseRev: 2 };   // 오차 목표 2%(2026-11-22 사용자: 2% 로 판정 — 고화질·Milky 7.65 에서 1.5% 가 약 2시간이라 너무 오래 걸림). 이전 1.5%(2026-11-11). 저장된 프로젝트도 2% 로(noiseRev 2, migrateMech3d)
+  return { faces: [], dir: null, cone: 30, cell: null, cellS: null, cellW: null, quality: 'low', winS: null, edgeExcl: 0.5, targetLen: 0.8, targetWid: 0.8, targetLum: null, smooth: 'tri3', targetNoise: 0.02, noiseRev: 2 };   // 오차 목표 2%(2026-11-22 사용자: 2% 로 판정 — 고화질·Milky 7.65 에서 1.5% 가 약 2시간이라 너무 오래 걸림). 이전 1.5%(2026-11-11). 저장된 프로젝트도 2% 로(noiseRev 2, migrateMech3d)
 }
 // 설계 점검 기준(spec 2026-10-15 §5): 최소 살두께 mm, 최소 도달률(0~1), 새는 빛 한도(0~1)
 export function defaultChecks() {
@@ -32,7 +32,7 @@ export function migrateMech3d(m) {
   m.light.spec.fluxLm = Number.isFinite(f) && f > 0 ? f : 0;
   normLedBright(m.light.spec);   // 밝기 단위 lm | cd(2026-11-26) — cd 면 지향각으로 광속 맞춤
   m.observe.targetLum ??= null;
-  if (!['', 'box3', 'tri3'].includes(m.observe.smooth)) m.observe.smooth = '';   // 결과 평활(2026-12-08, LightTools 비교용) — 예전 파일·잘못된 값 = 끔
+  if (!['', 'box3', 'tri3'].includes(m.observe.smooth)) m.observe.smooth = 'tri3';   // 결과 평활(2026-12-08, LightTools 비교용) — 기본 3칸 1:2:1(사용자: LT 와 가장 비슷) · 예전 파일·잘못된 값 = 1:2:1 · 직접 끈 값('')은 그대로
   // 투명 소재 예전 기본값(2 mm 100%) → 그 소재 값(2026-11-05, 사용자 요청). 입력한 값·측정 항목은 그대로
   if (m.clearRev !== 1) { for (const p of m.parts ?? []) { const q = p.material; if (q?.kind === 'clear' && q.T === 1 && q.tRef === 2 && q.matId == null && !Number.isFinite(q.n)) q.T = (CLEAR_BASE.find((e) => e.id === q.resin) ?? CLEAR_BASE[0]).T; } m.clearRev = 1; }
   m.groups ??= [];   // 부품 그룹 [{ id, name, parts }] (피처 트리, 2026-10-30)

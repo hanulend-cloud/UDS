@@ -2,6 +2,7 @@
 import { smoothAccs, tallyStats } from '../src/engine/mech3d/tally.js';
 import { symStats } from '../src/engine/mech3d/symmetry.js';
 import { ok, done } from './mech3d-util.mjs';
+import { defaultObserve, migrateMech3d } from '../src/engine/mech3d/defs.js';
 
 const grid = (ns, nw, closed = false) => ({ ns, nw, ds: 1, cell: 1, w0: 0, closed, winS: ns, valid: new Uint8Array(ns * nw).fill(1), area: new Float64Array(ns * nw).fill(1) });
 const near = (a, b, e = 1e-12) => Math.abs(a - b) < e;
@@ -44,5 +45,10 @@ const spike = (G, i, j, v = 1) => { const a = new Float64Array(G.ns * G.nw); a[i
   const raw = tallyStats(G, accs, { ...obs, smooth: '' }), sm = tallyStats(G, accs, obs), pre = tallyStats(G, smoothAccs(G, accs, obs), { ...obs, smooth: '' }), sy = symStats(G, accs, obs, null, null);
   ok(sm.rawUwid > raw.rawUwid + 0.05, `폭 판정에 평활 반영: ${raw.rawUwid.toFixed(3)} → ${sm.rawUwid.toFixed(3)}`);
   ok(sm.map.every((v, k) => near(v, pre.map[k], 1e-9)) && sy.map.every((v, k) => near(v, pre.map[k], 1e-9)), '평활은 한 번만');
+}
+{ // 기본 = 3칸 1:2:1(2026-12-08 사용자: LT 와 가장 비슷) · 값 없는 예전 파일도 1:2:1 · 직접 끈 값('')은 그대로
+  ok(defaultObserve().smooth === 'tri3', '새 프로젝트 기본 평활 = tri3');
+  const a = migrateMech3d({ observe: { ...defaultObserve(), smooth: undefined } }), b = migrateMech3d({ observe: { ...defaultObserve(), smooth: '' } }), c = migrateMech3d({ observe: { ...defaultObserve(), smooth: 'x' } });
+  ok(a.observe.smooth === 'tri3' && b.observe.smooth === '' && c.observe.smooth === 'tri3', `이전 파일 tri3 · 끔 유지 · 잘못된 값 tri3: ${a.observe.smooth}/${b.observe.smooth}/${c.observe.smooth}`);
 }
 done();

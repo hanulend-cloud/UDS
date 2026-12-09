@@ -331,7 +331,7 @@ const estOf = (per, narrow) => {
   const L = debiasU(per.map((x) => x.p)), W = narrow ? null : debiasW(per.map((x) => x.cols));
   return L ? { Ulen: L.U, seLen: L.se, Uwid: W?.U ?? null, seWid: W?.se ?? null, iWin: W?.iWin ?? -1 } : null;
 };
-// 결과 격자 평활(2026-12-08 사용자) — LightTools 수신기 기본 smoothing 3 bin 과 맞춰 비교하려고. obs.smooth: ''(끔, 기본) | 'box3'(3칸 평균) | 'tri3'(3칸 1:2:1)
+// 결과 격자 평활(2026-12-08 사용자) — LightTools 수신기 기본 smoothing 3 bin 과 맞춰 비교하려고. obs.smooth: ''(끔) | 'box3'(3칸 평균) | 'tri3'(3칸 1:2:1, 프로젝트 기본 — defs.js)
 // 길이·폭 방향 각각 3칸(3×3). 밝기(값/면적)를 평활하고 면적을 다시 곱함 · 안 쓰는 칸은 이웃에서 빼고 있는 이웃끼리 다시 나눔 · 닫힌 경로는 길이 방향 순환
 // 끔이면 받은 배열 그대로 반환. 실측 2026-12-08 flat-1row ±30°: UDS 폭 ±1/±2/±3 mm 99/54/5% → 1:2:1 평활 89/54/17% (LT 87/51/16%)
 const SMOOTH_K = { box3: [1, 1, 1], tri3: [1, 2, 1] };
