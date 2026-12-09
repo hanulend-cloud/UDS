@@ -11,7 +11,7 @@ LightTools 가 설치된 PC 의 AI 가 읽는 문서입니다. 이 묶음은 Lig
 | `../flat-1row.uds` | 원본. 값이 의심되면 저장소 최상위에서 `npm install` 뒤 `node tools/make-lt-spec.mjs examples/flat-1row/flat-1row.uds out.json` 으로 다시 생성 |
 | `fill_results.py` | LightTools 메쉬 → 비교 엑셀 (Python + openpyxl) |
 | `docs/lighttools-compare/flat-1row_UDS-vs-LightTools.xlsx` | 비교표(원본은 고치지 말 것) |
-| `docs/lighttools-compare/flat-1row_UDS-vs-LightTools_평활121.xlsx` | **최신 비교표**(2026-12-09) — UDS 값이 3칸 1:2:1 평활(LightTools 수신기 smoothing 3 bin 기본과 맞춤). LightTools 는 smoothing 기본값 그대로 두고 결과를 이 파일에 채움: `python fill_results.py --xlsx <이 파일> ...` |
+| `docs/lighttools-compare/flat-1row_UDS-vs-LightTools_평활121.xlsx` | **최신 비교표**(2026-12-09) — UDS 값이 3칸 1:2:1 data smoothing(LightTools 수신기 smoothing 3 bin 기본과 맞춤). LightTools 는 smoothing 기본값 그대로 두고 결과를 이 파일에 채움: `python fill_results.py --xlsx <이 파일> ...` |
 
 ## 지킬 것
 

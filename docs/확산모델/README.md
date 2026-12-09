@@ -19,20 +19,20 @@ UDS 확산판(Milky) 계산 모델의 조사 · 설계 · LightTools(LT) 비교 
 | 항목 | 내용 |
 |---|---|
 | 조건 | 보는 각도 ±30°, 1 mm 칸, Milky 2 (PC + PMMA 3 µm 비드) |
-| 폭 방향 분포 차이의 원인 | LT 수신기의 기본 평활(smoothing 3 bin). 보는 각도나 투명 바 접촉 때문이 아니었음 |
-| 조치 (2026-12-08) | UDS에 결과 평활 추가. 기본값 **3칸 1:2:1** (관측면 › 상세 › 평활) |
+| 폭 방향 분포 차이의 원인 | LT 수신기의 기본 data smoothing(3 bin). 보는 각도나 투명 바 접촉 때문이 아니었음 |
+| 조치 (2026-12-08) | UDS에 Data smoothing 추가. 기본값 **3칸 1:2:1** (관측면 › 상세 › Data smoothing) |
 
 폭 방향 상대 밝기 (중심 = 100%):
 
-| 위치 | UDS 평활 끔 | UDS 1:2:1 | LT |
+| 위치 | UDS smoothing 끔 | UDS 1:2:1 | LT |
 |---|---|---|---|
 | ±1 mm | 99 | 88 | 87 |
 | ±2 mm | 54 | 53 | 51 |
 | ±3 mm | 5 | 16 | 16 |
 | ±4 mm | 2.8 | 3.1 | 2 |
 
-- 평활을 끄면 같은 설계도 균일도가 4~12%p 낮게 나옵니다. 광속과 효율은 평활과 무관합니다.
-- LT 빌드 절차와 결과 입력 방법은 `examples/flat-1row/lighttools/`에 있고, 최신 비교표는 `docs/lighttools-compare/flat-1row_UDS-vs-LightTools_평활121.xlsx`입니다 (폭 1D RMS 차이: 평활 끔 6.2%p → 1:2:1 1.3%p).
+- Data smoothing을 끄면 같은 설계도 균일도가 4~12%p 낮게 나옵니다. 광속과 효율은 smoothing과 무관합니다.
+- LT 빌드 절차와 결과 입력 방법은 `examples/flat-1row/lighttools/`에 있고, 최신 비교표는 `docs/lighttools-compare/flat-1row_UDS-vs-LightTools_평활121.xlsx`입니다 (폭 1D RMS 차이: smoothing 끔 6.2%p → 1:2:1 1.3%p).
 
 ## 파일
 
@@ -44,12 +44,12 @@ UDS 확산판(Milky) 계산 모델의 조사 · 설계 · LightTools(LT) 비교 
 | 설계 | [../superpowers/specs/2026-11-20-diffuser-mie-model-design.md](../superpowers/specs/2026-11-20-diffuser-mie-model-design.md) | Mie 전환 설계: Milky 눈금, 기본 비드, 흡수 |
 | 설계 | [../superpowers/specs/2026-10-07-l2-diffusion-solver-design.md](../superpowers/specs/2026-10-07-l2-diffusion-solver-design.md) | 2D 확산 계산기 설계 |
 | 구현 계획 | [../superpowers/plans/2026-11-20-diffuser-mie-phase1.md](../superpowers/plans/2026-11-20-diffuser-mie-phase1.md) · [phase2a](../superpowers/plans/2026-11-21-diffuser-mie-phase2a.md) | Mie 1단계 · 2a단계 구현 계획 |
-| LT 비교 | `../lighttools-compare/flat-1row_UDS-vs-LightTools_평활121.xlsx` | **최신** UDS(평활 1:2:1) 대 LT 비교표 — [평활비교] 시트에 끔 / 1:2:1 / LT 폭 분포 |
-| LT 비교 | `../lighttools-compare/flat-1row_UDS-vs-LightTools.xlsx` | 원본 비교표 (2026-12-02, 평활 없음) |
+| LT 비교 | `../lighttools-compare/flat-1row_UDS-vs-LightTools_평활121.xlsx` | **최신** UDS(smoothing 1:2:1) 대 LT 비교표 — [평활비교] 시트에 끔 / 1:2:1 / LT 폭 분포 |
+| LT 비교 | `../lighttools-compare/flat-1row_UDS-vs-LightTools.xlsx` | 원본 비교표 (2026-12-02, smoothing 없음) |
 | LT 비교 | `../../examples/flat-1row/lighttools/` | LT 빌드 사양(`lt_spec.json`), AI 빌드 가이드, 결과 입력 스크립트 |
 
 ## 관련 코드
 
 - `src/engine/l2/mie.js`, `mie-material.js`, `milky.js`, `material-fit.js`: Mie 계산, Milky 환산, 측정값 맞춤
 - `src/engine/mech3d/mc3d.js`, `gpu-trace.js`: 3D 추적 (위상표 샘플링, 작은 꺾임 생략)
-- `src/engine/mech3d/tally.js` `smoothAccs`: 결과 평활 (LT 비교용, 기본 1:2:1)
+- `src/engine/mech3d/tally.js` `smoothAccs`: Data smoothing (LT 비교용, 기본 1:2:1)
