@@ -137,9 +137,9 @@ def main():
         print('참고: 1 mm 칸은 가장자리 0.5 mm 가 포함됨 → 길이 끝 칸이 약 0.4 %p 달라질 수 있음(0.5 mm 칸이면 없음)')
     p = lambda x: f'{100 * x:.1f}%'
     if a.power30 is not None:
-        print(f'광 효율      UDS 24.4%  LT {p(a.power30 / a.source_lm)}')
+        print(f"광 효율      UDS {p(vals['결과비교']['C5'].value)}  LT {p(a.power30 / a.source_lm)}")
     print(f"길이 균일도  UDS {p(s['len_uds'])}  LT {p(s['len_u'])}")
-    print(f"폭(최저 창)  UDS 2.4%  LT {p(s['wid_win'])}")
+    print(f"폭(최저 창)  UDS {p(vals['결과비교']['C8'].value)}  LT {p(s['wid_win'])}")
     print(f"폭(길이 평균) UDS {p(s['wid_uds'])}  LT {p(s['wid_u'])}")
     print(f"길이 1D 차이 RMS {s['len_rms']:.2f} %p · 최대 {s['len_max']:.2f} %p")
     print(f"폭 1D 차이   RMS {s['wid_rms']:.2f} %p · 최대 {s['wid_max']:.2f} %p")
