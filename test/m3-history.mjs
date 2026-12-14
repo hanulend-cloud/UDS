@@ -20,4 +20,7 @@ h.undo(); ok(v === 'a', '한 칸 되돌림');
   ok(g.undo() && w === 0 && !g.canUndo(), '묶기: 오래 걸린 한 동작 = 한 칸'); }
 { let w = 0, q = createHistory({ capture: () => String(w), restore: (n) => { w = +n + 100; }, now: () => T });   // 복원 중 정리된 값은 새 칸이 아님
   w = 1; T += 1000; q.note(); q.undo(); ok(w === 100 && q.note() === false && q.canRedo(), '복원 뒤 정리된 값 = 칸 없음·다시 실행 유지'); }
+{ let w = 0; const g = createHistory({ capture: () => String(w), restore: (n) => { w = +n; }, now: () => T });   // 자동 변경(2026-12-14) = 바로 앞 동작과 다른 칸
+  T += 1000; w = 1; g.note(); g.cut(); T += 10; w = 2; g.note();
+  ok(g.undo() && w === 1 && g.undo() && w === 0, '끊기(cut): 400ms 안이라도 새 칸'); }
 process.exitCode = fail ? 1 : 0;

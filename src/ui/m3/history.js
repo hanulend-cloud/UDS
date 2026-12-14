@@ -13,6 +13,7 @@ export function createHistory({ capture, restore, limit = 100, merge = 400, now 
       redo.length = 0; cur = c; t0 = t;
       return true;
     },
+    cut() { t0 = -Infinity; },   // 다음 변경은 새 칸(자동 변경이 바로 앞 사용자 동작과 한 칸으로 묶이지 않게, 2026-12-14)
     hold() { held++; },
     release() { held = Math.max(0, held - 1); if (!held) { t0 = -Infinity; h.note(); } },
     canUndo: () => undo.length > 0,

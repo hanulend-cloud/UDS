@@ -176,6 +176,32 @@ export function checkLeak({ leak, escaped, maxLeak = defaultChecks().maxLeak }) 
   return { status: tot / escaped > maxLeak ? 'warn' : 'ok', ratio: tot / escaped, worst: wk ? { part, face, ratio: wv / escaped } : null };
 }
 
+// 광경로 위 불투명 부품(2026-12-14 기구설계자 검토 2단계) — 도면을 처음 불러오면 모든 부품이 불투명이라 빛이 관측면까지 못 감.
+// LED 마다 축 둘레 반각 half 원뿔 nRays 직선을 관측 부품까지 따라가며(불투명도 통과한 셈) 관측 부품에 닿은 직선의 minFrac 이상이 지난 불투명 부품 + 불투명 관측 부품.
+// 투명으로 정해진 부품(불투명 아닌 소재)·추적 제외·PCB·사용자가 불투명으로 되돌린 부품(matKeep)은 뺌. 반환 = 부품 번호(오름차순)
+export function opaqueOnPath({ rt, mspec, emitters = [], obsParts, half = 30, nRays = 32, minFrac = 0.2 }) {
+  if (!emitters.length || !obsParts?.size) return [];
+  const cand = (q) => { const p = mspec.parts[q]; return !!p && !isTrans(mspec, q) && !isUntraced(p) && p.role !== 'pcb' && !p.matKeep; };
+  const out = new Set();
+  for (const e of emitters) {
+    const cnt = new Map(); let reach = 0;
+    for (const d of coneDirs(e.axis, half, nRays)) {
+      const seen = new Set(); let t0 = 1e-6, skip = -1, hitObs = false;
+      for (let k = 0; k < 64; k++) {
+        const h = intersectRay(rt.bvh, e.pos[0], e.pos[1], e.pos[2], d[0], d[1], d[2], t0, Infinity, skip);
+        if (!h) break;
+        const q = rt.combined.partOf[h.tri];
+        if (obsParts.has(q)) { hitObs = true; break; }
+        if (cand(q)) seen.add(q);
+        t0 = h.t + 1e-7; skip = h.tri;
+      }
+      if (hitObs) { reach++; for (const q of seen) cnt.set(q, (cnt.get(q) ?? 0) + 1); }
+    }
+    for (const [q, n] of cnt) if (n / reach >= minFrac) out.add(q);
+  }
+  for (const q of obsParts) if (cand(q)) out.add(q);
+  return [...out].sort((a, b) => a - b);
+}
 // 기하 점검 ①②③ 묶음 — 기준값은 mspec.checks(없으면 기본)
 export function runGeomChecks({ rt, mspec, emitters = [], bodies = [], obsParts = new Set(), beam = 120, exclude = [] }) {
   const C = { ...defaultChecks(), ...(mspec.checks ?? {}) };

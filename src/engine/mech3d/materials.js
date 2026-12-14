@@ -191,6 +191,17 @@ export function setPartMaterial(part, kind) {
   return { ...rest, material, finish: finishForMaterial(material), faceFinish: {} };
 }
 
+// 광경로 위 불투명 부품 자동 소재(2026-12-14 사용자) — Milky 3.0(PC) · matAuto = 자동으로 바꿈 표시
+export function autoMilkyPart(part) {
+  const { matKeep, ...p } = setPartMaterial(part, 'milky');
+  return { ...p, material: { ...p.material, milky: 3, resin: 'PC' }, matAuto: true };
+}
+// 사용자가 소재를 고른 뒤의 부품(소재 바꾸기는 그대로) — 자동 표시를 지우고, 불투명이면 matKeep(광경로 위라도 다시 자동으로 바꾸지 않음)
+export function userMaterialPart(part) {
+  const { matAuto, matKeep, ...p } = part;
+  return p.material?.kind === 'opaque' ? { ...p, matKeep: true } : p;
+}
+
 export function setPartMaterialParam(part, key, value) {
   return { ...part, material: { ...part.material, [key]: value } };
 }

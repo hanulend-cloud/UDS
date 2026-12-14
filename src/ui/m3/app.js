@@ -12,7 +12,7 @@ import { createHistory } from './history.js';
 import { mountSplit, mountColSplit } from './pane-split.js';
 import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, findPcbParts } from '../../engine/mech3d/led-detect.js';
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
-import { partName, partNames, setPartMaterial, setPartMaterialParam, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
+import { partName, partNames, setPartMaterial, setPartMaterialParam, autoMilkyPart, userMaterialPart, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
 import { userMilkyEntry, isUserMilky, beadText, usedUserMilky, restoreUserMilky } from '../../model/user-milky.js';
 import { beadMaterial } from '../../engine/l2/mie-preset.js';
 import { MILKY_UI_MAX } from '../../engine/l2/material.js';
@@ -20,7 +20,7 @@ import { lineFromData, lightData, obsDirection, widthDirection, ledRowAxis } fro
 import { tallyGeometry, tallyStats, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE, obsDist } from '../../engine/mech3d/tally.js';
 import { isUntraced, tracedParts } from '../../engine/mech3d/scene3d.js';
 import { bounds } from '../../engine/mech3d/mesh.js';
-import { runGeomChecks, checkInterference, boxTravel, checkLeak } from '../../engine/mech3d/checks.js';
+import { runGeomChecks, checkInterference, boxTravel, checkLeak, opaqueOnPath } from '../../engine/mech3d/checks.js';
 import { createStore, PHYSICS, GEOM_CHECK, PERSIST_TAGS, physicsKey } from './store.js';
 import { createProgressive, photonCap, fmtProg, interactOverlap, slowPortText, previewWanted, seedToJson, seedFromJson } from './progressive.js';
 import { createPool } from './pool.js';
@@ -556,7 +556,7 @@ function onCalc(snap) {
   keepSimResult(snap);
   restoreAdFromFile();
   if (previewCheck(snap)) return;   // 미리보기 켜기·끄기 = 새로 계산(이 결과는 버림)
-  A.results.update({ snap, calcMode: A.calcMode ?? 'auto', observe: M.observe, message: guidance(snap), shape: shapeFor(S.line, snap?.G), leds: ledSW(M, S.line), ledsOrig: (() => { const c = ledChangeNow(M, S.line); return c?.changed ? c.orig : []; })(), leak: leakText(A.checks.leak, partNames(M.parts)) });
+  A.results.update({ snap, calcMode: A.calcMode ?? 'auto', observe: M.observe, message: guidance(snap) || autoMilkyNote(M), shape: shapeFor(S.line, snap?.G), leds: ledSW(M, S.line), ledsOrig: (() => { const c = ledChangeNow(M, S.line); return c?.changed ? c.orig : []; })(), leak: leakText(A.checks.leak, partNames(M.parts)) });
   A.simDash?.sample(snap, snap.etaNoise ?? snap.targetNoise ?? M.observe.targetNoise ?? 0.01, M.observe, partNames(M.parts), M.parts.length, !!adState().running, M.parts.flatMap((p, i) => (isUntraced(p) ? [i] : [])));
   drawLightPaths();
   adDetectPath();
@@ -604,6 +604,25 @@ function rerunGeomChecks() {
   Object.assign(A.checks, runGeomChecks({ rt, mspec: M, emitters, bodies: L.ledBodies(M, S.line), obsParts: new Set(M.observe.faces.map((f) => f.part)), beam: M.light.spec.beam, exclude }));
   refreshClash();
   renderMarkers(); renderStatus();
+  autoMilkyOnPath(rt, M, emitters);
+}
+// 자동 Milky 3.0 부품이 남아 있는 동안 결과 칸 안내(2026-12-14) — 다음에 할 일 = 실제 소재 고르기. 사용자가 소재를 고르면 사라짐
+function autoMilkyNote(M) { const ix = M.parts.map((p, i) => (p.matAuto ? i : -1)).filter((i) => i >= 0); return ix.length ? `${ix.map((i) => partName(M.parts, i)).join(', ')} = 자동 Milky 3.0(광경로 위 불투명 부품) — 실제 소재를 부품 속성에서 고르세요 · 원래대로 = Ctrl+Z` : ''; }
+// 광경로 위 불투명 부품 = Milky 3.0 자동(2026-12-14 사용자 — 도면을 처음 불러오면 모두 불투명이라 빛이 관측면에 못 가고, 어느 부품을 바꿀지 모름).
+// LED·관측면이 있을 때 LED→관측 부품 직선이 지나는 불투명 부품만(투명으로 정해진 부품·PCB·사용자가 불투명으로 고른 부품은 그대로). 몰래 바꾸지 않게 상단 알림 + Ctrl+Z
+function autoMilkyOnPath(rt, M, emitters) {
+  const tg = opaqueOnPath({ rt, mspec: M, emitters, obsParts: new Set(M.observe.faces.map((f) => f.part)) });
+  const key = `${tg.join()}|${M.observe.faces.map((f) => `${f.part}:${f.face}`).join()}`;
+  if (!tg.length || key === A.autoMilkyKey) return;   // 같은 대상을 이미 바꿨음 = 되돌리기(Ctrl+Z)로 돌아온 것 — 다시 바꾸지 않음
+  setTimeout(() => {   // 점검 도중(갱신 처리 안)에 다시 갱신하지 않게
+    if (!A) return;
+    A.autoMilkyKey = key; A.hist?.cut();   // 되돌리기 한 칸 = 자동 변경만(바로 앞 관측면 지정 등은 그대로)
+    A.store.update('material', (m, x) => {
+      const done = tg.filter((i) => m.parts[i]?.material?.kind === 'opaque' && !m.parts[i].matKeep), names = done.map((i) => partName(m.parts, i)).join(', ');   // 이름 = 바꾸기 전
+      for (const i of done) m.parts[i] = autoMilkyPart(m.parts[i]);
+      if (done.length) x.status = `광경로 위 불투명 부품 ${done.length}개를 Milky 3.0 으로 바꿈 — ${names} · 원래대로 = Ctrl+Z(편집 › 되돌리기) · 소재는 부품 속성에서 바꿀 수 있음`;
+    });
+  }, 0);
 }
 // 부품끼리 겹친 곳(2026-11-02) — 장면·계산 제외가 바뀔 때만 다시. 결과 = 3D 표식(renderMarkers) + 상태 띠 배지
 function refreshClash() {
@@ -1872,7 +1891,7 @@ function propHandlers() {
   const st = A.store, ctx = A.ctx;
   const part = (i, fn) => st.update('material', (m) => { m.parts[i] = fn(m.parts[i]); });
   return {
-    onKind: (i, k) => part(i, (p) => setPartMaterial(p, k)),
+    onKind: (i, k) => part(i, (p) => userMaterialPart(setPartMaterial(p, k))),   // 사용자가 고름 = 자동 Milky 표시 지움 · 불투명이면 다시 자동으로 안 바꿈(2026-12-14)
     onPartPcbR: (i, v) => { const R = clampPcbPct(v); if (R != null) part(i, (p) => setPcbR(p, R)); else st.update('session', () => {}); },
     onUntrace: (i, on) => part(i, (p) => ({ ...p, untrace: on || undefined })),   // 추적 제외 — 'material' 태그로 다시 계산·점검
     onMat: (i, key, v) => part(i, (p) => {
@@ -1903,7 +1922,7 @@ function propHandlers() {
     onMatPick: (i, id) => st.update('material', (m, x) => {
       const [k, ...rest] = id.split(':'), ref = rest.join(':'), kind = { milky: 'milky', clear: 'clear', wt: 'whiteTrans', opaque: 'opaque' }[k];
       if (!kind) return;
-      let p = m.parts[i].material.kind === kind ? m.parts[i] : setPartMaterial(m.parts[i], kind);
+      let p = userMaterialPart(m.parts[i].material.kind === kind ? m.parts[i] : setPartMaterial(m.parts[i], kind));   // 사용자가 고름(2026-12-14)
       if (kind === 'milky') {
         p = setPartMaterialParam(p, 'dbId', ref);
         const ent = ref ? ctx.materialDb()?.get(ref) : null, tbl = ctx.l2Table();
