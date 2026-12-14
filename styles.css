@@ -1698,6 +1698,7 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .m3-reshead > .m3-msg, .m3-reshead > .m3-sum { grid-column: 1 / -1; }
 .m3-reshead .m3-verdict { margin-left: 0; padding: 1px 8px; font-size: 11.5px; }
 .m3-reshead .m3-next { min-height: 22px; padding: 0 8px; font-size: 11.5px; }
+.m3-unk { display: inline-block; margin-left: 4px; padding: 0 4px; border: 1px dashed currentColor; border-radius: 2px; font-size: 10px; font-weight: 700; line-height: 14px; vertical-align: middle; cursor: pointer; }   /* 밝기 미확인(광속 미입력, 2026-12-14) */
 .m3-dash { gap: 3px; }
 /* 카드 = 길이 | 폭 | (광량 / 광효율 위아래) — 이름·값 한 줄, 목표 줄 한 줄(… 줄임 · 마우스 = 전체) */
 .m3-reshead .m3-sum { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 4px; }
