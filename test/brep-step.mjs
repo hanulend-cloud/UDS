@@ -46,4 +46,24 @@ const back = (t) => readStepParts(oc, t);
   const r = brepAssemblyStepText(oc, { sources: [src], parts: copies });
   const b = back(r.stepText);
   ok(r.how.join() === 'exact,xform,xform' && b.length === 3 && b.every((p) => p.faceCount === 3), `복사본 3개 = 원본 + 이동: ${r.how}`); }
+{ // 불러오기 부피 = B-스플라인 면에서도 정확(2026-12-14) — 빠른 적분은 ~1% 틀리고 형상 최적화 곡면에서는 78% 틀렸음
+  const xf = { scale: [1, 1, 2] };
+  const r = brepAssemblyStepText(oc, { sources: [src], parts: [info(raw[1], { xform: xf })] });
+  const v = readStepParts(oc, r.stepText)[0].volume;
+  ok(Math.abs(v - Math.PI * 150) / (Math.PI * 150) < 1e-4, `B-스플라인 원기둥 부피 = π·25·6: ${v.toFixed(4)} vs ${(Math.PI * 150).toFixed(4)}`); }
+{ // 부품 순서 = 예전과 같음(빠른 적분 기준) — 같은 LED 여럿은 부피가 끝자리만 달라, 정밀 부피로 정렬하면 순서가 바뀌어 저장된 LED 설정 번호가 어긋남
+  const fs = await import('fs'), t = fs.readFileSync(new URL('../examples/flat-1row/mech3d-led-sample.stp', import.meta.url), 'utf8');
+  oc.FS.writeFile('/o.stp', t); const rd = new oc.STEPControl_Reader_1(); rd.ReadFile('/o.stp'); rd.TransferRoots(new oc.Message_ProgressRange_1());
+  const old = [];
+  for (const ex = new oc.TopExp_Explorer_2(rd.OneShape(), oc.TopAbs_ShapeEnum.TopAbs_SOLID, oc.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) { const g = new oc.GProp_GProps_1(); oc.BRepGProp.VolumeProperties_1(oc.TopoDS.Solid_1(ex.Current()), g, false, false, false); old.push({ v: Math.abs(g.Mass()), k: old.length }); }
+  old.sort((a, b) => b.v - a.v);
+  const P = readStepParts(oc, t, { profile: { preview: false, big: false } });
+  ok(P.length === old.length && P.every((p, i) => Math.abs(p.volume - old[i].v) / old[i].v < 1e-9), `LED STEP 부품 순서·부피 = 예전 그대로(${P.length}개)`);
+  const C = (m) => { const b = bounds(m.positions); return [0, 1, 2].map((k) => ((b[k] + b[k + 3]) / 2).toFixed(3)).join(); };
+  oc.FS.writeFile('/o2.stp', t); const rd2 = new oc.STEPControl_Reader_1(); rd2.ReadFile('/o2.stp'); rd2.TransferRoots(new oc.Message_ProgressRange_1());
+  const want = [];
+  for (const ex = new oc.TopExp_Explorer_2(rd2.OneShape(), oc.TopAbs_ShapeEnum.TopAbs_SOLID, oc.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) { const s = oc.TopoDS.Solid_1(ex.Current()), g = new oc.GProp_GProps_1(); oc.BRepGProp.VolumeProperties_1(s, g, false, false, false); const c = g.CentreOfMass(); want.push({ v: Math.abs(g.Mass()), c: [c.X(), c.Y(), c.Z()] }); }
+  want.sort((a, b) => b.v - a.v);
+  const near = (a, b) => a.split(',').every((x, k) => Math.abs(+x - +b.split(',')[k]) < 0.5);
+  ok(P.every((p, i) => near(C(p), want[i].c.map((v) => v.toFixed(3)).join())), '같은 LED 들의 자리 순서도 그대로'); }
 process.exitCode = fail ? 1 : 0;

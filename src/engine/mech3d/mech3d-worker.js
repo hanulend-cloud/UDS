@@ -21,10 +21,10 @@ async function helper(ev) {
       onParsed: (n) => self.postMessage({ h: 'parsed', n }),
       onRoot: (i, n, ms, got) => {
         const pv = profile.preview && got.length ? mergeMeshes(got.map((it) => it.pre)) : null;
-        self.postMessage({ h: 'root', i, ms, solids: got.map((it) => ({ root: it.root, j: it.j, v: it.v, diag: it.diag, c: it.c })), preview: pv }, pv ? meshBufs(pv) : []);
+        self.postMessage({ h: 'root', i, ms, solids: got.map((it) => ({ root: it.root, j: it.j, v: it.v, sv: it.sv, diag: it.diag, c: it.c })), preview: pv }, pv ? meshBufs(pv) : []);
       } });
     H = { oc, r, profile };
-    self.postMessage({ h: 'transferred', solids: r.items.map((it, x) => ({ x, root: it.root, j: it.j, v: it.v, diag: it.diag, c: it.c })) });
+    self.postMessage({ h: 'transferred', solids: r.items.map((it, x) => ({ x, root: it.root, j: it.j, v: it.v, sv: it.sv, diag: it.diag, c: it.c })) });
     return;
   }
   if (d.qs) {   // 간격(값 복사) — 거친 메시는 최종에도 쓰일 수 있으므로 복사로, 최종 메시는 넘김

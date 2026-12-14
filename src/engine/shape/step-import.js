@@ -1,9 +1,14 @@
 // STEP 불러오기 — 형상 몸체 spec 2026-10-10 §3.1 (G0) + 3D 기구 spec 2026-10-14 §3.1. oc = 초기화된 opencascade.js(브라우저 Worker·Node 공용).
 // readStepMesh: 체적 최대 솔리드 1개(L3 몸체·높이맵용). readStepParts: 모든 솔리드를 부품별 메쉬로(3D 기구 모드).
 
+// 부피 = 오차 한도(상대 1e-6)를 둔 가우스-크론로드 적분(2026-12-14) — 빠른 적분(VolumeProperties_1)은 B-스플라인 면(형상 최적화 곡면·배율 바꾼 곡면)에서
+// 크게 틀림(실측: 2965 → 5289 mm³). 부피로 부품 정렬·LED/PCB 인식·원본 짝짓기를 하므로 정확해야 함. 실패하면 빠른 적분
+// 정렬 열쇠 = 예전 빠른 적분(2026-12-14) — 같은 LED 여럿은 부피가 끝자리만 달라 정밀 부피로 정렬하면 순서가 바뀜 → 저장된 LED·부품 설정 번호가 어긋나지 않게 순서는 예전 그대로
+export function sortKeyVolume(oc, shape) { const p = new oc.GProp_GProps_1(); oc.BRepGProp.VolumeProperties_1(shape, p, false, false, false); const v = Math.abs(p.Mass()); p.delete(); return v; }
 export function volumeOf(oc, shape) {
   const props = new oc.GProp_GProps_1();
-  oc.BRepGProp.VolumeProperties_1(shape, props, false, false, false);
+  try { oc.BRepGProp.VolumePropertiesGK_1(shape, props, 1e-6, false, true, false, false, false); }   // (모양, 결과, 상대 오차, 닫힌 면만, 구간 나눔, 무게중심, 관성, 공유 면 건너뜀)
+  catch { props.delete(); const q = new oc.GProp_GProps_1(); oc.BRepGProp.VolumeProperties_1(shape, q, false, false, false); const v = q.Mass(); q.delete(); return Math.abs(v); }
   const v = props.Mass(); props.delete();
   return Math.abs(v);
 }
@@ -30,10 +35,10 @@ function readSolids(oc, text, onStage, onRoot = null) {
   const solids = [];
   for (const ex = new oc.TopExp_Explorer_2(root, oc.TopAbs_ShapeEnum.TopAbs_SOLID, oc.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) {
     const s = oc.TopoDS.Solid_1(ex.Current());
-    solids.push({ s, v: volumeOf(oc, s), k: solids.length });   // k = 변환 순서(정렬 전) — 변환 중 만든 거친 메시와 짝
+    solids.push({ s, v: volumeOf(oc, s), sv: sortKeyVolume(oc, s), k: solids.length });   // k = 변환 순서(정렬 전) — 변환 중 만든 거친 메시와 짝
   }
   if (!solids.length) { rd.delete(); throw new Error('STEP 에 솔리드가 없음(면·와이어만 있는 파일)'); }
-  solids.sort((a, b) => b.v - a.v);
+  solids.sort((a, b) => b.sv - a.sv);
   return { rd, solids };
 }
 

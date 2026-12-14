@@ -9,8 +9,8 @@ import { meshToShape } from './mesh-step.js';
 import { shapesToStepText } from './oc-build.js';
 import { splineToShape } from './spline-step.js';
 import { matchSolids, xformAffine } from './brep-match.js';
+import { volumeOf } from '../engine/shape/step-import.js';   // 정밀 부피(B-스플라인 면에서도)
 
-function volumeOf(oc, s) { const p = new oc.GProp_GProps_1(); oc.BRepGProp.VolumeProperties_1(s, p, false, false, false); const v = Math.abs(p.Mass()); p.delete(); return v; }
 function boxOf(oc, s) {
   new oc.BRepMesh_IncrementalMesh_2(s, 0.01, false, 0.1, false).delete?.();   // 삼각화 기준 외곽 = 불러올 때 메시 외곽과 같은 기준
   const b = new oc.Bnd_Box_1(); oc.BRepBndLib.Add(s, b, true);
