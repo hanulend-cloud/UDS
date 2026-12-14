@@ -32,6 +32,7 @@ import { migrateMech3d } from './engine/mech3d/defs.js';
 import * as m3app from './ui/m3/app.js';
 import { installErrorLog, openErrorLog, reportError } from './ui/error-log.js';
 import { mountMenubar } from './ui/menubar.js';
+import { fileMenuItems } from './ui/file-menu.js';
 import { APP_VERSION, APP_DATE } from './version.js';
 import { createProjectFile, projectFileLabel } from './ui/project-file.js';
 import { isBundle, unpackBundle } from './ui/project-bundle.js';
@@ -250,12 +251,12 @@ function openBlankProject() {
   persist(); applyMode(); $('#m3-start-msg').textContent = '';
 }
 // 메뉴·시작 화면의 [예제 불러오기…] — examples/index.json 목록에서 골라 엶(2026-11-07). 지금 프로젝트를 닫으므로 확인 후. 목록·예제를 못 받으면 지금 프로젝트를 닫지 않음
-async function openSampleMenu() {
-  let list;
-  try { const r = await fetch('examples/index.json', { cache: 'no-store' }); if (!r.ok) throw { status: r.status }; list = await r.json(); }
+async function openSampleMenu(pre = null) {   // pre = 메뉴에서 바로 고른 예제(고르기 창 없이)
+  let list = pre ? [pre] : null;
+  if (!pre) try { list = await fetchExamples(); }
   catch (e) { alert(`예제 목록을 열 수 없습니다. 지금 프로젝트는 그대로 둡니다.
 ${fetchFailText(e, 'examples/index.json')}`); return; }
-  const ex = await pickExample(list); if (!ex) return;
+  const ex = pre ?? (await pickExample(list)); if (!ex) return;
   if ((spec.mech3d || spec.mech3dPending) && !confirm(`지금 프로젝트를 닫고 예제 '${ex.title}'를 불러올까요?
 (파일로 저장하지 않은 작업은 사라집니다)`)) return;
   let file;   // 예제 = 통합 프로젝트 파일(.uds, 2026-11-12) — 프로젝트 열기와 같은 경로
@@ -272,7 +273,7 @@ function pickExample(list) {
   return new Promise((resolve) => {
     const d = document.createElement('dialog'); d.className = 'ex-pick'; d.setAttribute('aria-label', '예제 고르기');
     const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    d.innerHTML = `<h3>예제 불러오기</h3><div class="ex-list">${list.map((x, i) => `<button type="button" data-i="${i}"><b>${esc(x.title)}</b><span>${esc(x.about)}</span></button>`).join('')}</div>
+    d.innerHTML = `<h3>예제 열기</h3><div class="ex-list">${list.map((x, i) => `<button type="button" data-i="${i}"><b>${esc(x.title)}</b><span>${esc(x.about)}</span></button>`).join('')}</div>
       <p class="ex-note">예제 파일은 프로그램 폴더의 examples 에 있습니다.</p><div class="ex-act"><button type="button" data-x>닫기</button></div>`;
     // 닫으면 바로 지우고 답함 — close 이벤트에만 맡기면 창이 문서에 남아 다음 선택이 옛 창에 걸리는 일이 있었음
     let done = false;
@@ -284,9 +285,9 @@ function pickExample(list) {
   });
 }
 const GUIDE = `사용 순서 (3D 기구 설계)
-1. 파일 › 3D 기구 STEP Import — 케이스·도광판·커버 등 모든 부품(도면이 열려 있으면 그 도면에 추가)
+1. 파일 › 가져오기 › 기구 STEP — 케이스·도광판·커버 등 모든 부품(도면이 열려 있으면 그 도면에 추가)
 2. 왼쪽 트리에서 부품을 골라 소재(Milky·투명·불투명)와 반사 소재를 정함
-3. 파일 › LED STEP Import → LED 하나의 발광면 클릭(편집 › LED 발광면 지정)
+3. 파일 › 가져오기 › LED STEP → LED 하나의 발광면 클릭(편집 › LED 발광면 지정)
 4. 편집 › 관측면 지정 → 빛을 보는 면 클릭 — 계산이 시작됨
 5. 계산 › 기구 최적화 — 바꿀 항목을 체크하고 실행 → 결과 비교 후 [적용]
 6. 파일 › 다른 이름으로 저장 — 고른 파일에 이후 변경이 실시간 저장됨(되돌리기 Ctrl+Z)`;
@@ -308,26 +309,10 @@ async function importMaterials(file) {
 }
 function setupMenubar() {
   const m3 = () => m3app.isMounted();
+  let exList = null;   // 예제 목록(파일 › 예제 열기 ▸) — 받으면 메뉴를 다시 만듦
+  const fileItems = () => fileMenuItems({ admin: isAdmin, m3, canExportLed: () => m3app.canExportLed(), examples: exList });
   const menus = [
-    { label: '파일', items: [
-      { id: 'new', label: '새 프로젝트' },
-      { id: 'open-sample', label: '예제 불러오기…' },
-      { id: 'open-json', label: '프로젝트 열기…' },
-      { id: 'save-json', label: '프로젝트 저장', key: 'Ctrl+S' },
-      { id: 'save-as', label: '다른 이름으로 저장…', key: 'Ctrl+Shift+S' },
-      '-',
-      { id: 'import-mech', label: '3D 기구 STEP Import…' },
-      { id: 'import-mech-whole', label: '3D 기구 STEP Import, 통째로…', tip: '나누지 않고 읽기 — 느림', hidden: () => !isAdmin() },
-      { id: 'import-led', label: 'LED STEP Import…', enabled: m3 },
-      '-',
-      { id: 'export-mech', label: '3D 기구 STEP Export', tip: '수정 반영', enabled: m3 },
-      { id: 'export-led', label: 'LED STEP Export', tip: '현재 배치', enabled: () => m3app.canExportLed() },
-      '-',
-      { id: 'mat-export', label: '소재·표면 DB 내보내기', tip: 'JSON 파일', hidden: () => !isAdmin() },
-      { id: 'mat-import', label: '소재·표면 DB 불러오기…', hidden: () => !isAdmin() },
-      '-',
-      { id: 'reset', label: '기본값으로 초기화…' },
-    ] },
+    { label: '파일', items: fileItems() },   // 목적별 묶음(2026-12-14) — src/ui/file-menu.js
     { label: '편집', items: [
       { id: 'undo', label: '되돌리기', key: 'Ctrl+Z', enabled: () => m3app.canUndo() },
       { id: 'redo', label: '다시 실행', key: 'Ctrl+Y', enabled: () => m3app.canRedo() },
@@ -366,7 +351,8 @@ function setupMenubar() {
   const run = (id) => {
     if (id === 'new') return newProject();
     if (id === 'open-sample') return openSampleMenu();
-    if (id === 'open-json') return openProject();
+    if (id === 'open-json' || id === 'open') return openProject();
+    if (id.startsWith('ex:')) return openSampleMenu(exList?.[+id.slice(3)]);
     if (id === 'save-json') { m3app.flush(); return projFile.save(); }
     if (id === 'save-as') { m3app.flush(); return projFile.saveAs(); }
     if (id === 'mat-export') return exportMaterials();
@@ -392,7 +378,9 @@ function setupMenubar() {
     m3app.command(id);
   };
   mountMenubar($('#menubar'), menus, run);
+  fetchExamples().then((L) => { exList = L; menus[0].items = fileItems(); }).catch(() => {});   // 실패 = '예제 고르기…' 한 줄 그대로
 }
+async function fetchExamples() { const r = await fetch('examples/index.json', { cache: 'no-store' }); if (!r.ok) throw { status: r.status }; return r.json(); }
 
 // ---- 3D 기구 모드 (spec 2026-10-14 §3, 2026-10-15 m3-cad-ui) — 화면·계산은 src/ui/m3/app.js ----
 let reflectDb = null;   // 반사 소재 DB — 시작 시 불러옴
@@ -504,7 +492,7 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
       const mine = stepReading, doneReading = () => { if (mine && stepReading === mine) { stepReading = null; renderPendingBanner(); } };
       if (m.data.error) { doneReading(); ov?.close(); if (opened) m3app.setRefining(false); say(`불러오기 실패: ${m.data.error}${opened ? ' — 지금 화면은 거친 메시라 계산하지 않음. 다시 불러오세요' : ''}`); return; }
       const info = m.data.info ?? {};
-      const after = () => `${m.data.relaxed ? ` · 큰 파일이라 메시 간격을 ${m.data.relaxed.linDefl} mm 로 넓힘(곡면 값이 조금 달라질 수 있음)` : ''}${info.cached ? ` · 저장해 둔 변환 결과로 엶${m.data.timing ? `(처음 불러올 때 ${stepTimingText(m.data.timing)})` : ''}` : `${ov ? ` · 걸린 시간: ${stepTimingText(m.data.timing)}` : ''}${info.fast ? ' · 대용량 고속 엔진으로 읽음' : info.cut ? ` · 부품 단위 ${info.workers}조각으로 나눠 읽음(모양이 이상하면 관리자 모드의 파일 › 3D 기구 STEP Import, 나누지 않고 읽기)` : info.noSplit ? ' · 나누지 않고 읽음' : ''}${info.roots && cacheWorthy(file) ? ` · STEP 부품(루트) ${info.roots}개` : ''}${info.slow?.ms > 5000 ? ` · 가장 오래 걸린 부품 변환 ${stepTimingText({ transfer: info.slow.ms }).replace('형상 변환 ', '')}` : ''}${slowTip(m.data.timing, info)}`}`;
+      const after = () => `${m.data.relaxed ? ` · 큰 파일이라 메시 간격을 ${m.data.relaxed.linDefl} mm 로 넓힘(곡면 값이 조금 달라질 수 있음)` : ''}${info.cached ? ` · 저장해 둔 변환 결과로 엶${m.data.timing ? `(처음 불러올 때 ${stepTimingText(m.data.timing)})` : ''}` : `${ov ? ` · 걸린 시간: ${stepTimingText(m.data.timing)}` : ''}${info.fast ? ' · 대용량 고속 엔진으로 읽음' : info.cut ? ` · 부품 단위 ${info.workers}조각으로 나눠 읽음(모양이 이상하면 관리자 모드의 파일 › 가져오기 › 기구 STEP, 통째로)` : info.noSplit ? ' · 나누지 않고 읽음' : ''}${info.roots && cacheWorthy(file) ? ` · STEP 부품(루트) ${info.roots}개` : ''}${info.slow?.ms > 5000 ? ` · 가장 오래 걸린 부품 변환 ${stepTimingText({ transfer: info.slow.ms }).replace('형상 변환 ', '')}` : ''}${slowTip(m.data.timing, info)}`}`;
       // 다음에 같은 파일을 바로 열 수 있게 저장(큰 파일만) — 화면 준비와 따로
       const keep = () => { if (!info.cached && cacheWorthy(file) && m.data.prep?.bvh) stepCachePut(ck, { prep: m.data.prep, relaxed: m.data.relaxed ?? null, timing: m.data.timing ?? null, info }).catch(() => {}); };
       const tris = () => { const n = m.data.parts.reduce((s, p) => s + p.triangles.length / 3, 0); return n >= 1e4 ? `${Math.round(n / 1e4)}만` : `${Math.max(1, Math.round(n / 1e3))}천`; };   // 작은 도면이 '0만' 으로 보이지 않게
@@ -977,6 +965,7 @@ function applyProjectText(text) {
 function importJson(e) {   // 파일 API 가 없는 브라우저 — 이름만 표시, 저장은 다운로드
   const f = e.target.files[0]; if (!f) return;
   e.target.value = '';
+  if (/\.(stp|step)$/i.test(f.name)) { openStepFile(f); return; }   // 열기… = STEP 도
   openProjectFile(f).then(() => projFile?.opened(f.name)).catch((x) => alert(`프로젝트 열기 실패: ${x?.message ?? x}`));
 }
 // 통합 프로젝트 파일(.uds, 2026-11-12) — 프로젝트 + 기구·LED STEP 원본. 옛 .json = 프로젝트만(STEP 은 따로 다시 불러옴)
@@ -1037,6 +1026,12 @@ async function openProjectFile(f) {
   const next = (k) => { stepReading = { name: mech[k].name, size: mech[k].size }; renderPendingBanner(); importMech3d(mech[k], ledNow, { onMore: () => next(k + 1), worker: sw }); };   // 여러 파일 = 저장 순서대로
   next(0);
 }
+// 열기…로 고른 기구 STEP(2026-12-14) — 도면이 열려 있으면 닫고 이 STEP 으로 새로 시작(부품 추가 = 가져오기 › 기구 STEP)
+function openStepFile(f) {
+  if ((spec.mech3d || spec.mech3dPending) && !confirm(`지금 프로젝트를 닫고 '${f.name}' 로 새로 시작할까요?\n(지금 도면에 부품을 더하려면 파일 › 가져오기 › 기구 STEP)\n파일로 저장하지 않은 작업은 사라집니다`)) return;
+  projFile?.clear(); m3app.setFileResults(null); m3app.unmount(); spec.mech3d = null; spec.mech3dPending = null; spec.mode = 'mech3d'; persist(); applyMode();
+  importMech3d(f);
+}
 async function openProject() {
   try { if (await projFile.open()) return; } catch (x) { alert(`프로젝트 열기 실패: ${x?.message ?? x}`); return; }
   $('#file-import').click();
@@ -1055,9 +1050,10 @@ function renderProjFile(st) {
 }
 function setupProjectFile() {
   const mechName = () => String(spec?.mech3d?.name ?? spec?.mech3dPending?.name ?? 'uds-project').replace(/\.(stp|step)$/i, '');
-  projFile = createProjectFile({ getText: () => projectText(), onOpen: (f) => openProjectFile(f), read: (f) => f, pack: packProject, extra: () => `${sourcesKey(spec)}|${m3app.resultsStamp()}`, onState: renderProjFile, suggest: () => `${mechName()}.uds`, download: downloadJson });
+  projFile = createProjectFile({ getText: () => projectText(), onOpen: (f) => openProjectFile(f), onOther: (f) => openStepFile(f), read: (f) => f, pack: packProject, extra: () => `${sourcesKey(spec)}|${m3app.resultsStamp()}`, onState: renderProjFile, suggest: () => `${mechName()}.uds`, download: downloadJson });
   onStepSourcesChange(() => projFile?.touched());   // STEP 원본 압축이 끝나면 통합 파일에도
   window.addEventListener('keydown', (e) => {   // 어느 칸에 있어도(브라우저의 페이지 저장 대신)
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyO') { e.preventDefault(); openProject(); return; }   // 파일 › 열기…(2026-12-14)
     if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyS') return;
     e.preventDefault(); m3app.flush();
     if (e.shiftKey) projFile.saveAs(); else projFile.save();

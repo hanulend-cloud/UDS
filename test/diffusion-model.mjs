@@ -52,10 +52,10 @@ const table = loadTable();
   const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const block = (label) => { const i = main.indexOf(`{ label: '${label}', items: [`); return i < 0 ? '' : main.slice(i, main.indexOf('] },', i)); };
   // 2026-11-24 사용자: 상단 메뉴 단순화 — 개발자 메뉴를 설정 맨 아래로 합침(7 → 6개), 관리자 항목은 관리자 모드에서만, 긴 이름 = 툴팁
-  const set = block('설정'), file = block('파일');
+  const set = block('설정'), file = fs.readFileSync(new URL('../src/ui/file-menu.js', import.meta.url), 'utf8');   // 파일 메뉴 = file-menu.js(2026-12-14 정리)
   ok(!main.includes("label: '개발자'") && set.includes("id: 'admin'") && set.includes("id: 'mat-db'") && set.includes("id: 'mie-model'"), '개발자 메뉴 → 설정 맨 아래(관리자 모드 · 소재 DB 관리 · 확산 모델)');
-  ok(/id: 'mat-db'[^}]*hidden: \(\) => !isAdmin\(\)/.test(set) && /id: 'mat-export'[^}]*hidden: \(\) => !isAdmin\(\)/.test(file) && /id: 'mat-import'[^}]*hidden: \(\) => !isAdmin\(\)/.test(file), '관리자 항목 = 관리자 모드에서만 보임');
-  const labels = [...main.matchAll(/\{ id: '[^']+', label: '([^']+)'/g)].map((m) => m[1]);
+  ok(/id: 'mat-db'[^}]*hidden: \(\) => !isAdmin\(\)/.test(set) && /id: 'mat-export'[^}]*hidden: notAdmin/.test(file) && /id: 'mat-import'[^}]*hidden: notAdmin/.test(file) && /const notAdmin = \(\) => !admin\(\)/.test(file), '관리자 항목 = 관리자 모드에서만 보임');
+  const labels = [...(main + file).matchAll(/\{ id: '[^']+', label: '([^']+)'/g)].map((m) => m[1]);
   ok(labels.length > 30 && labels.every((l) => !/ — |\(.*\)\s*…?$/.test(l) || /\((XY|XZ|YZ)\)$/.test(l)), `메뉴 이름에 괄호·대시 설명 없음(평면 XY 등 축 표시는 남김): ${labels.filter((l) => / — |\(.*\)\s*…?$/.test(l)).join(' | ')}`);
   ok(/id: 'sym', label: '대칭 영역 검토', tip: '[^']*최종 판정은 전체 영역/.test(set), '설명은 툴팁(tip)으로');
   const { menuHtml } = await import('../src/ui/menubar.js');

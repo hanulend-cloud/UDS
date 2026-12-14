@@ -10,7 +10,7 @@ export const PERSIST_TAGS = new Set(['material', 'light', 'observe', 'target', '
 export function physicsKey(M) {
   if (!M) return '';
   const { name, viewState, groups, parts, ...rest } = M;
-  return JSON.stringify({ ...rest, parts: (parts ?? []).map(({ name: _n, ...p }) => p) });
+  return JSON.stringify({ ...rest, parts: (parts ?? []).map(({ name: _n, matFirst: _f, matAuto: _a, matKeep: _k, ...p }) => p) });   // 소재 기록(처음 값·자동·유지 표시, 2026-12-14)은 계산과 무관
 }
 export function initialSession() {
   return {
@@ -40,7 +40,7 @@ function restoreView(S, vs, nParts) {
   const idx = (a, max = Infinity) => (Array.isArray(a) ? a.filter((v) => Number.isInteger(v) && v >= 0 && v < max) : []);
   S.hidden = idx(vs.hidden, nParts ?? Infinity); S.hideLeds = vs.hideLeds === true; S.hiddenLeds = idx(vs.hiddenLeds); S.hidePcb = vs.hidePcb === true;
 }
-export function createStore(mspec, { persist = () => {}, delay = 300, timers = globalThis } = {}) {
+export function createStore(mspec, { persist = () => {}, delay = 300, timers = globalThis, normalize = null } = {}) {   // normalize(mspec, tag) = 알림 전 정리(같은 되돌리기 칸, 2026-12-14)
   const subs = new Set();
   let t = null, disposed = false;
   // 저장 오류·구독자 오류는 삼키고 기록만 — 한 곳의 실패가 다른 구독자·update 호출자를 막지 않게
@@ -59,6 +59,7 @@ export function createStore(mspec, { persist = () => {}, delay = 300, timers = g
       if (!TAGS.includes(tag)) throw new Error(`알 수 없는 변경 태그: ${tag}`);
       if (disposed) return;
       if (fn) fn(store.mspec, store.session);
+      if (normalize) { try { normalize(store.mspec, tag); } catch (e) { console.error('[m3 store] 정리 오류', e); } }
       if (syncView() || PERSIST_TAGS.has(tag)) schedule();
       for (const f of [...subs]) { try { f(tag); } catch (e) { console.error('[m3 store] 구독자 오류', e); } }
     },

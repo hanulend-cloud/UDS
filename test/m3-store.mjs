@@ -67,5 +67,9 @@ st.dispose(); await T.advance(1000); ok(saved === 3, 'dispose → 남은 저장 
 { const M = { name: 'a', parts: [{ name: 'p1', material: { kind: 'milky', milky: 7.65 }, shapeMod: null }], light: { kind: 'step' }, observe: { quality: 'high', targetNoise: 0.02 }, contacts: [], viewState: { hidden: [0] }, groups: [{ id: 'g' }] };
   const k = physicsKey(M), C = (f) => { const x = JSON.parse(JSON.stringify(M)); f(x); return physicsKey(x); };
   ok(C((x) => { x.name = 'b'; x.parts[0].name = 'q'; x.viewState = null; x.groups = []; }) === k, '이름·숨김·그룹만 바뀜 = 같은 설계');
-  ok(C((x) => { x.parts[0].material.milky = 7.7; }) !== k && C((x) => { x.observe.quality = 'low'; }) !== k && C((x) => { x.light.kind = 'manual'; }) !== k && C((x) => { x.parts[0].shapeMod = { dt: 1 }; }) !== k, 'Milky·화질·광원·형상이 바뀌면 다른 설계'); }
+  ok(C((x) => { x.parts[0].material.milky = 7.7; }) !== k && C((x) => { x.observe.quality = 'low'; }) !== k && C((x) => { x.light.kind = 'manual'; }) !== k && C((x) => { x.parts[0].shapeMod = { dt: 1 }; }) !== k, 'Milky·화질·광원·형상이 바뀌면 다른 설계');
+  ok(C((x) => { x.parts[0].matFirst = { kind: 'milky', milky: 3 }; x.parts[0].matAuto = true; x.parts[0].matKeep = true; }) === k, '소재 기록(처음 값·자동·유지 표시)만 바뀜 = 같은 설계(2026-12-14)'); }
+{ const M = { parts: [{ material: { kind: 'milky' } }] }, seen = []; const st = createStore(M, { normalize: (m, tag) => { seen.push(tag); m.parts[0].n = (m.parts[0].n ?? 0) + 1; } });
+  let at = null; st.subscribe(() => { at = M.parts[0].n; }); st.update('material'); st.update('session');
+  ok(seen.join() === 'material,session' && at === 2, '정리(normalize) = 알림 전에 매번(2026-12-14)'); }
 done();

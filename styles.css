@@ -539,6 +539,7 @@ main:has(#m3-start:not([hidden])) { grid-template-rows: minmax(0, 1fr); }
 .mb-chk { width: 14px; text-align: center; color: var(--ui-acc); flex: none; }
 .mb-lbl { flex: 1; }
 .mb-key { color: var(--ui-mut); font-size: 11.5px; margin-left: 16px; }
+.mb-arr { margin-left: 16px; font-size: 15px; line-height: 1; color: var(--ui-text); }   /* 하위 메뉴 표시(2026-12-14) */
 .mb-sep { height: 1px; background: var(--ui-line); margin: 4px 2px; }
 
 /* 3D 화면 좌·우 창 폭 조절(src/ui/m3/splitter.js) — 넓은 화면에서만 */
@@ -564,6 +565,7 @@ main:has(#m3-start:not([hidden])) { grid-template-rows: minmax(0, 1fr); }
 .m3-big-in.min .m3-big-hd { margin-bottom: 0; border-bottom: 0; }
 .m3-big-in.min .m3-big-grid, .m3-big-in.min .m3-big-q { display: none; }
 header:has(.mb-drop) { z-index: 80; }   /* 메뉴를 펼치면 떠 있는 창 위로 */
+.mb-sub { position: relative; display: flex; flex-direction: column; } .mb-subhd { width: 100%; } .mb-subdrop { display: none; top: -5px; left: calc(100% - 2px); } .mb-sub:hover > .mb-subdrop, .mb-sub:focus-within > .mb-subdrop { display: flex; } .mb-sub:hover > .mb-subhd, .mb-sub:focus-within > .mb-subhd { background: var(--ui-hover, rgba(127,127,127,.12)); }   /* 하위 메뉴 ▸ (2026-12-14 파일 메뉴 정리) */
 .od-path-note { font-size: 11px; margin-top: 2px; }
 .m3-big-sp { flex: 1; }
 .m3-big-eq { font-size: 12.5px; display: flex; gap: 4px; align-items: center; }
@@ -1699,6 +1701,7 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .m3-reshead .m3-verdict { margin-left: 0; padding: 1px 8px; font-size: 11.5px; }
 .m3-reshead .m3-next { min-height: 22px; padding: 0 8px; font-size: 11.5px; }
 .m3-unk { display: inline-block; margin-left: 4px; padding: 0 4px; border: 1px dashed currentColor; border-radius: 2px; font-size: 10px; font-weight: 700; line-height: 14px; vertical-align: middle; cursor: pointer; }   /* 밝기 미확인(광속 미입력, 2026-12-14) */
+.m3-cadchg .zoom-modal-inner { color: #1f2937; } .m3-cctab { border-collapse: collapse; font-size: 12px; } .m3-cctab th, .m3-cctab td { border-bottom: 1px solid var(--line, #ddd); padding: 3px 10px; text-align: left; white-space: nowrap; }   /* CAD 변경표(2026-12-14) */
 .m3-dash { gap: 3px; }
 /* 카드 = 길이 | 폭 | (광량 / 광효율 위아래) — 이름·값 한 줄, 목표 줄 한 줄(… 줄임 · 마우스 = 전체) */
 .m3-reshead .m3-sum { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 4px; }

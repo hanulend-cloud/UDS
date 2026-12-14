@@ -9,6 +9,7 @@ import { reportError } from '../error-log.js';
 import { ledChange, ledDeltaText, ledDeltaXYZ, pitchOf } from './led-change.js';
 import { installCommitInputs } from './commit-input.js';
 import { createHistory } from './history.js';
+import { cadChangeRows, cadChangeTxt, stampMatFirst } from './cad-change.js';
 import { mountSplit, mountColSplit } from './pane-split.js';
 import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, findPcbParts } from '../../engine/mech3d/led-detect.js';
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
@@ -131,6 +132,7 @@ export function command(id) {
     case 'auto': adSetOpen(true); break;
     case 'export-mech': exportMechStep(); break;
     case 'export-led': exportLedStep(); break;
+    case 'cad-change': openCadChange(); break;
     case 'undo': histStep('undo'); break;
     case 'redo': histStep('redo'); break;
     default: return false;
@@ -233,7 +235,8 @@ export async function mount(ctx) {
   const pool = getPool(ctx);
   pool.setDb(ctx.dbLists()); pool.warm();   // 첫 작업 전에 Worker 를 띄워 L2 표를 적재(이미 떠 있으면 소재 DB 만 갱신)
   applyPartMods(ctx.mspec.parts);   // 저장된 부품 크기·위치 조절을 장면에 반영
-  const store = createStore(ctx.mspec, { persist: ctx.persist });
+  const store = createStore(ctx.mspec, { persist: ctx.persist, normalize: (m, tag) => { if (tag === 'material') stampMatFirst(m.parts); } });   // 처음 지정한 소재 기억(CAD 변경표, 2026-12-14)
+  stampMatFirst(ctx.mspec.parts);
   L.resetLedCaches();
   rebuildMechLight(ctx.mspec);   // 도면 광원: 메쉬가 없으면(저장소 비워짐) 기구 도면에서 다시 복사
   const v0 = L.validateLedStep(ctx.mspec, store.session);   // main.js:982 의 시작 시 검증을 여기서
@@ -556,7 +559,7 @@ function onCalc(snap) {
   keepSimResult(snap);
   restoreAdFromFile();
   if (previewCheck(snap)) return;   // 미리보기 켜기·끄기 = 새로 계산(이 결과는 버림)
-  A.results.update({ snap, calcMode: A.calcMode ?? 'auto', observe: M.observe, message: guidance(snap) || autoMilkyNote(M), shape: shapeFor(S.line, snap?.G), leds: ledSW(M, S.line), ledsOrig: (() => { const c = ledChangeNow(M, S.line); return c?.changed ? c.orig : []; })(), leak: leakText(A.checks.leak, partNames(M.parts)) });
+  A.results.update({ snap, calcMode: A.calcMode ?? 'auto', observe: M.observe, message: guidance(snap), shape: shapeFor(S.line, snap?.G), leds: ledSW(M, S.line), ledsOrig: (() => { const c = ledChangeNow(M, S.line); return c?.changed ? c.orig : []; })(), leak: leakText(A.checks.leak, partNames(M.parts)) });
   A.simDash?.sample(snap, snap.etaNoise ?? snap.targetNoise ?? M.observe.targetNoise ?? 0.01, M.observe, partNames(M.parts), M.parts.length, !!adState().running, M.parts.flatMap((p, i) => (isUntraced(p) ? [i] : [])));
   drawLightPaths();
   adDetectPath();
@@ -606,8 +609,6 @@ function rerunGeomChecks() {
   renderMarkers(); renderStatus();
   autoMilkyOnPath(rt, M, emitters);
 }
-// 자동 Milky 3.0 부품이 남아 있는 동안 결과 칸 안내(2026-12-14) — 다음에 할 일 = 실제 소재 고르기. 사용자가 소재를 고르면 사라짐
-function autoMilkyNote(M) { const ix = M.parts.map((p, i) => (p.matAuto ? i : -1)).filter((i) => i >= 0); return ix.length ? `${ix.map((i) => partName(M.parts, i)).join(', ')} = 자동 Milky 3.0(광경로 위 불투명 부품) — 실제 소재를 부품 속성에서 고르세요 · 원래대로 = Ctrl+Z` : ''; }
 // 광경로 위 불투명 부품 = Milky 3.0 자동(2026-12-14 사용자 — 도면을 처음 불러오면 모두 불투명이라 빛이 관측면에 못 가고, 어느 부품을 바꿀지 모름).
 // LED·관측면이 있을 때 LED→관측 부품 직선이 지나는 불투명 부품만(투명으로 정해진 부품·PCB·사용자가 불투명으로 고른 부품은 그대로). 몰래 바꾸지 않게 상단 알림 + Ctrl+Z
 function autoMilkyOnPath(rt, M, emitters) {
@@ -620,7 +621,7 @@ function autoMilkyOnPath(rt, M, emitters) {
     A.store.update('material', (m, x) => {
       const done = tg.filter((i) => m.parts[i]?.material?.kind === 'opaque' && !m.parts[i].matKeep), names = done.map((i) => partName(m.parts, i)).join(', ');   // 이름 = 바꾸기 전
       for (const i of done) m.parts[i] = autoMilkyPart(m.parts[i]);
-      if (done.length) x.status = `광경로 위 불투명 부품 ${done.length}개를 Milky 3.0 으로 바꿈 — ${names} · 원래대로 = Ctrl+Z(편집 › 되돌리기) · 소재는 부품 속성에서 바꿀 수 있음`;
+      if (done.length) x.status = `자동 Milky 3.0: ${names} (광경로 위 불투명) · 되돌리기 Ctrl+Z · 실제 소재는 부품 속성에서`;   // 화면 아래 알림 줄(2026-12-14 사용자: 결과 칸이 아니라 하단에)
     });
   }, 0);
 }
@@ -2120,6 +2121,30 @@ const pct1 = (v) => Math.round(v * 1000) / 10;
 function downloadText(name, text, type) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+// CAD 변경표 창(파일 메뉴, 2026-12-14 기구설계자 검토 3-1) — 원래 도면 대비 바뀐 값. 원본 CAD 에 옮겨 반영하도록 TXT 저장
+function cadChangeNow() {
+  const M = A.store.mspec, rt = getMech3d();
+  const size0 = M.parts.map((_, i) => { const P = rt?.raw?.parts[i]?.positions; if (!P) return null; const b = bounds(P); return [0, 1, 2].map((k) => b[k + 3] - b[k]); });
+  let led = null; try { led = ledChangeNow(); } catch { led = null; }
+  return cadChangeRows({ parts: M.parts.map((p, i) => ({ ...p, name: partName(M.parts, i) })), size0, led });
+}
+const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function openCadChange() {
+  if (!A) return;
+  document.querySelector('.m3-cadchg')?.remove();
+  const rows = cadChangeNow(), name = stepBase(A.store.mspec.name, 'design');
+  const dlg = document.createElement('div');
+  dlg.className = 'zoom-modal m3-fitdlg m3-cadchg';
+  dlg.innerHTML = `<div class="zoom-modal-inner" role="dialog" aria-modal="true" aria-label="CAD 변경표">
+    <div class="zoom-modal-hd"><span>CAD 변경표 <span class="mut" title="소재 = 처음 지정한 값 대비 · 형상 변경은 STEP 내보내기로 확인">원래 도면 대비 — 원본 CAD 에 옮겨 반영</span></span><span><button data-cc-txt${rows.length ? '' : ' disabled'} title="탭 구분 TXT — 엑셀: 데이터 › 텍스트/CSV · UTF-8 · 탭">TXT 저장</button> <button data-cc-close>✕ 닫기</button></span></div>
+    <div class="m3-fitdlg-body">${rows.length ? `<table class="m3-cctab"><thead><tr><th>부품</th><th>항목</th><th>원래</th><th>지금</th><th>변경량</th></tr></thead><tbody>${rows.map((r) => `<tr>${[r.part, r.item, r.orig, r.cur, r.delta].map((v) => `<td>${escH(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="mut">원래 도면 대비 바뀐 것이 없습니다.</div>'}</div></div>`;
+  document.body.appendChild(dlg);
+  const onKey = (ev) => { if (ev.key === 'Escape') close(); };
+  const close = () => { dlg.remove(); document.removeEventListener('keydown', onKey); };
+  document.addEventListener('keydown', onKey);
+  dlg.querySelector('[data-cc-close]').onclick = close;
+  dlg.querySelector('[data-cc-txt]').onclick = () => { downloadText(`${name}-CAD변경표.txt`, cadChangeTxt(rows, name), 'text/plain;charset=utf-8'); setStatus(`CAD 변경표 ${rows.length}줄을 TXT 로 저장`); };
 }
 // 확산 모델 (Mie) 창(설정 메뉴 맨 아래) — 보기 전용. 부품 두께 = 메시 외곽 크기의 최솟값(부품 속성 요약과 같은 근사)
 function diffusionCtx() {

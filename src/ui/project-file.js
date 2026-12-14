@@ -6,6 +6,7 @@
 const UDS = { description: 'UDS 프로젝트 (도면 포함)', accept: { 'application/octet-stream': ['.uds'] } };
 const SAVE_TYPES = [UDS], OPEN_TYPES = [UDS, { description: 'UDS 프로젝트 (옛 JSON · 도면 없음)', accept: { 'application/json': ['.json'] } }];
 const isUds = (n) => /\.uds$/i.test(n ?? '');
+const STEP_TYPE = { description: '기구 STEP 도면', accept: { 'application/step': ['.stp', '.step'] } }, isStep = (n) => /\.(stp|step)$/i.test(n ?? '');   // 열기 하나로 STEP 도(onOther, 2026-12-14)
 const asUds = (n) => (isUds(n) ? n : `${String(n).replace(/\.json$/i, '')}.uds`);
 const isAbort = (e) => e?.name === 'AbortError';
 // 번호 이름(2026-11-22 사용자) — ring.uds → ring_1.uds → ring_2.uds. 끝의 _숫자(1~3자리)만 번호로 봄(ring_2026 같은 날짜는 그대로 두고 _1 을 붙임)
@@ -22,7 +23,7 @@ function handleDb() {
 
 // pack(text, name) = 실제로 쓸 내용(통합 파일이면 Blob) · extra() = 바뀜 비교에 더할 값(도면 목록) · read(file) = 연 파일을 onOpen 에 넘길 값
 // getText() = 저장할 내용, onOpen(text, name) = 연 파일 적용(실패면 던짐), onState(state) = 표시 갱신, suggest() = 저장 창의 기본 이름
-export function createProjectFile({ getText, onOpen, onState = () => {}, suggest = () => 'uds-project.uds', pack = async (t) => t, extra = () => '', read = (f) => f.text(), delay = 1000, win = globalThis, timers = globalThis, store = null, download = null, ask = null }) {
+export function createProjectFile({ getText, onOpen, onOther = null, onState = () => {}, suggest = () => 'uds-project.uds', pack = async (t) => t, extra = () => '', read = (f) => f.text(), delay = 1000, win = globalThis, timers = globalThis, store = null, download = null, ask = null }) {
   const db = store ?? (typeof indexedDB !== 'undefined' ? handleDb() : null);
   const S = { name: null, hasFile: false, perm: 'none', saving: false, savedAt: null, browserAt: null, err: '', missing: [] };
   let handle = null, lastText = null, t = null, again = false;
@@ -100,7 +101,8 @@ export function createProjectFile({ getText, onOpen, onState = () => {}, suggest
     async open() {
       if (!win.showOpenFilePicker) return false;
       let h;
-      try { [h] = await win.showOpenFilePicker({ types: OPEN_TYPES, multiple: false }); } catch (e) { if (isAbort(e)) return true; S.err = e?.message ?? String(e); emit(); return true; }
+      try { [h] = await win.showOpenFilePicker({ types: onOther ? [{ description: '프로젝트 · STEP', accept: { 'application/octet-stream': ['.uds', '.json', '.stp', '.step'] } }, ...OPEN_TYPES, STEP_TYPE] : OPEN_TYPES, multiple: false }); } catch (e) { if (isAbort(e)) return true; S.err = e?.message ?? String(e); emit(); return true; }
+      if (onOther && isStep(h.name)) { await onOther(await h.getFile(), h.name); return true; }   // STEP = 프로젝트 파일이 아님 — 연결하지 않음
       await onOpen(await read(await h.getFile()), h.name);
       if (t != null) { timers.clearTimeout(t); t = null; }
       if (!isUds(h.name)) { api.opened(h.name); return true; }   // 옛 .json = 열기만 — 저장하면 같은 이름 .uds 로

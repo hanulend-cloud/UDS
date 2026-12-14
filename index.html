@@ -25,7 +25,7 @@
       <button type="button" id="hd-theme" class="hd-theme"></button>
     </div>
     <!-- 메뉴가 쓰는 파일 선택(숨김) -->
-    <input type="file" id="file-import" accept=".uds,application/json,.json" hidden />
+    <input type="file" id="file-import" accept=".uds,application/json,.json,.stp,.step" hidden />
     <input type="file" id="file-materials" accept="application/json,.json" hidden />
     <input type="file" id="file-mech3d" accept=".stp,.step" hidden />
     <input type="file" id="file-led" accept=".stp,.step" hidden />
@@ -120,15 +120,15 @@
         <div class="m3-start-two">
           <button type="button" id="btn-blank-project" class="m3-start-opt">
             <b>새 프로젝트</b>
-            <span>빈 화면에서 시작 — 파일 › 3D 기구 STEP Import 로 도면 추가</span>
+            <span>빈 화면에서 시작 — 파일 › 가져오기 › 기구 STEP 으로 도면 추가</span>
           </button>
           <label class="m3-start-opt">
-            <b>기존 파일 불러오기</b>
+            <b>열기</b>
             <span>프로젝트(.uds·.json) 또는 기구 STEP(.stp·.step)</span>
             <input type="file" id="file-mech3d-start" accept=".uds,.json,.stp,.step" hidden />
           </label>
           <button type="button" id="btn-sample-project" class="m3-start-opt">
-            <b>예제 불러오기</b>
+            <b>예제 열기</b>
             <span>평판 1열·2열 · 링 · 휜 확산판 중 고르기</span>
           </button>
         </div>

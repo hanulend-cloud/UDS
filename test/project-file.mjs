@@ -84,4 +84,9 @@ const memStore = () => { let v = null; return { get: async () => v, put: async (
   miss = []; P.touched(); await tm.run(); ok(H.text === 'PK:p' && !P.state().missing?.length && !P.state().err, '도면을 지정하면 다시 저장');
   let dl = null; miss = ['x.stp']; const D = createProjectFile({ getText: () => 't', pack, win: {}, timers: timers(), store: memStore(), download: (t) => { dl = t; }, ask: (d) => d, suggest: () => 'a.uds' });
   ok(!(await D.saveAs()) && dl === null && D.state().missing?.join() === 'x.stp', '다운로드 저장도 도면 없으면 안 함'); }
+{ // 열기 하나로 STEP 도(2026-12-14 파일 메뉴 정리) — onOther 가 있으면 창에 .stp·.step, 고르면 onOther(파일)·연결 안 함
+  let other = null, opened = null, types = null; const S = fakeHandle('도면.stp', 'ISO-10303');
+  const P = createProjectFile({ getText: () => 't', win: { showOpenFilePicker: async (o) => { types = o.types; return [S]; } }, timers: timers(), store: memStore(), onOpen: async (t) => { opened = t; }, onOther: async (f, n) => { other = n; } });
+  ok(await P.open() && other === '도면.stp' && opened === null && P.state().name === null, 'STEP 열기 = onOther · 프로젝트 연결 없음');
+  ok(types.some((t) => Object.values(t.accept).flat().includes('.stp')), '열기 창 = STEP 포함'); }
 process.exitCode = fail ? 1 : 0;
