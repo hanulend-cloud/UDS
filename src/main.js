@@ -38,7 +38,7 @@ import { createProjectFile, projectFileLabel } from './ui/project-file.js';
 import { isBundle, unpackBundle } from './ui/project-bundle.js';
 import { pendingBanner, bundleReading } from './ui/pending-banner.js';
 import { NO_SERVER, fetchFailText } from './ui/fetch-fail.js';
-import { pickSources, sourcesKey, keepStepSource, loadStepSources, onStepSourcesChange, bundleProject, setStepSourcePins } from './ui/step-sources.js';
+import { pickSources, stepSourceTexts, sourcesKey, keepStepSource, loadStepSources, onStepSourcesChange, bundleProject, setStepSourcePins } from './ui/step-sources.js';
 import { createTabLock, openChannel } from './ui/tab-lock.js';
 import { readTheme, applyPageTheme, themeButton } from './ui/theme.js';
 // 화면 전체 테마를 3D 화면이 뜨기 전에 먼저 적용(상단 바가 깜빡이지 않게)
@@ -386,7 +386,7 @@ async function fetchExamples() { const r = await fetch('examples/index.json', { 
 let reflectDb = null;   // 반사 소재 DB — 시작 시 불러옴
 function m3ctx() {
   return {
-    mspec: spec.mech3d, persist, canSave: () => tabLock.canWrite(), dbLists, materialDb, reflectDb: () => reflectDb, l2Table: () => l2State().table, l2Raw, milkyFromMusR,
+    mspec: spec.mech3d, persist, canSave: () => tabLock.canWrite(), stepTexts: (role) => stepSourceTexts(spec, role), dbLists, materialDb, reflectDb: () => reflectDb, l2Table: () => l2State().table, l2Raw, milkyFromMusR,
     onImportMech3d: importMech3d,
     onMaterialDbChanged: () => { solver?.postMessage({ type: 'db', db: dbLists() }); markSoloReset(); },   // 3D 실측 맞춤 대화상자에서 실측소재 DB 가 바뀜 → 평판 solver 도
   };

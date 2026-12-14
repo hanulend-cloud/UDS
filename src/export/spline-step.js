@@ -6,7 +6,12 @@ import { meshToStepText } from './mesh-step.js';
 export const SPLINE_FAIL_NOTE = '곡면 맞춤 실패 — 삼각형으로 내보냄';
 
 // { frame:{u,v,d}, rect:[x0,x1,y0,y1], zTop, grid:{ nx, ny, x0, dx, y0, dy, z: 아랫면 z (관측 좌표, z[j·nx+i]) } }
-export function splineToStepText(oc, { frame: F, rect: [x0, x1, y0, y1], zTop, grid: G }) {
+export function splineToStepText(oc, spline) {
+  const w = splineToShape(oc, spline);
+  try { return shapesToStepText(oc, [w]); } finally { w.delete(); }
+}
+// 같은 곡면 솔리드(월드 좌표)를 OCC 모양으로 — 여러 부품을 한 파일로 내보낼 때(brep-step.js, 2026-12-14). 호출자가 delete
+export function splineToShape(oc, { frame: F, rect: [x0, x1, y0, y1], zTop, grid: G }) {
   const { nx, ny, z } = G;
   if (!(nx >= 4 && ny >= 4) || z.length !== nx * ny || !z.every(Number.isFinite)) throw new Error('곡면 격자 이상');
   let zMin = Infinity; for (const v of z) zMin = Math.min(zMin, v);
@@ -33,8 +38,8 @@ export function splineToStepText(oc, { frame: F, rect: [x0, x1, y0, y1], zTop, g
     // 관측 → 월드: world = x·u + y·v + z·d (u,v,d 오른손 정규직교)
     const tr = keep(new oc.gp_Trsf_1()), { u, v, d } = F;
     tr.SetValues(u[0], v[0], d[0], 0, u[1], v[1], d[1], 0, u[2], v[2], d[2], 0);
-    const xf = keep(new oc.BRepBuilderAPI_Transform_2(solids[0], tr, true)), world = keep(xf.Shape());
-    return shapesToStepText(oc, [world]);
+    const xf = keep(new oc.BRepBuilderAPI_Transform_2(solids[0], tr, true));
+    return xf.Shape();   // 돌려주는 모양은 지우지 않음
   } finally { for (const o of del.reverse()) try { o.delete(); } catch { /* 이미 지움 */ } }
 }
 

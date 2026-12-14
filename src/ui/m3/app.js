@@ -10,6 +10,7 @@ import { ledChange, ledDeltaText, ledDeltaXYZ, pitchOf } from './led-change.js';
 import { installCommitInputs } from './commit-input.js';
 import { createHistory } from './history.js';
 import { cadChangeRows, cadChangeTxt, stampMatFirst } from './cad-change.js';
+import { translationOf, stepHowNote } from '../../export/brep-match.js';
 import { mountSplit, mountColSplit } from './pane-split.js';
 import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, findPcbParts } from '../../engine/mech3d/led-detect.js';
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
@@ -148,36 +149,52 @@ export function toggleTheme() {
   if (b) { b.click(); return; }
   const t = nextTheme(theme()); try { localStorage.setItem(THEME_KEY, t); } catch {} applyPageTheme(document, t);
 }
-// 3D 기구 STEP 내보내기 — 지금 부품 메쉬(크기·위치·형상 수정 반영)를 부품마다 솔리드로(삼각형 근사 — 수정 안 한 부품은 원본 STEP 이 더 정확)
+// 3D 기구·LED STEP 내보내기 — 부품마다 가장 정확한 모양으로 한 파일(src/export/brep-step.js)
 let mechStepBusy = false;
 const stepBase = (n, d) => String(n ?? d).replace(/\.(stp|step)$/i, '').replace(/[/\\:*?"<>|]/g, '_');
-function exportMechStep() {
+// 원본 곡면(2026-12-14 3-2): 바꾸지 않은 부품 = 원본 STEP 솔리드 · 크기·위치 = 원본 + 정확한 변환 · 형상 = B-스플라인 맞춤 · 나머지 = 삼각형(완료 알림에 이름)
+const boxInfo = (m) => { const b = bounds(m.positions); return { lo: [b[0], b[1], b[2]], hi: [b[3], b[4], b[5]], center: [0, 1, 2].map((k) => (b[k] + b[k + 3]) / 2) }; };
+async function exportMechStep() {
   const rt = getMech3d();
-  if (!rt) return;
-  exportParts(rt.parts, '3D 기구', stepBase(A.store.mspec.name, 'mech'));
+  if (!rt || mechStepBusy) return;
+  const M = A.store.mspec;
+  const parts = rt.parts.map((m, i) => {
+    const raw = rt.raw?.parts?.[i], p = M.parts[i], xf = isIdentityXform(p?.xform) ? null : p.xform, info = raw ? boxInfo(raw) : {};
+    let spline = null;
+    if (raw && p?.shapeMod) { const base = xf ? scaleMoveMesh(raw, xf, info.center) : raw; try { spline = splineInput(base, heightsFor(base, p.shapeMod.frame, p.shapeMod.cell), p.shapeMod); } catch { /* 삼각형으로 */ } }
+    return { src: raw ? { volume: raw.volume ?? null, lo: info.lo, hi: info.hi } : null, center: info.center, xform: xf, spline, mesh: { positions: m.positions, triangles: m.triangles } };
+  });
+  let sources = []; try { sources = ((await A.ctx.stepTexts?.('mech')) ?? []).filter(Boolean); } catch { sources = []; }
+  exportBrep({ sources, parts }, '3D 기구', stepBase(M.name, 'mech'), partNames(M.parts));
 }
-// LED STEP Export — 지금 배치(옮기기·개수 편집 반영)의 PCB·LED 를 도면 좌표 그대로
-export const canExportLed = () => !!A && A.store.mspec.light.kind === 'step' && !!getLedMesh();
-function exportLedStep() {
-  if (!canExportLed()) return;
-  const M = A.store.mspec, parts = L.stepLayout(M, A.store.session.line)?.parts?.filter(Boolean) ?? [];
-  if (!parts.length) { setStatus('내보낼 LED 가 없음'); return; }
-  exportParts(parts, 'LED', `${stepBase(M.light.step?.name, 'led')}-layout`);
-}
-function exportParts(parts, label, name) {
+function exportBrep(data, label, name, names) {
   if (mechStepBusy) return;
-  const nTri = parts.reduce((t, p) => t + p.triangles.length / 3, 0);
-  const w = new Worker(new URL('../../export/assembly-step-worker.js', import.meta.url), { type: 'module' });
+  const w = new Worker(new URL('../../export/brep-step-worker.js', import.meta.url), { type: 'module' });
   mechStepBusy = true;
   const end = () => { w.terminate(); mechStepBusy = false; };
-  setStatus(`${label} STEP 생성 중… 부품 ${parts.length}개 · 삼각형 ${nTri}개${nTri > 60000 ? ' — 많아서 오래 걸릴 수 있음' : ''}`);
+  setStatus(`${label} STEP 생성 중… 부품 ${data.parts.length}개${data.sources.length ? ' · 원본 곡면 사용' : ' · 원본 STEP 없음 — 삼각형 근사'}`);
   w.onmessage = (ev) => {
-    if (ev.data.type === 'done') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ev.data.stepText], { type: 'application/step' })); a.download = `${name}-uds.stp`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); setStatus(`${label} STEP 내보내기 완료 (수정 반영 · 삼각형 근사)`); }
+    if (ev.data.type === 'done') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ev.data.stepText], { type: 'application/step' })); a.download = `${name}-uds.stp`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); setStatus(`${label} STEP 내보내기 완료 — ${stepHowNote(ev.data.how, names)}`); }
     else setStatus(`STEP 실패: ${ev.data.message}`);
     end();
   };
   w.onerror = (e) => { setStatus(`STEP 실패: ${e.message ?? e}`); end(); };
-  w.postMessage({ meshes: parts.map((p) => ({ positions: p.positions, triangles: p.triangles })) });
+  w.postMessage(data);
+}
+// LED STEP Export — 지금 배치(옮기기·개수 편집 반영)의 PCB·LED 를 도면 좌표 그대로
+export const canExportLed = () => !!A && A.store.mspec.light.kind === 'step' && !!getLedMesh();
+async function exportLedStep() {
+  if (!canExportLed()) return;
+  const M = A.store.mspec, parts = L.stepLayout(M, A.store.session.line)?.parts?.filter(Boolean) ?? [];
+  if (!parts.length) { setStatus('내보낼 LED 가 없음'); return; }
+  // 원본 곡면(2026-12-14 3-2): 배치된 LED·PCB 가 LED STEP 원본 부품을 옮기기만 한 것이면 원본 솔리드 + 이동, 아니면(늘린 PCB 등) 삼각형
+  const raw = L.stepLayout(M, null)?.parts ?? [];
+  const data = parts.map((m) => {
+    for (const r of raw) { const t = r && translationOf(r, m); if (t) { const bi = boxInfo(r); return { src: { volume: r.volume ?? null, lo: bi.lo, hi: bi.hi }, center: [0, 0, 0], xform: { offset: t }, mesh: { positions: m.positions, triangles: m.triangles } }; } }
+    return { src: null, mesh: { positions: m.positions, triangles: m.triangles } };
+  });
+  let sources = []; try { sources = ((await A.ctx.stepTexts?.('led')) ?? []).filter(Boolean); } catch { sources = []; }
+  exportBrep({ sources, parts: data }, 'LED', `${stepBase(M.light.step?.name, 'led')}-layout`, parts.map((_, i) => `LED·PCB ${i + 1}`));
 }
 // 제목 옆 계산 장치 표시 — GPU 사용 중 / CPU 만(GPU 없음·실패). g = pool.gpu(): null = 확인 중
 function gpuBadge(g) {

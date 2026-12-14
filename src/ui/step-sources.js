@@ -53,6 +53,14 @@ export async function bundleProject(spec, text, prev = null, have = mem, keep = 
   if (P.lack.length) { const e = new Error(`STEP 도면 원본 없음: ${P.missing.join(', ')}`); e.missingStep = P.missing; e.lack = P.lack; throw e; }
   return packBundle(text, P.files, results);
 }
+// 보관한 원본 STEP 글(2026-12-14 3-2 원본 곡면 내보내기) — role 'mech' = 기구 도면 순서(sourcesOf)대로, 'led' = LED STEP 하나. 원본이 없으면 그 자리 null
+export async function stepSourceTexts(spec, role = 'mech', have = mem) {
+  const M = spec?.mech3d ?? spec?.mech3dPending ?? null;
+  if (!M) return [];
+  const names = role === 'mech' ? sourcesOf(M).map((s) => s.name) : [M.light?.kind === 'step' && !M.light.step?.fromMech ? M.light.step?.name : null];
+  const text = async (f) => (f ? new Response(f.gz.stream().pipeThrough(new DecompressionStream('gzip'))).text() : null);
+  return Promise.all(names.map((n) => text(n ? have.get(`${role}:${n}`) : null)));
+}
 export const sourcesKey = (spec) => pickSources(spec).files.map((f) => `${f.role}:${f.name}:${f.size}:${f.lastModified}`).join('|');
 
 // 불러온 파일을 보관 — gz 가 있으면(통합 파일에서 엶) 다시 압축하지 않음

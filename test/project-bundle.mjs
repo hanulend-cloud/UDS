@@ -45,6 +45,14 @@ ok(threw, '잘린 파일 = 오류');
   const fb = async (lack) => { for (const l of lack) { asked.push(l.name); have.set(`${l.role}:${l.name}`, { role: l.role, name: l.name, size: 4, lastModified: 1, gz: await gzipBlob(new Blob(['SCR;'])) }); } };
   const U = await unpackBundle(await bundleProject({ mech3d: M }, 'T', null, have, undefined, fb));
   ok(asked.join() === 'e.stp' && U.files.length === 1 && await U.files[0].file.text() === 'SCR;', '원본 없음 = 화면 형상 STEP 으로 함께 저장(묻지 않음)'); }
+{ // 원본 곡면 STEP 내보내기(2026-12-14 3-2) — 보관한 기구 STEP 원본 글(합친 순서) · 원본이 없으면 null
+  const { keepStepSource, stepSourceTexts } = await import('../src/ui/step-sources.js');
+  await keepStepSource('mech', new File(['ISO A'], 'a.stp')); await keepStepSource('mech', new File(['ISO B'], 'b.stp'));
+  const sp = { mech3d: { name: 'a.stp', sources: [{ name: 'b.stp', parts: 1 }, { name: 'a.stp', parts: 1 }], parts: [1, 2], light: { kind: 'none' } } };
+  const t = await stepSourceTexts(sp, 'mech');
+  ok(t.join() === 'ISO B,ISO A', `기구 원본 글 = 합친 순서: ${t}`);
+  const u = await stepSourceTexts({ mech3d: { ...sp.mech3d, sources: [{ name: 'b.stp', parts: 1 }, { name: 'none.stp', parts: 1 }] } }, 'mech');
+  ok(u[0] === 'ISO B' && u[1] === null, '원본 없는 도면 = null'); }
 process.exitCode = fail ? 1 : 0;
 // 저장할 도면 고르기(순수) — 기구 STEP(합친 순서) + 따로 불러온 LED STEP. 도면 안 LED(fromMech)·원본 없는 도면은 뺌
 { const { pickSources } = await import('../src/ui/step-sources.js');
@@ -94,10 +102,26 @@ process.exitCode = fail ? 1 : 0;
   ok(!miss.hidden && !miss.reading && /찾을 수 없음/.test(miss.text), '읽는 중 아님 = 찾을 수 없음 + 단추');
   const rd = pendingBanner(P, { name: 'a.stp', size: 6.2e6 });
   ok(!rd.hidden && rd.reading && /읽는 중/.test(rd.text) && /a\.stp/.test(rd.text) && /6\.2 MB/.test(rd.text) && !/찾을 수 없음/.test(rd.text), '.uds 안 STEP 읽는 중 = 읽는 중 안내(이름·크기), 단추 숨김'); }
+{ // 원본 곡면 STEP 내보내기(2026-12-14 3-2) — 보관한 기구 STEP 원본 글(합친 순서) · 원본이 없으면 null
+  const { keepStepSource, stepSourceTexts } = await import('../src/ui/step-sources.js');
+  await keepStepSource('mech', new File(['ISO A'], 'a.stp')); await keepStepSource('mech', new File(['ISO B'], 'b.stp'));
+  const sp = { mech3d: { name: 'a.stp', sources: [{ name: 'b.stp', parts: 1 }, { name: 'a.stp', parts: 1 }], parts: [1, 2], light: { kind: 'none' } } };
+  const t = await stepSourceTexts(sp, 'mech');
+  ok(t.join() === 'ISO B,ISO A', `기구 원본 글 = 합친 순서: ${t}`);
+  const u = await stepSourceTexts({ mech3d: { ...sp.mech3d, sources: [{ name: 'b.stp', parts: 1 }, { name: 'none.stp', parts: 1 }] } }, 'mech');
+  ok(u[0] === 'ISO B' && u[1] === null, '원본 없는 도면 = null'); }
 process.exitCode = fail ? 1 : 0;
 // 변환 결과 저장 기준(2026-11-13) — 2 MB 이상(불러오기 화면이 뜨는 크기)이면 저장해 두고, 같은 .uds 를 다시 열 때 바로
 { const { cacheWorthy } = await import('../src/engine/mech3d/step-cache.js');
   ok(cacheWorthy({ size: 3e6 }) && cacheWorthy({ size: 2e6 }) && !cacheWorthy({ size: 1.9e6 }), '2 MB 이상 STEP = 변환 결과 저장'); }
+{ // 원본 곡면 STEP 내보내기(2026-12-14 3-2) — 보관한 기구 STEP 원본 글(합친 순서) · 원본이 없으면 null
+  const { keepStepSource, stepSourceTexts } = await import('../src/ui/step-sources.js');
+  await keepStepSource('mech', new File(['ISO A'], 'a.stp')); await keepStepSource('mech', new File(['ISO B'], 'b.stp'));
+  const sp = { mech3d: { name: 'a.stp', sources: [{ name: 'b.stp', parts: 1 }, { name: 'a.stp', parts: 1 }], parts: [1, 2], light: { kind: 'none' } } };
+  const t = await stepSourceTexts(sp, 'mech');
+  ok(t.join() === 'ISO B,ISO A', `기구 원본 글 = 합친 순서: ${t}`);
+  const u = await stepSourceTexts({ mech3d: { ...sp.mech3d, sources: [{ name: 'b.stp', parts: 1 }, { name: 'none.stp', parts: 1 }] } }, 'mech');
+  ok(u[0] === 'ISO B' && u[1] === null, '원본 없는 도면 = null'); }
 process.exitCode = fail ? 1 : 0;
 // 예제·목록을 못 받을 때 안내(2026-11-13) — 서버는 켜져 있는데 파일만 없으면(404) 'serve.py 꺼짐' 이 아니라 '파일 없음'
 { const { fetchFailText } = await import('../src/ui/fetch-fail.js');
@@ -105,6 +129,14 @@ process.exitCode = fail ? 1 : 0;
   ok(/파일이 없습니다/.test(nf) && /examples\/a\/a\.uds/.test(nf) && !/serve\.py/.test(nf), '404 = 파일 없음(경로) — 서버 꺼짐이라 하지 않음');
   ok(/serve\.py/.test(fetchFailText(new TypeError('Failed to fetch'), 'x')), '연결 실패 = 서버 꺼짐 안내');
   ok(/500/.test(fetchFailText({ status: 500 }, 'x')), '그 밖의 응답 = 상태 번호'); }
+{ // 원본 곡면 STEP 내보내기(2026-12-14 3-2) — 보관한 기구 STEP 원본 글(합친 순서) · 원본이 없으면 null
+  const { keepStepSource, stepSourceTexts } = await import('../src/ui/step-sources.js');
+  await keepStepSource('mech', new File(['ISO A'], 'a.stp')); await keepStepSource('mech', new File(['ISO B'], 'b.stp'));
+  const sp = { mech3d: { name: 'a.stp', sources: [{ name: 'b.stp', parts: 1 }, { name: 'a.stp', parts: 1 }], parts: [1, 2], light: { kind: 'none' } } };
+  const t = await stepSourceTexts(sp, 'mech');
+  ok(t.join() === 'ISO B,ISO A', `기구 원본 글 = 합친 순서: ${t}`);
+  const u = await stepSourceTexts({ mech3d: { ...sp.mech3d, sources: [{ name: 'b.stp', parts: 1 }, { name: 'none.stp', parts: 1 }] } }, 'mech');
+  ok(u[0] === 'ISO B' && u[1] === null, '원본 없는 도면 = null'); }
 process.exitCode = fail ? 1 : 0;
 // 변환 결과 저장 — 큰 배열은 조각으로 나눠 저장(2026-11-13: IndexedDB 한 값 ≈133 MB 한계, 432만 삼각형 도면이 말없이 저장 안 됨)
 { const { splitBig, joinBig } = await import('../src/engine/mech3d/step-cache.js');
@@ -123,6 +155,14 @@ process.exitCode = fail ? 1 : 0;
 { const S = { role: 'mech', name: 'z.stp', size: 4, lastModified: 0, gz: await gzipBlob(new Blob(['ABCD'])) };
   const U = await unpackBundle(await packBundle('{}', [S]));
   ok(U.files[0].file.lastModified === 0, '.uds 안 STEP 수정 시각 0 = 그대로 0(열 때마다 같은 키)'); }
+{ // 원본 곡면 STEP 내보내기(2026-12-14 3-2) — 보관한 기구 STEP 원본 글(합친 순서) · 원본이 없으면 null
+  const { keepStepSource, stepSourceTexts } = await import('../src/ui/step-sources.js');
+  await keepStepSource('mech', new File(['ISO A'], 'a.stp')); await keepStepSource('mech', new File(['ISO B'], 'b.stp'));
+  const sp = { mech3d: { name: 'a.stp', sources: [{ name: 'b.stp', parts: 1 }, { name: 'a.stp', parts: 1 }], parts: [1, 2], light: { kind: 'none' } } };
+  const t = await stepSourceTexts(sp, 'mech');
+  ok(t.join() === 'ISO B,ISO A', `기구 원본 글 = 합친 순서: ${t}`);
+  const u = await stepSourceTexts({ mech3d: { ...sp.mech3d, sources: [{ name: 'b.stp', parts: 1 }, { name: 'none.stp', parts: 1 }] } }, 'mech');
+  ok(u[0] === 'ISO B' && u[1] === null, '원본 없는 도면 = null'); }
 process.exitCode = fail ? 1 : 0;
 // .uds 다시 열 때(2026-11-17 사용자: 창 위에 'STEP 못 찾음' 띠가 떴다가 기다리면 열림) — 설정을 넣기 전에 '읽는 중' 으로 켜 둠
 { const { bundleReading } = await import('../src/ui/pending-banner.js');
@@ -144,4 +184,12 @@ process.exitCode = fail ? 1 : 0;
   const f = pickSources({ mech3d: { name: 'stale.stp', parts: [1], light: { kind: 'none' } } }).files[0];
   let got = null; try { got = new Uint8Array(await f.gz.arrayBuffer()); } catch (e) { got = e; }
   ok(got instanceof Uint8Array && got.length === buf.byteLength, `보관한 STEP 은 연 파일을 덮어써도 읽힘(메모리 복사): ${got instanceof Uint8Array ? got.length + ' B' : got?.message}`); }
+{ // 원본 곡면 STEP 내보내기(2026-12-14 3-2) — 보관한 기구 STEP 원본 글(합친 순서) · 원본이 없으면 null
+  const { keepStepSource, stepSourceTexts } = await import('../src/ui/step-sources.js');
+  await keepStepSource('mech', new File(['ISO A'], 'a.stp')); await keepStepSource('mech', new File(['ISO B'], 'b.stp'));
+  const sp = { mech3d: { name: 'a.stp', sources: [{ name: 'b.stp', parts: 1 }, { name: 'a.stp', parts: 1 }], parts: [1, 2], light: { kind: 'none' } } };
+  const t = await stepSourceTexts(sp, 'mech');
+  ok(t.join() === 'ISO B,ISO A', `기구 원본 글 = 합친 순서: ${t}`);
+  const u = await stepSourceTexts({ mech3d: { ...sp.mech3d, sources: [{ name: 'b.stp', parts: 1 }, { name: 'none.stp', parts: 1 }] } }, 'mech');
+  ok(u[0] === 'ISO B' && u[1] === null, '원본 없는 도면 = null'); }
 process.exitCode = fail ? 1 : 0;
