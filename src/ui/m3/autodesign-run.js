@@ -28,6 +28,9 @@ export function createAdRunner({ ports, now: now0 = () => globalThis.performance
   // Worker 루프 하나 — 오류면 ctl.err 를 세워 다른 루프가 멈추게
   const guard = (ctl, fn) => async (p) => { try { await fn(p); } catch (e) { ctl.err ??= e; throw e; } };
   // 장면 제한 시간 = 기본 + 삼각형 100만 개마다 60초(큰 도면은 처음 만들 때 느린 PC 에서 60초를 넘을 수 있음, 2026-11-14)
+  // 청크 제한 시간 = 도면 크기에 맞춤(2026-12-14 사용자 — 삼각형 173만 개 모니터 도면에서 'Worker 늦어 뺌 (90초)' 6번). 일반 계산(progressive)과 같은 규칙:
+  // 삼각형(기구+LED) 20만 개마다 30초, 상한 5분 — 단 chunkTimeoutMs 보다 짧게는 안 함
+  const chunkMs = (job) => { let n = 0; for (const q of [...(job.scene?.mechParts ?? []), ...(job.scene?.ledParts ?? [])]) n += (q?.triangles?.length ?? 0) / 3; return Math.max(chunkTimeoutMs, Math.min(300000, 30000 * n / 200000)); };
   const sceneMs = (job) => { let n = 0; for (const q of job.scene?.mechParts ?? []) n += (q.triangles?.length ?? 0) / 3; return sceneTimeoutMs + Math.ceil(n / 1e6) * 60000; };
   // late = 늦은 포트 → 그 포트에 걸린 응답들. 모두 오면(성공·실패 무관) 다시 씀
   const late = new Map();
@@ -42,11 +45,11 @@ export function createAdRunner({ ports, now: now0 = () => globalThis.performance
   const send = async (job, msg) => {
     if (gate) await Promise.race([gate, stopP]);
     const pr = msg.p.send({ type: 'chunk', sceneKey: job.sceneKey, seed: msg.seed ?? seed++, ...msg.body });
-    let id;
-    const to = new Promise((_, rej) => { id = timers.setTimeout(() => rej(Object.assign(new Error(`Worker 응답 없음 (chunk ${chunkTimeoutMs / 1000}초)`), { slow: true })), chunkTimeoutMs); });
+    let id; const lim = chunkMs(job);
+    const to = new Promise((_, rej) => { id = timers.setTimeout(() => rej(Object.assign(new Error(`Worker 응답 없음 (chunk ${Math.round(lim / 1000)}초)`), { slow: true })), lim); });
     let r;
     try { r = await Promise.race([pr, to, stopP]); } catch (e) {
-      if (e.slow) { holdLate(msg.p, pr); try { onSlow?.({ gpu: !!msg.p.gpu, ms: chunkTimeoutMs, N: msg.body?.N }); } catch { /* 기록 실패가 계산을 막지 않게 */ } }
+      if (e.slow) { holdLate(msg.p, pr); try { onSlow?.({ gpu: !!msg.p.gpu, ms: lim, N: msg.body?.N }); } catch { /* 기록 실패가 계산을 막지 않게 */ } }
       throw e;
     } finally { timers.clearTimeout(id); }
     if (r.stale) throw new Error('장면이 바뀜 — 다시 실행하세요');

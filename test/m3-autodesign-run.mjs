@@ -220,4 +220,19 @@ const fakePorts = (log, delay = 0) => Array.from({ length: 3 }, (_, w) => ({ sen
   ok(cpuMs.length > 0 && Math.max(...cpuMs) < 90000 / 4, `GPU 꺼진 뒤 CPU 묶음 하나 ≤ 제한 시간의 ¼ (최대 ${Math.max(...cpuMs) / 1000}초 · 꺼질 때 묶음 ${got[1].N})`);
   void makeChunkHost;
 }
+{ // 청크 제한 시간 = 도면 크기에 맞춤(2026-12-14 사용자 — 모니터 도면 삼각형 173만 개에서 'Worker 늦어 뺌 (90초)' 6번). 일반 계산과 같은 규칙:
+  // 삼각형 20만 개마다 30초(상한 5분) — 단 기구 최적화 기본(90초)보다 짧게는 안 함
+  const rec = [], T = { setTimeout: (f, ms) => { rec.push(ms); return setTimeout(f, ms); }, clearTimeout: (id) => clearTimeout(id) };
+  const port = [{ send: async (m) => (m.type === 'scene' ? { sceneKey: m.sceneKey, ready: true } : { sceneKey: m.sceneKey, acc: new Float64Array(nCell), cnt: new Uint32Array(nCell), ledger: { emitted: m.N, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 }, leak: {}, escObs: 0, ms: 1 }) }];
+  const chunkTo = async (mechTris, ledTris = 0) => {
+    rec.length = 0;
+    const R = createAdRunner({ ports: port, chunkTimeoutMs: 90000, timers: T });
+    await R.trace({ sceneKey: `sz${mechTris}`, scene: { G: { ns: 2, nw: 2 }, mechParts: [{ triangles: { length: mechTris * 3 } }], ledParts: [{ triangles: { length: ledTris * 3 } }] } }, { N: 2000, chunkN: 2000, batches: 1 });
+    return rec.filter((ms) => ms !== 60000 + Math.ceil(mechTris / 1e6) * 60000);   // 장면 제한 시간은 빼고
+  };
+  const big = await chunkTo(1734736), small = await chunkTo(50000), huge = await chunkTo(5e6), led = await chunkTo(1.7e6, 0.1e6);
+  ok(big.length > 0 && big.every((ms) => Math.abs(ms - 30000 * 1734736 / 200000) < 1), `큰 도면(삼각형 173만) 청크 제한 = 약 260초: ${big.map((m) => (m / 1000).toFixed(1))}`);
+  ok(small.length > 0 && small.every((ms) => ms === 90000), `작은 도면 = 그대로 90초: ${small}`);
+  ok(huge.length > 0 && huge.every((ms) => ms === 300000), `아주 큰 도면 = 상한 5분: ${huge}`);
+  ok(led.length > 0 && led.every((ms) => Math.abs(ms - 30000 * 1.8e6 / 200000) < 1), `LED 삼각형도 셈: ${led.map((m) => (m / 1000).toFixed(1))}`); }
 done();
