@@ -187,9 +187,8 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
   ok(Math.abs(overallFrac(all, 'shape', 0) - 50 / 170) < 1e-12 && overallFrac(all, 'shape', 2) <= 1 && overallFrac(m, 'shape', 0.5) === 0, '전체 진행률: 단계 순서(② → ③ → ①)·무게 · 꺼진 단계 = 0');
   const hh = { leds: true, height: true, housing: true, milky: true };
   ok(Math.abs(overallFrac(hh, 'height', 0) - 50 / 160) < 1e-12 && Math.abs(overallFrac(hh, 'housing', 0.5) - 80 / 160) < 1e-12 && Math.abs(overallFrac(hh, 'milky', 0) - 90 / 160) < 1e-12, '전체 진행률: ⑤ 높이·④ 케이스 면(각 20)은 ② 와 ① 사이');
-  { const lm = { leds: true, milky: true };   // 기준 Milky 찾기 = 따로 단계(① 위치 35 를 10 + 25 로 나눔 — 다른 단계 % 는 그대로)
-    ok(Math.abs(overallFrac(lm, 'ledsRef', 0.5) - 20 / 120) < 1e-12 && Math.abs(overallFrac(lm, 'leds', 0) - 25 / 120) < 1e-12 && Math.abs(overallFrac({ leds: true }, 'leds', 0) - 15 / 85) < 1e-12 && overallFrac({ milky: true }, 'ledsRef', 0.5) === 0,
-      `전체 진행률: 기준 Milky 단계(위치+Milky 일 때만) ${overallFrac(lm, 'ledsRef', 0.5)}`); }
+  { const lm = { leds: true, milky: true };   // Milky 는 마지막 — 위치 앞에 기준 Milky 단계 없음(2026-12-15)
+    ok(overallFrac(lm, 'ledsRef', 0.5) === 0 && Math.abs(overallFrac(lm, 'leds', 0) - 15 / 120) < 1e-12 && Math.abs(overallFrac(lm, 'milky', 0) - 50 / 120) < 1e-12, '전체 진행률: 위치 → Milky(위치 앞 기준 Milky 단계 없음)'); }
   ok(etaText(5000, 0.05) === '' && etaText(10000, 0.5) === '남은 약 10초' && etaText(1000, 1) === '', `남은 시간: 10% 이후만 (${etaText(10000, 0.5)})`); }
 { const s = profileSvg([1, 2, NaN, 4], [3, 3, 3, 3]);
   ok((s.match(/<polyline/g) ?? []).length === 2 && s.includes('<svg') && profileSvg(null, [1]) === '' && profileSvg([], [1]) === '', '길이 프로파일 SVG: 선 2개 · 없으면 생략');
@@ -504,6 +503,17 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
   ok(h.includes('data-v="1.525"') && h.includes('data-v="1.025"'), '버튼 값이 표 값과 정확히 같음');
 }
 
+{ // 상세 검토 = 의미 있는 후보만(2026-12-15 사용자) — 1%p 이상 좋아진 후보와 ★, 나머지는 접어 둠
+  const { keyEvals, keyTableHtml } = await import('../src/ui/m3/opt-dash.js');
+  const e = (bi, label, u, o = {}) => ({ bi, label, Ulen: u, Uwid: 0.9, ok: true, ...o });
+  const t = { evals: [e(1, 'a', 0.5), e(1, 'b', 0.4), e(2, 'c', 0.505), e(3, 'd', 0.6), e(3, 'd2', 0.59), e(4, 'f', 0.55), e(5, 'g', 0.605), e(6, 'est', 0.9, { est: true }), e(7, 'x', 0.95, { ok: false })] };
+  ok(keyEvals(t, 0.8, 0.8).map((q) => q.label).join() === 'a,g', `1%p 안쪽 차이면 ★ 하나로 (${keyEvals(t, 0.8, 0.8).map((q) => q.label).join()})`);
+  const t2 = { evals: [...t.evals, e(8, 'h', 0.72), e(9, 'i', 0.6)] }, K = keyEvals(t2, 0.8, 0.8).map((q) => q.label).join();
+  ok(K === 'a,d,h', `좋아진 순서만: ${K}`);
+  const h = keyTableHtml(t2, 0.8, 0.8, 'milky'), top = h.split('<details')[0];
+  ok((top.match(/class="fb-tr[ "]/g) ?? []).length === 3 && /★/.test(top) && />7</.test(top), '처음 보이는 표 = 3줄 · 묶음 번호는 전체 표와 같음');
+  ok(/<details[^>]*data-keep="all-milky"[^>]*><summary[^>]*>외 7개 후보/.test(h) && h.includes('>f<') && !/<details/.test(keyTableHtml({ evals: [e(1, 'a', 0.5), e(2, 'b', 0.7)] }, 0.8, 0.8, 'milky')), '나머지는 접어 둠(지우지 않음) · 더 없으면 접는 칸도 없음');
+}
 { // 용어: 노이즈로 통일(2026-11-03)
   const { readFileSync, readdirSync, statSync } = await import('node:fs');
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : /\.(js|html)$/.test(f) ? [p] : []; });
@@ -1638,7 +1648,7 @@ done();
   const ix = rd('../index.html'), app = rd('../src/ui/m3/app.js'), rp = rd('../src/ui/m3/results-panel.js'), od = rd('../src/ui/m3/opt-dash.js'), css = rd('../styles.css');
   say(/<div class="m3-right"><div id="m3-dash" class="m3-dash"><div id="m3-simdash"[^>]*><\/div><div id="m3-reshead"[^>]*><\/div><div id="m3-simplots"[^>]*><\/div><\/div><div id="m3-res"/.test(ix), '오른쪽: 보드(진행 · 판정·카드 · 추이) 다음 결과 그림');
   // 새는 빛·광경로 = 화면 맨 아래 줄 한 줄로(2026-11-22 사용자: 더 심플하게)
-  say(/<div class="m3-foot"><div id="m3-run"[^>]*><\/div><div id="m3-insight" class="m3-insight"><span id="m3-leakslot"><\/span><span id="m3-pathslot"><\/span><\/div><div id="m3-status"/.test(ix), '맨 아래 줄: 실행 | 새는 빛 · 광경로 | 점검');
+  say(/<div class="m3-foot"><div id="m3-guide"[^>]*><\/div><div id="m3-run"[^>]*><\/div><div id="m3-insight" class="m3-insight"><span id="m3-leakslot"><\/span><span id="m3-pathslot"><\/span><\/div><div id="m3-status"/.test(ix), '맨 아래 줄: 지금·다음 안내 | 실행 | 새는 빛 · 광경로 | 점검');
   say(/createResultsPanel\(\$\('#m3-res'\), \{[^}]*foot: \$\('#m3-leakslot'\)/.test(app) && /createSimDash\(\$\('#m3-simdash'\), \{[^}]*pathsEl: \$\('#m3-pathslot'\)/.test(app), '새는 빛·광경로를 맨 아래 칸에 그림');
   const pl2 = od.slice(od.indexOf('plots.innerHTML'), od.indexOf('plots.innerHTML') + 600);
   say(/계산 추이/.test(pl2) && /pathsEl \?/.test(pl2), '광경로 칸이 아래로 가면 보드에는 계산 추이만(넓게)');

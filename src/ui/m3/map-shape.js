@@ -64,6 +64,13 @@ const inQuad = (p, q) => {   // 볼록·오목 모두: 두 삼각형
 
 // 배치 — box = { x, y, w, h }(그림 영역, px) · rows = [jA, jB](빈 w 줄 뺀 범위) · mode 'ring' | 'real'
 // 반환 { P(i, j) → [px, py] 모서리, quad(i, j) → 칸 네 모서리, toPx(s, w), at(px, py) → [i, j] | null, info }
+// 실제 비율 그림의 눈금 값(mm, 순수) — mm = 전체 길이, px = 화면 길이, minPx = 글자가 안 겹치는 간격. 1·2·5 단위, 너무 짧으면 전체 길이만
+export function axisTicks(mm, px, minPx) {
+  if (!(mm > 0) || !(px > 0)) return [];
+  const raw = (minPx / px) * mm, p = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map((m) => m * p).find((v) => v >= raw * (1 - 1e-9));
+  if (st > mm) return px >= minPx * 0.6 ? [0, +mm.toFixed(1)] : [+mm.toFixed(1)];
+  return Array.from({ length: Math.floor(mm / st + 1e-9) + 1 }, (_, i) => +(i * st).toFixed(6));
+}
 export function shapeLayout(G, shape, box, rows, mode) {
   const [jA, jB] = rows, nwV = jB - jA + 1, { ns, nw } = G;
   let P, faceToPx = null;
@@ -81,7 +88,7 @@ export function shapeLayout(G, shape, box, rows, mode) {
     if (shape.face) { x0 = y0 = Infinity; x1 = y1 = -Infinity; const F = shape.face.xy; for (let k = 0; k < F.length; k += 2) { if (F[k] < x0) x0 = F[k]; if (F[k] > x1) x1 = F[k]; if (F[k + 1] < y0) y0 = F[k + 1]; if (F[k + 1] > y1) y1 = F[k + 1]; } }   // 크기 = 실제 면
     const sc = Math.min(box.w / (x1 - x0 || 1), box.h / (y1 - y0 || 1)), ox = box.x + (box.w - (x1 - x0) * sc) / 2, oy = box.y + (box.h - (y1 - y0) * sc) / 2;
     P = (i, j) => { const k = (i * (nw + 1) + j) * 2; return [ox + (shape.xy[k] - x0) * sc, oy + (y1 - shape.xy[k + 1]) * sc]; };
-    info.mm = [x1 - x0, y1 - y0]; info.scale = sc; faceToPx = (x, y) => [ox + (x - x0) * sc, oy + (y1 - y) * sc];
+    info.mm = [x1 - x0, y1 - y0]; info.rect = [ox, oy, (x1 - x0) * sc, (y1 - y0) * sc]; info.scale = sc; faceToPx = (x, y) => [ox + (x - x0) * sc, oy + (y1 - y) * sc];
   }
   const quad = (i, j) => [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)];
   const toPx = (s, w) => {   // 칸 안 이중 선형

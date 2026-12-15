@@ -97,4 +97,12 @@ for (const mode of ['ring', 'real']) {
   ok(Math.abs(Ly.info.mm[0] - 20) < 1e-5 && Math.abs(Ly.info.mm[1] - 4) < 1e-5, '크기 = 실제 면');
   const rot = orientShape(sh, { rot: 1, fh: false, fv: false }); ok(Math.abs(rot.face.xy[4] - 2) < 1e-5 && Math.abs(rot.face.xy[5] + 20) < 1e-5 && sh.face.xy[4] === 20, '돌리기도 같이 · 원본 그대로');
 }
+{ // 실제 비율 그림의 x·y 눈금(2026-12-15 사용자) — 왼쪽 아래 = 0, mm
+  const { axisTicks } = await import('../src/ui/m3/map-shape.js');
+  ok(axisTicks(40, 400, 50).join() === '0,5,10,15,20,25,30,35,40', `40 mm 를 400 px 에: ${axisTicks(40, 400, 50)}`);
+  ok(axisTicks(40, 100, 50).join() === '0,20,40', `좁으면 성기게: ${axisTicks(40, 100, 50)}`);
+  ok(axisTicks(8, 30, 24).join() === '0,8' && axisTicks(8, 10, 24).join() === '8', `얇은 막대 = 전체 폭 숫자는 남김: ${axisTicks(8, 30, 24)} / ${axisTicks(8, 10, 24)}`);
+  const Le = shapeLayout(G, sh, box, [0, 7], 'real'), [x, y, w, h] = Le.info.rect;
+  ok(Math.abs(w / h - Le.info.mm[0] / Le.info.mm[1]) < 1e-6 && x >= -1e-6 && y >= -1e-6 && x + w <= 400 + 1e-6 && y + h <= 300 + 1e-6, '눈금 상자 = 그림이 차지하는 자리(비율 그대로)');
+}
 done();

@@ -87,6 +87,14 @@ export function checkInterference({ rt, mspec = null, emitters = [], bodies = []
   return { status: bad ? 'bad' : items.length ? 'warn' : 'ok', count: items.length, items };
 }
 
+// PCB 밖·허공에 놓인 LED 번호(순수, 2026-12-15) — 겹침 검사는 아무것도 안 닿는 허공의 LED 를 찾지 못함. 몸체 가운데와 폭 양 끝 아래를 봄.
+// down(p) = LED 뒤쪽으로 처음 닿는 면 { t 거리, pcb } | null. 기준 LED 가 PCB 부품 위면 같은 높이의 면이어야 하고, 아니면(PCB 부품 없음) 아래에 무엇이든 있으면 됨. 기준 아래도 비었으면 판단 안 함
+export function offSupport({ down, ref, emitters, lateral, half, tol = 0.3 }) {
+  const h0 = down(ref); if (!h0) return [];
+  const good = (p) => { const h = down(p); return !!h && (!h0.pcb || Math.abs(h.t - h0.t) < tol); };
+  return emitters.flatMap((e, i) => { const l = lateral(e); return [0, -1, 1].every((k) => good(e.pos.map((v, j) => v + k * half * l[j]))) ? [] : [i]; });
+}
+
 // 몸체 외곽 상자가 d 방향으로 새 겹침 없이 갈 수 있는 거리(step 단위, 한도 maxD) — ① 간섭과 같은 기준. 처음부터 겹친 것은 막지 않음
 export function boxTravel({ rt, mspec = null, bodies = [], d, maxD, exclude = [], step = 0.1 }) {
   if (!bodies.length) return maxD;

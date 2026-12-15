@@ -36,6 +36,13 @@ const M = (o = {}) => ({ parts: [{ name: '하우징', material: { kind: 'opaque'
   const C = comparePair({ M: M(), parts: [box, flat, box], leds: leds(10, 14) }, { M: M(), parts: [box, flat, box], leds: leds(9, 13.2, 4) }, { line });
   ok(C.focus.kind === 'leds' && !C.dim && C.rows.map((r) => `${r.name} ${r.a}→${r.b}`).join(' | ') === 'LED 10개→9개 | LED 간격 14.0 mm→13.2 mm | LED 위치 그대로→4.0 mm 이동', C.rows.map((r) => `${r.name} ${r.a}→${r.b}`).join(' | '));
 }
+{ // 꺾인 라인(Λ, 2026-12-15 로고 예제) — 폭 이동 1 mm 가 평균 위치로는 작게 보였음 · 시점은 관측면 가로 방향
+  const r = Math.SQRT1_2, bent = { frame: F, to2D: (p) => [p[0], p[1]], toSW: (x, y) => (x < 0 ? [x * r + y * r, (y - x) * r] : [x * r - y * r, (x + y) * r]), tangentAt: (s) => (s < 0 ? [r, r] : [r, -r]) };
+  const V = (w) => [-30, -20, -10, 10, 20, 30].map((x) => [x + Math.sign(x) * w * r, -Math.abs(x) + w * r, -2]);
+  const C = comparePair({ M: M(), parts: [box], leds: V(0) }, { M: M(), parts: [box], leds: V(-1) }, { line: bent });
+  ok(C.rows.some((q) => q.name === 'LED 위치' && q.b === '1.0 mm 이동'), `꺾인 라인의 폭 이동 ${C.rows.map((q) => q.b)}`);
+  ok(Math.abs(C.focus.along[0]) > 0.99, `꺾인 배치는 관측면 가로로 봄 ${C.focus.along.map((v) => v.toFixed(2))}`);
+}
 { // Milky 만 — 모양 차이 없음
   const C = comparePair({ M: M(), parts: [box, flat, box], leds: leds(4, 50) }, { M: M({ milky: 6 }), parts: [box, flat, box], leds: leds(4, 50) }, { line });
   ok(C.focus.kind === 'value' && C.focus.part === 2 && C.note.includes('모양은 그대로') && C.rows.length === 1, 'Milky 만 바뀌면 값만 · 그 부품에 맞춤');
@@ -44,7 +51,7 @@ const M = (o = {}) => ({ parts: [{ name: '하우징', material: { kind: 'opaque'
 { // 결과 화면 단추 · 연결
   const { resultViewHtml } = await import('../src/ui/m3/autodesign-panel.js'), app = readFileSync(new URL('../src/ui/m3/app.js', import.meta.url), 'utf8');
   const r = { feasible: true, cur: { Ulen: 0.5, Uwid: 0.9, milky: 2 }, best: { Ulen: 0.82, Uwid: 0.9, milky: 3 }, targets: { len: 0.8, wid: 0.8 } };
-  ok(/data-ad="cmp3d"[^>]*>전후 비교</.test(resultViewHtml(r)) && /data-ad="cmp3d"/.test(resultViewHtml(r, { viewOnly: true })) && !/data-ad="cmp3d"/.test(resultViewHtml({ ...r, unchanged: true })), '결과 화면에 [전후 비교] — 현재안 유지면 없음');
+  ok(/data-ad="cmp3d"[^>]*>3D로 전후 비교</.test(resultViewHtml(r)) && /data-ad="cmp3d"/.test(resultViewHtml(r, { viewOnly: true })) && !/data-ad="cmp3d"/.test(resultViewHtml({ ...r, unchanged: true })), '결과 화면에 [3D로 전후 비교] — 현재안 유지면 없음');
   ok(/data-ad="cmp3d"/.test(resultViewHtml(null, { applied: { ...r, ctx: {}, design: {} } })) && !/data-ad="cmp3d"/.test(resultViewHtml(null, { applied: r })), '적용한 뒤에도 비교 가능(비교할 자료가 있을 때)');
   ok(/cmp3d: /.test(app) && /closeCompare\(\)/.test(app), '앱 연결');
 }

@@ -1851,3 +1851,15 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 .c3d-dim { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 4px; background: #111827; color: #fff; font-size: 13px; font-weight: 700; pointer-events: none; white-space: nowrap; } .c3d-dim[hidden] { display: none; }
 .c3d-btn { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; align-items: center; font-size: 12px; }
 .c3d-btn button { font: inherit; padding: 3px 9px; border: 1px solid var(--c-ln); border-radius: 5px; background: var(--c-bg); color: var(--c-fg); cursor: pointer; } .c3d-btn button:hover { border-color: #ff7a1a; }
+.fb-all { margin-top: 2px; } .fb-all > summary { cursor: pointer; font-size: 11px; opacity: .75; padding: 2px 4px; }
+
+/* 하단 안내 — 지금 하는 일 · 다음 할 일(2026-12-15 사용자) */
+.m3-guide { display: flex; align-items: center; gap: 10px; padding: 3px 12px; min-width: 0; flex: 0 1 auto; max-width: 75%; font-size: 12.5px; border-right: 1px solid var(--m3-line); --gd: #8a94a6; }
+.m3-guide:empty { display: none; }
+.m3-foot > .m3-insight { flex-shrink: 50; min-width: 0; overflow: hidden; flex-wrap: nowrap; white-space: nowrap; } .m3-foot > .m3-guide ~ .m3-status { flex: 1 1 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-wrap: nowrap; }   /* 자리가 좁으면 안내가 먼저 — 나머지가 줄어듦(한 줄 유지) */
+.m3-guide[data-st="run"] { --gd: #3f8cff; } .m3-guide[data-st="ok"] { --gd: #2fa866; } .m3-guide[data-st="near"] { --gd: #d9962a; } .m3-guide[data-st="bad"] { --gd: #e0524a; } .m3-guide[data-st="todo"] { --gd: #f08030; }
+.gd-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gd); flex: none; }
+.m3-guide[data-st="run"] .gd-dot { animation: gd-blink 1.2s ease-in-out infinite; } @keyframes gd-blink { 50% { opacity: .25; } } @media (prefers-reduced-motion: reduce) { .m3-guide .gd-dot { animation: none !important; } }
+.gd-now, .gd-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .gd-next { flex: 0 1 auto; } .gd-now { flex: 0 2 auto; }
+.m3-guide em { font-style: normal; font-size: 11px; color: var(--m3-mut); margin-right: 3px; } .gd-next::before { content: '›'; color: var(--m3-mut); margin-right: 8px; }
+.m3-guide button { flex: none; font: inherit; font-weight: 600; padding: 2px 10px; border: 0; border-radius: 5px; background: var(--m3-acc); color: #fff; cursor: pointer; } #mech3d-wrap[data-theme="dark"] .m3-guide button { color: #0b1220; } .m3-guide button[hidden] { display: none; }

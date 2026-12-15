@@ -65,7 +65,8 @@ export function comparePair(A, B, { line, shapePart = null, aspect = 3 } = {}) {
       rows.push({ name: `${name(shapePart)} 두께`, a: mm(w.before.sum, fine), b: mm(w.after.sum, fine), tip: '가장 많이 바뀐 자리의 두께' });
     }
   }
-  const la = A.leds ?? [], lb = B.leds ?? [], sh = la.length && lb.length ? add(mean(lb), mean(la), -1) : [0, 0, 0], ga = gapOf(la), gb = gapOf(lb), nLed = rows.length;
+  const la = A.leds ?? [], lb = B.leds ?? [], wOf = (L) => L.reduce((t, p) => t + line.toSW(...line.to2D(p))[1], 0) / L.length, hOf = (L) => dot(mean(L), F0.d),
+    sh = la.length && lb.length ? [wOf(lb) - wOf(la), hOf(lb) - hOf(la)] : [0, 0], ga = gapOf(la), gb = gapOf(lb), nLed = rows.length;
   if (la.length !== lb.length) rows.push({ name: 'LED', a: `${la.length}개`, b: `${lb.length}개` });
   if (Math.abs(ga - gb) >= 0.05) rows.push({ name: 'LED 간격', a: mm(ga), b: mm(gb) });
   if (Math.hypot(...sh) >= 0.05) rows.push({ name: 'LED 위치', a: '그대로', b: `${mm(Math.hypot(...sh))} 이동` });
@@ -77,8 +78,8 @@ export function comparePair(A, B, { line, shapePart = null, aspect = 3 } = {}) {
   });
   if (!rows.length) return null;
   // 보는 방향 — 그 자리의 길이 방향 along 이 화면 가로, 관측 방향 d 가 위
-  const viewAt = (p, d, tilt) => {
-    let tg = null; try { const [x, y] = line.to2D(p), [s] = line.toSW(x, y), [tx, ty] = line.tangentAt(s); tg = add(F0.u.map((v) => v * tx), F0.v, ty); } catch { tg = null; }
+  const viewAt = (p, d, tilt, flat = false) => {   // flat = 라인 방향 대신 관측면 가로(꺾이거나 휜 배치 전체를 볼 때)
+    let tg = null; if (!flat) try { const [x, y] = line.to2D(p), [s] = line.toSW(x, y), [tx, ty] = line.tangentAt(s); tg = add(F0.u.map((v) => v * tx), F0.v, ty); } catch { tg = null; }
     if (!tg || Math.abs(dot(unit(tg), d)) > 0.9) tg = F0.u;
     const along = unit(add(tg, d, -dot(tg, d))), side = unit(cross(along, d)), r = (tilt * Math.PI) / 180;
     return { dir: add(side.map((v) => v * Math.cos(r)), d, Math.sin(r)), up: [...d], along };
@@ -92,7 +93,7 @@ export function comparePair(A, B, { line, shapePart = null, aspect = 3 } = {}) {
     const s0 = dim; for (let k = 1, st = 0.1; k <= 400; k++) { const x = add(c, out, k * st), ta = thickAt(a, dim.d, x), tb = thickAt(b, dim.d, x); if (!ta || !tb || !same(ta, s0.before) || !same(tb, s0.after)) break; dim = { ...dim, before: ta, after: tb }; }
     focus.center = add(dim.before.p, add(dim.before.q, dim.before.p, -1), 0.5);
   } else if (ledCh) {
-    const all = [...la, ...lb], c = mean(all), V = viewAt(c, F0.d, 50), side = cross(V.along, F0.d), ext = (ax) => Math.max(...all.map((p) => Math.abs(dot(add(p, c, -1), ax))));
+    const all = [...la, ...lb], c = mean(all), bent = (() => { try { const T = all.map((p) => line.tangentAt(line.toSW(...line.to2D(p))[0])); return T.some((t) => Math.abs(t[0] * T[0][0] + t[1] * T[0][1]) < 0.97); } catch { return false; } })(), V = viewAt(c, F0.d, bent ? 65 : 50, bent), side = cross(V.along, F0.d), ext = (ax) => Math.max(...all.map((p) => Math.abs(dot(add(p, c, -1), ax))));
     focus = { kind: 'leds', center: c, half: Math.max(4, (ext(V.along) * 1.12) / aspect, ext(side) * 1.3), ...V };
   } else {
     const m = B.parts[valPart] ?? B.parts[0], P = m.positions, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];

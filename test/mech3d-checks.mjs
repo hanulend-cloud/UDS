@@ -110,4 +110,15 @@ const mk = (meshes, kinds) => ({ rt: buildSceneMesh('t', meshes), mspec: { parts
   ok(r.items.length > 0 && r.items.every((x) => x.part === 2001) && new Set(r.items.map((x) => x.led)).size === 2, `리브와 겹친 LED 2개만: ${[...new Set(r.items.map((x) => x.led))].join(',')}`);
   ok(ms < 150, `LED 2000개 · 부품 ${meshes.length}개 간섭 점검 ${Math.round(ms)} ms (< 0.15 s)`);
 }
+{ // LED 가 PCB 밖(2026-12-15 사용자: 로고 예제 9개 배치에서 꼭짓점 LED 하나가 하우징 밖 허공 — 겹침이 없어 통과했음)
+  const { offSupport } = await import('../src/engine/mech3d/checks.js');
+  const down = (p) => (Math.abs(p[0]) <= 26 && Math.abs(p[1]) <= 16 ? { t: 1.7, pcb: true } : Math.abs(p[0]) <= 28 && Math.abs(p[1]) <= 18 ? { t: 2.5, pcb: false } : null), lat = () => [0, 1, 0];
+  const at = (...L) => L.map(([x, y]) => ({ pos: [x, y, 0] })), off = (em, o = {}) => offSupport({ down, ref: [0, 0, 0], emitters: em, lateral: lat, half: 1.35, ...o }).join();
+  ok(off(at([-20, 0], [0, 5], [20, 0])) === '', 'PCB 위 = 문제 없음');
+  ok(off(at([-20, 0], [-5, 0], [0, 22], [5, 0], [20, 0])) === '2', '처음·가운데·끝이 아니어도 허공의 LED 를 찾음');
+  ok(off(at([0, 15.5])) === '0', '몸체 가장자리가 PCB 밖 = 걸림');
+  const noPcb = (p) => (Math.abs(p[0]) <= 28 ? { t: p[0] > 10 ? 4 : 2.5, pcb: false } : null);   // PCB 부품이 없음 — 바닥 높이 차이는 봐주고 허공만
+  ok(offSupport({ down: noPcb, ref: [0, 0, 0], emitters: at([15, 0], [40, 0]), lateral: lat, half: 1 }).join() === '1', 'PCB 부품이 없으면 아래에 아무것도 없는 LED 만');
+  ok(offSupport({ down: () => null, ref: [0, 0, 0], emitters: at([0, 0]), lateral: lat, half: 1 }).length === 0, '기준 LED 아래도 비었으면 판단 안 함');
+}
 done();

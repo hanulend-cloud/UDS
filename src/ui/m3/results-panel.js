@@ -1,4 +1,4 @@
-import { shapeLayout, facePixels, orientStep, orientShape, orientRev, orientIsId, ORIENT0 } from './map-shape.js';
+import { shapeLayout, axisTicks, facePixels, orientStep, orientShape, orientRev, orientIsId, ORIENT0 } from './map-shape.js';
 import { requiredFlux, fmtProg, needText, needShort, PREVIEW, lumFor } from './progressive.js';
 import { mountSplit, mountHeightHandle } from './pane-split.js';
 import { clampRect, fitRect, winTop, dragBy, raiseWin, mountResizers, COLLAPSED_W, maxRect, DEF_RECT, flyWin, collapsedRect } from './monitor.js';
@@ -543,9 +543,22 @@ function pixValue(G, dm, rows, k, u, v) {
   }
   return wt > 0 ? sum / wt : dm[k];
 }
+// 실제 비율 그림의 x·y 눈금(mm) — 왼쪽 아래 = 0(도면 치수처럼 끝에서부터), 화면에서 돌리면 돌린 방향 그대로
+function shapeAxes(x, Ly, dpr) {
+  const [rx, ry, rw, rh] = Ly.info.rect, [mx, my] = Ly.info.mm, g = 4 * dpr, x0 = rx - g, y0 = ry + rh + g;
+  x.font = `${10.5 * dpr}px sans-serif`; x.strokeStyle = 'rgba(128,140,160,.7)'; x.fillStyle = '#8a93a6'; x.lineWidth = dpr;
+  x.beginPath(); x.moveTo(rx, y0); x.lineTo(rx + rw, y0); x.moveTo(x0, ry); x.lineTo(x0, ry + rh);
+  const tx = axisTicks(mx, rw, 46 * dpr), ty = axisTicks(my, rh, 24 * dpr);
+  for (const t of tx) { const p = rx + (t / mx) * rw; x.moveTo(p, y0); x.lineTo(p, y0 + 3 * dpr); }
+  for (const t of ty) { const p = ry + rh - (t / my) * rh; x.moveTo(x0, p); x.lineTo(x0 - 3 * dpr, p); }
+  x.stroke();
+  x.textAlign = 'center'; x.textBaseline = 'top'; for (const t of tx) x.fillText(`${+t.toFixed(1)}`, rx + (t / mx) * rw, y0 + 4 * dpr);
+  x.textAlign = 'right'; x.textBaseline = 'middle'; for (const t of ty) x.fillText(`${+t.toFixed(1)}`, x0 - 5 * dpr, ry + rh - (t / my) * rh);
+}
 function drawShapeMap(cv, v, dpr, hover, mode) {
   const { G, map } = v, x = cv.getContext('2d'), W = cv.width, H = cv.height, VG = mapViewG(G), rows = [VG.jA ?? 0, VG.jB ?? G.nw - 1];
-  const box = { x: 14 * dpr, y: MAP_PAD.t * dpr, w: W - (14 + MAP_PAD.r) * dpr, h: H - (MAP_PAD.t + 22) * dpr };
+  const real = mode === 'real', pl = real ? 44 : 14, pb = real ? 32 : 22;   // 실제 비율 = 왼쪽·아래에 mm 눈금 자리(2026-12-15 사용자)
+  const box = { x: pl * dpr, y: MAP_PAD.t * dpr, w: W - (pl + MAP_PAD.r) * dpr, h: H - (MAP_PAD.t + pb) * dpr };
   const Ly = shapeLayout(G, v.shape, box, rows, mode);
   const face = mode === 'real' ? v.shape?.face ?? null : null;   // 실제 비율 = 3D 관측면과 같은 윤곽(2026-12-15 사용자)
   cv._mapv.at = (px, py) => { if (!face) return Ly.at(px, py); const k = cv._pix?.cell?.[Math.floor(py) * W + Math.floor(px)] ?? -1; return k >= 0 ? [Math.floor(k / G.nw), k % G.nw] : null; }; cv._mapv.ly = Ly;
@@ -567,8 +580,9 @@ function drawShapeMap(cv, v, dpr, hover, mode) {
   }
   if (G.closed) startMark(x, Ly, G, rows, dpr);   // 링 시작점 s = 0 — 3D 의 흰 점선과 같은 자리(2026-11-18)
   colorBar(x, W, H, dpr, v);
+  if (real) shapeAxes(x, Ly, dpr);
   x.font = `${10.5 * dpr}px sans-serif`; x.fillStyle = '#8a93a6'; x.textAlign = 'right'; x.textBaseline = 'bottom';
-  x.fillText(mode === 'ring' ? '링 · 두께 확대 — [실제 비율] = 실제 모양' : `실제 모양 · 가로 ${Ly.info.mm[0].toFixed(1)} × 세로 ${Ly.info.mm[1].toFixed(1)} mm`, box.x + box.w, H - 3 * dpr);
+  x.fillText(mode === 'ring' ? '링 · 두께 확대 — [실제 비율] = 실제 모양' : `x·y (mm) · 가로 ${Ly.info.mm[0].toFixed(1)} × 세로 ${Ly.info.mm[1].toFixed(1)} mm`, box.x + box.w, H - 3 * dpr);
   // 링 시작점(흰 점 · s 0) 표시 뺌(2026-11-17 사용자) — 최저·최고점이 2D·3D 에 같이 찍혀 위치를 맞출 수 있음
   if (v.showMax && mx > 0) { const kM = mapMaxIdx(G, map, mx); if (kM >= 0) { const [cs, cw] = mapCellSW(G, Math.floor(kM / G.nw), kM % G.nw), [px, py] = Ly.toPx(cs, cw); maxRing(x, px, py, minDotR(box.w, box.h, dpr), dpr); } }   // 최고점 = 빨간 고리(2026-11-17)
   if (kMin >= 0) { const i = Math.floor(kMin / G.nw), j = kMin % G.nw, [cs, cw] = mapCellSW(G, i, j), [px, py] = Ly.toPx(cs, cw); x.beginPath(); x.arc(px, py, minDotR(box.w, box.h, dpr), 0, 2 * Math.PI); x.fillStyle = MIN_COLOR; x.fill(); x.strokeStyle = '#ffffff'; x.lineWidth = 0.8 * dpr; x.stroke(); }

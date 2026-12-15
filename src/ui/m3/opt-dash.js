@@ -76,7 +76,7 @@ export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
   const row = (k, name, nowTxt) => {
     // 고정 = 적용까지 마친 항목 — 다음 실행에서 건드리지 않음. [다시 최적화] = 고정 풀고 다시 체크
     const dot = `<i class="fb-dot" style="background:${FB_COL[k]}"></i>`, head = (lead, chipC, chipT) => `<div class="fb-head">${lead}${dot}<b class="fb-name">${name}</b>${FB_DESC[k] ? `<span class="fb-i" title="${FB_DESC[k]}">ⓘ</span>` : ''}${chipT ? `<span class="od-chip ${chipC}">${chipT}</span>` : ''}</div>`;   // 한 줄 설명 = ⓘ 에 마우스(2026-11-12 사용자: 회색 글이 많아 정신없음)
-    const tb = itemTableHtml(S?.tiles?.[k], tl, tw, 5, P && bigChg(P, k) ? k : ''), nEv = (S?.tiles?.[k]?.evals ?? []).length;   // 항목 상세 검토 = 상자 바로 아래 펼치는 표(2026-11-17 사용자)
+    const tb = keyTableHtml(S?.tiles?.[k], tl, tw, k, P && bigChg(P, k) ? k : ''), nEv = (S?.tiles?.[k]?.evals ?? []).length;   // 항목 상세 검토 = 상자 바로 아래 펼치는 표(2026-11-17 사용자)
     const det = tb ? `<details class="fb-det" data-keep="det-${k}"><summary>상세 검토 <span class="mut">후보 ${nEv}개</span>${P && bigChg(P, k) ? `<span class="fb-gx" data-ev="${k}" title="${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')} — 그래프의 ${noOf(k)} = 이 안(아래 표의 ★ 줄)">${bdg(k)}${P.gain[k] ? `길이 ${dp(P.gain[k][0])} · 폭 ${dp(P.gain[k][1])}%p ` : ''}<span class="mut">${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')}</span></span>` : ''}</summary>${tb}</details>` : '';
     const R = res?.(k);   // 결과 화면(2026-11-08) — 같은 자리 상자에 이전 → 이후 · 효과(설정·진행·결과에서 인자 위치가 그대로)
     const c0 = R?.off ? cfg?.(k) : null, sw = c0?.box ? `<label class="fb-sw" title="${esc(c0.why || '체크하고 [이 안에서 이어서] — 이 항목을 이어서 최적화')}">${c0.box}</label>` : '<span class="fb-sw"></span>';   // 안 돌린 항목 = 체크 상자(이어서 할 항목 고르기, 2026-11-16 사용자)
@@ -308,7 +308,7 @@ export function splitLabel(label) {
 }
 // 항목 상세 표(순수, 2026-11-21 사용자: 표로 — 검토한 항목·치수 확인) — 후보 한 줄씩: 묶음 # · 항목 · 치수 · 길이 · 폭 (· 효율).
 // 묶음(같이 시험한 후보 bi) 안은 좋은 순, 묶음 최고 = 굵게, 단계 최고 = ★. 묶음이 크면 좋은 순 maxShow 줄 + 외 N개
-export function itemTableHtml(t, tl, tw, maxShow = 5, k = '') {   // k = 그래프에 배지가 있는 항목 — ★ 줄에 같은 배지
+export function itemTableHtml(t, tl, tw, maxShow = 5, k = '', only = null) {   // only = 이 후보만(기준 줄 없이, 묶음 번호는 그대로) · k = 그래프에 배지가 있는 항목 — ★ 줄에 같은 배지
   const ev = (t?.evals ?? []).filter((e) => e.ok !== false && Number.isFinite(e.Ulen));
   if (!ev.length) return '';
   const groups = new Map(); for (const e of ev) { const g = e.bi ?? 0; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
@@ -316,19 +316,35 @@ export function itemTableHtml(t, tl, tw, maxShow = 5, k = '') {   // k = 그래�
   const hasEff = ev.some((e) => Number.isFinite(e.eff)), nCol = hasEff ? 6 : 5;
   const val = (e, v, tg) => (Number.isFinite(v) ? (e.est ? `<span class="mut" title="배치 추정값 — 실제 계산 아님">≈${fmtJudge(v)}</span>` : `<b class="${cls(v, tg)}">${fmtJudge(v)}</b>`) : '<span class="mut">–</span>');
   let prevBase = null;   // 기준 줄 = 묶음 첫 줄 위, 앞 묶음과 다를 때만(2026-11-21 사용자)
-  const rows = [...groups.values()].flatMap((g, n) => {
+  const rows = [...groups.values()].flatMap((g0, n) => {
+    const g = only ? g0.filter((e) => only.has(e)) : g0; if (!g.length) return [];
     const sorted = [...g].sort((a, b) => scoreOf(b, tl, tw) - scoreOf(a, tl, tw)), shown = sorted.slice(0, maxShow), more = sorted.length - shown.length;
     const out = shown.map((e, j) => {
       const star = e === best, sp = splitLabel(e.label), nm = sp ? `<td>${esc(sp[0])}</td><td>${esc(sp[1])}</td>` : `<td colspan="2">${esc(e.label)}</td>`;
       return `<tr class="fb-tr${j === 0 ? ' fb-tr-top fb-tr-g' : ''}${star ? ' fb-tr-best' : ''}"${k && star ? ` data-ev="${k}"` : ''}>${j === 0 ? `<td class="fb-n" rowspan="${shown.length + (more > 0 ? 1 : 0)}">${n + 1}</td>` : ''}${nm.replace('<td', `<td title="${esc(e.label)}"`)}<td class="fb-v">${star ? `${k ? bdg(k) : ''}★ ` : ''}${val(e, e.Ulen, tl)}</td><td class="fb-v">${val(e, e.Uwid, tw)}</td>${hasEff ? `<td class="fb-v">${Number.isFinite(e.eff) ? `${(e.eff * 100).toFixed(1)}%` : '–'}</td>` : ''}</tr>`;
     });
     const base = g.find((e) => e.base)?.base ?? null;
-    if (base && base !== prevBase) out.unshift(`<tr class="fb-base"><td colspan="${nCol}" class="mut">기준: ${esc(base)}</td></tr>`);
+    if (!only && base && base !== prevBase) out.unshift(`<tr class="fb-base"><td colspan="${nCol}" class="mut">기준: ${esc(base)}</td></tr>`);
     if (base) prevBase = base;
     if (more > 0) out.push(`<tr class="fb-more-r"><td colspan="${nCol - 1}" class="mut">외 ${more}개(더 낮음)</td></tr>`);
     return out;
   });
   return `<table class="fb-tbl"><tr><th>#</th><th>항목</th><th>치수</th><th>길이</th><th>폭</th>${hasEff ? '<th>효율</th>' : ''}</tr>${rows.join('')}</table>`;
+}
+// 의미 있는 후보만(순수, 2026-12-15 사용자) — 묶음 최고 중 그때까지의 최고보다 1%p 이상 좋아진 것과 단계 최고(★). ★ 과 1%p 안쪽 차이인 바로 앞 줄은 뺌
+export function keyEvals(t, tl, tw, min = 0.01) {
+  const best = stageBest(t, tl, tw), ok = (t?.evals ?? []).filter((e) => e.ok !== false && Number.isFinite(e.Ulen)), real = ok.some((e) => !e.est), g = new Map(), out = [];
+  if (!best) return [];
+  for (const e of ok) if (!real || !e.est) { const b = g.get(e.bi ?? 0); if (!b || scoreOf(e, tl, tw) > scoreOf(b, tl, tw)) g.set(e.bi ?? 0, e); }
+  for (const e of g.values()) { if (e === best) break; if (!out.length || scoreOf(e, tl, tw) >= scoreOf(out.at(-1), tl, tw) + min - 1e-9) out.push(e); }
+  while (out.length > 1 && scoreOf(best, tl, tw) < scoreOf(out.at(-1), tl, tw) + min - 1e-9) out.pop();
+  return [...out, best];
+}
+// 상세 검토 = 의미 있는 후보 표 + 나머지(접어 둠, 전체 표)
+export function keyTableHtml(t, tl, tw, name, k = '') {
+  const K = keyEvals(t, tl, tw), n = (t?.evals ?? []).filter((e) => e.ok !== false && Number.isFinite(e.Ulen)).length - K.length;
+  if (!K.length) return itemTableHtml(t, tl, tw, 5, k);
+  return itemTableHtml(t, tl, tw, 5, k, new Set(K)) + (n > 0 ? `<details class="fb-all" data-keep="all-${name}"><summary title="시험한 후보 전체 — 위 표는 1%p 이상 좋아진 후보와 ★ 만">외 ${n}개 후보</summary>${itemTableHtml(t, tl, tw)}</details>` : '');
 }
 // 단계 최고 후보 — 실제 계산값이 있으면 그것 중 최고(배치 추정은 빼고)
 function stageBest(t, tl, tw) {
