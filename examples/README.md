@@ -11,6 +11,8 @@
 | `ring-12led` | 링 확산판 + LED 12개 (도면 안 LED) | 기구만 — 소재·관측면 직접 |
 | `bent-diffuser-40led` | ㄱ자로 휜 400 mm 확산 부품 + LED 40개 (도면 안 LED) | 기구만 — 소재·관측면 직접 |
 | `monitor-ring-72led` | 모니터 뒷면 링 조명 — 뒷커버 620×370 + 미세 타공 그릴 8장(구멍 약 2.5만 개) + 링 PCB · LED 72개 · 링 확산판(r 95~118). STEP 약 100 MB — `node test/fixtures/monitor-ring-72led.mjs` 로 만듦(STEP 은 git 에 없음) | 기구만 — 소재·관측면 직접 |
+| `monitor-sidelit-bar` | 모니터 하단 라이트바(측면 입광) — 하우징 204×14×8 · 도광 바 192×9×3(Milky 0.5 PMMA, 사방 공기 틈 0.5) · 덮개 확산판 172×10×2(Milky 2) · 양 끝 세운 PCB + 사이드뷰 LED 2개씩. 입광부 10 mm 는 베젤이 가림 | 소재·관측면·LED 지정됨 |
+| `monitor-stand-logo` | 모니터 스탠드 로고 조명 — 하우징 60×40×12 · 흑색 앞판(5%) · Λ 로고 확산 인서트(Milky 2, 획 폭 약 3.7 mm) · LED 4개 Λ 따라 13 mm 간격 | 소재·관측면·LED 지정됨 |
 
 1열·2열은 케이스 백색 85% · 목표 0.80/0.80 으로 조건을 맞춰 두어 그대로 비교할 수 있습니다.
 Data smoothing은 모든 예제가 기본 **3칸 1:2:1**(LightTools 수신기 smoothing 3 bin 과 가장 비슷, 2026-12-08) — 1열·2열은 `project.json` 에 `smooth: "tri3"` 로 적어 두었고, 관측면이 없는 예제도 열면 같은 기본값. 끄면(관측면 › 상세 › Data smoothing › 끔) 균일도가 4~12%p 낮게 나옵니다.
@@ -26,7 +28,16 @@ Data smoothing은 모든 예제가 기본 **3칸 1:2:1**(LightTools 수신기 sm
 
 폭 한계는 '폭 가장자리 감쇠' — 열 수보다 가장자리 구조(케이스 면 등)의 영향이 큼.
 
+## 모니터 조명 예제 시작값 (2026-12-15, 저화질)
+
+| 예제 | 길이 | 폭 | 광효율 | 보이는 현상 |
+|---|---|---|---|---|
+| 하단 라이트바(측면 입광) | 55.7% | 95.4% | 6.5% | 양 끝(LED 쪽)이 밝고 가운데가 어두움 — ② 형상 + ③ Milky 최적화로 74.9% / 94.2% / 9.0%(가운데 2 mm 깎은 쐐기 · 덮개 Milky 3.075, 목표 80% 에는 미달) |
+| 스탠드 로고 | 18.1% | 61.7% | 7.7% | LED 위 4곳만 밝고 획 끝·꼭짓점이 어두움 |
+
+라이트바 설계 메모: 도광 바가 백색 벽·덮개에 닿으면 그 자리에서 전반사가 깨져 입광부 근처에서 빛이 다 빠짐(길이 0%) → 사방 공기 틈 0.5 mm. 입광부 베젤 가림 4 / 7 / 10 mm = 길이 31.3 / 44.0 / 55.7% — LED 앞 밝은 부분을 가려야 쐐기 형상도 효과가 남. 하우징·앞판은 '광경로 위 불투명 = Milky 3.0 자동'에 걸리지 않게 불투명으로 고정(matKeep).
+
 ## 다시 만들기
 
 원본(STEP · `project.json`)을 고친 뒤 `node examples/make-uds.mjs` 로 `.uds` 를 다시 만듭니다.
-2열 STEP: `node examples/make-flat-2row.mjs` · 1열 STEP 원본 생성기: `test/fixtures/mech3d-sample.mjs`, `mech3d-led-sample.mjs`.
+2열 STEP: `node examples/make-flat-2row.mjs` · 모니터 라이트바·로고 STEP: `node examples/make-gaming-monitor.mjs` · 1열 STEP 원본 생성기: `test/fixtures/mech3d-sample.mjs`, `mech3d-led-sample.mjs`.

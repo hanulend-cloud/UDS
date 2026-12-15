@@ -1,0 +1,448 @@
+{
+ "version": "examples-2026-12-15",
+ "about": "모니터 스탠드 로고 조명 — 하우징 백색 85% · 흑색 앞판(반사 5%) · 로고 Λ 확산 인서트 Milky 2 PC(획 폭 약 3.7 mm) · LED 4개 Λ 따라 같은 간격 · 목표 0.80/0.80",
+ "mech": "examples/monitor-stand-logo/monitor-stand-logo.stp",
+ "led": null,
+ "theme": "dark",
+ "mech3d": {
+  "name": "monitor-stand-logo.stp",
+  "parts": [
+   {
+    "id": 0,
+    "name": "하우징",
+    "volume": 8640,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     60,
+     40,
+     12
+    ],
+    "matKeep": true
+   },
+   {
+    "id": 1,
+    "name": "흑색 앞판",
+    "volume": 3311.2499999999695,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "black",
+     "R": 0.05
+    },
+    "faceFinish": {},
+    "size": [
+     60,
+     40,
+     1.5
+    ],
+    "matKeep": true
+   },
+   {
+    "id": 2,
+    "name": "PCB",
+    "volume": 1331.1999999999991,
+    "size": [
+     52,
+     32,
+     0.7999999523162842
+    ],
+    "role": "pcb",
+    "pcbOrig": {
+     "name": "부품 3",
+     "material": {
+      "kind": "opaque"
+     },
+     "finish": {
+      "kind": "whiteDiffuse",
+      "R": 0.85
+     },
+     "faceFinish": {}
+    },
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.3
+    },
+    "faceFinish": {}
+   },
+   {
+    "id": 3,
+    "name": "로고 인서트",
+    "volume": 288.75000000002797,
+    "material": {
+     "kind": "milky",
+     "dbId": "",
+     "milky": 2,
+     "resin": "PC"
+    },
+    "finish": {
+     "kind": "gloss"
+    },
+    "faceFinish": {},
+    "size": [
+     40,
+     22,
+     1.5
+    ],
+    "matFirst": {
+     "kind": "milky",
+     "dbId": "",
+     "milky": 2,
+     "resin": "PC"
+    }
+   },
+   {
+    "id": 4,
+    "name": "LED 1",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 5"
+   },
+   {
+    "id": 5,
+    "name": "LED 2",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 6"
+   },
+   {
+    "id": 6,
+    "name": "LED 3",
+    "volume": 12.899999999999991,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     2.9999990463256836,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 7"
+   },
+   {
+    "id": 7,
+    "name": "LED 4",
+    "volume": 12.899999999999984,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.9999990463256836,
+     2.9999990463256836,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 8"
+   }
+  ],
+  "contacts": [
+   {
+    "a": 0,
+    "faceA": 2,
+    "b": 1,
+    "faceB": 4,
+    "area": 384,
+    "mode": "contact"
+   },
+   {
+    "a": 0,
+    "faceA": 10,
+    "b": 2,
+    "faceB": 4,
+    "area": 1664,
+    "mode": "contact"
+   },
+   {
+    "a": 1,
+    "faceA": 6,
+    "b": 3,
+    "faceB": 0,
+    "area": 7.5,
+    "mode": "contact"
+   },
+   {
+    "a": 1,
+    "faceA": 7,
+    "b": 3,
+    "faceB": 1,
+    "area": 33.44865468146662,
+    "mode": "contact"
+   },
+   {
+    "a": 1,
+    "faceA": 8,
+    "b": 3,
+    "faceB": 2,
+    "area": 33.44865468146665,
+    "mode": "contact"
+   },
+   {
+    "a": 1,
+    "faceA": 9,
+    "b": 3,
+    "faceB": 3,
+    "area": 7.5,
+    "mode": "contact"
+   },
+   {
+    "a": 1,
+    "faceA": 10,
+    "b": 3,
+    "faceB": 4,
+    "area": 44.598206241955495,
+    "mode": "contact"
+   },
+   {
+    "a": 1,
+    "faceA": 11,
+    "b": 3,
+    "faceB": 5,
+    "area": 44.598206241955495,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 4,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 5,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 6,
+    "faceB": 4,
+    "area": 8.99999713897705,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 7,
+    "faceB": 4,
+    "area": 8.999994277954997,
+    "mode": "contact"
+   }
+  ],
+  "light": {
+   "kind": "step",
+   "pcbR": 0.3,
+   "spec": {
+    "model": "lambertian",
+    "beam": 120,
+    "sizeX": 2,
+    "sizeY": 2,
+    "fluxLm": 0,
+    "lumUnit": "mcd",
+    "intensityCd": 0
+   },
+   "step": {
+    "name": "monitor-stand-logo · 도면 광원 4개",
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ],
+    "ref": {
+     "part": 0,
+     "face": 10
+    },
+    "leds": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "excluded": [],
+    "pcb": -1,
+    "emitters": [
+     {
+      "part": 0,
+      "face": 10,
+      "pos": [
+       34.380001068115234,
+       24.440000534057617,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 1,
+      "face": 10,
+      "pos": [
+       25.6299991607666,
+       24.440000534057617,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 2,
+      "face": 10,
+      "pos": [
+       43.130001068115234,
+       14.8100004196167,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 3,
+      "face": 10,
+      "pos": [
+       16.8799991607666,
+       14.8100004196167,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     }
+    ],
+    "fromMech": [
+     4,
+     5,
+     6,
+     7
+    ]
+   },
+   "manual": {
+    "pcb": {
+     "kind": "depth",
+     "depth": 10
+    },
+    "count": 10,
+    "pitch": 0,
+    "side": "direct",
+    "rows": 1,
+    "rowGap": 0
+   }
+  },
+  "observe": {
+   "faces": [
+    {
+     "part": 3,
+     "face": 7
+    }
+   ],
+   "dir": null,
+   "cone": 30,
+   "cell": null,
+   "cellS": null,
+   "cellW": null,
+   "quality": "low",
+   "winS": null,
+   "edgeExcl": 0.5,
+   "targetLen": 0.8,
+   "targetWid": 0.8,
+   "targetLum": null,
+   "smooth": "tri3",
+   "targetNoise": 0.02,
+   "noiseRev": 2
+  },
+  "checks": {
+   "minWall": 0.8,
+   "minReach": 0.5,
+   "maxLeak": 0.2
+  }
+ }
+}

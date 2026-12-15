@@ -1,0 +1,53 @@
+// 게이밍 모니터 조명 예제 STEP 만들기(2026-12-15) — 도면 안 LED(기구 STEP 하나), 소재·관측면은 project.json.
+//  monitor-sidelit-bar : 하단 베젤 앞면 라이트바 — 양 끝 측면 입광(사이드뷰 LED 2개씩, 세운 PCB) · 도광 바 192×9×3(사방 공기 틈 0.5) · 덮개 확산판 172×10×2(입광부 10 mm 는 베젤이 가림)
+//  monitor-stand-logo  : 스탠드 로고 조명 — 하우징 60×40×12 · 흑색 앞판(로고 따냄) · 로고 확산 인서트(Λ) · LED 4개 뒤에서 비춤
+// 직접 실행: node examples/make-gaming-monitor.mjs  → 이어서 node examples/make-uds.mjs <폴더>
+import { box, translate, fuseAll, shapesToStepText } from '../src/export/oc-build.js';
+const { default: init } = await import('opencascade.js/dist/node.js');
+const { writeFileSync, mkdirSync } = await import('node:fs');
+const oc = await init();
+
+const cut = (a, b) => { const c = new oc.BRepAlgoAPI_Cut_3(a, b, new oc.Message_ProgressRange_1()); const s = c.Shape(); c.delete(); return s; };
+const B = (x0, y0, z0, x1, y1, z1) => translate(oc, box(oc, x1 - x0, y1 - y0, z1 - z0), x0, y0, z0);
+// 다각형(x,y) 을 z0 에서 h 만큼 세운 기둥
+function prism(pts, z0, h) {
+  const poly = new oc.BRepBuilderAPI_MakePolygon_1();
+  for (const [x, y] of pts) poly.Add_1(new oc.gp_Pnt_3(x, y, z0));
+  poly.Close();
+  const face = new oc.BRepBuilderAPI_MakeFace_15(poly.Wire(), false).Face();
+  return new oc.BRepPrimAPI_MakePrism_1(face, new oc.gp_Vec_4(0, 0, h), false, true).Shape();
+}
+const out = (id, shapes) => { const d = new URL(`./${id}/`, import.meta.url); mkdirSync(d, { recursive: true }); writeFileSync(new URL(`${id}.stp`, d), shapesToStepText(oc, shapes)); console.log(`wrote examples/${id}/${id}.stp`); };
+
+// ── 1) 측면 입광 라이트바 (x = 길이, y = 보이는 폭, +z = 보는 쪽)
+{
+  // LIP = 도광 바 양 끝(입광부)을 베젤이 가리는 길이. 4 → 10 mm(2026-12-15): LED 앞 밝은 부분이 가려져 길이 균일도 31 → 56 %(저화질)
+  const LIP = 10, X0 = 4 + LIP, X1 = 200 - X0;   // 앞 창 = x X0~X1
+  // 하우징(백색): 바깥 204×14×8, 안쪽 공간 x 0~200 · z 2~6(LED 칸 포함), 앞 창 x 14~186 · z 6~8(덮개 자리) — 양 끝 LED 칸 + 도광 바 입광부 10 mm 는 윗벽(베젤)이 가림
+  // 입광부 막이: 위 칸막이(x 13.5~14 · z 5.6~6) + 옆 리브(x 4~14 · 도광 바 양옆 0.4 mm) — LED 칸 빛이 틈으로 덮개 끝에 바로 닿는 것(끝 밝은 줄) 방지.
+  // 도광 바와 0.1 mm 띄움: 백색 면에 닿으면 그 자리에서 빛이 흩어져 끝이 밝아짐
+  const shell = cut(cut(B(-2, -2, 0, 202, 12, 8), B(0, 0, 2, 200, 10, 6)), B(X0, 0, 6, X1, 10, 9));
+  const housing = fuseAll(oc, [shell, B(X0 - 0.5, 0, 5.6, X0, 10, 6), B(X1, 0, 5.6, X1 + 0.5, 10, 6),
+    B(4, 0, 2, X0, 0.4, 6), B(4, 9.6, 2, X0, 10, 6), B(X1, 0, 2, 196, 0.4, 6), B(X1, 9.6, 2, 196, 10, 6)]);
+  const guide = B(4, 0.5, 2.5, 196, 9.5, 5.5);   // 도광 바(빛 확산 PMMA) — 사방 공기 틈 0.5 mm(백색 벽·덮개에 붙으면 전반사가 깨져 끝에서 다 빠짐)
+  const cover = B(X0, 0, 6, X1, 10, 8);      // 덮개 확산판 — 윗면이 관측면. 입광부는 하우징 윗벽(베젤)이 가림
+  const pcbL = B(0, 1, 2, 0.8, 9, 6), pcbR = B(199.2, 1, 2, 200, 9, 6);   // 세운 PCB(양 끝)
+  // 사이드뷰 LED: 몸체 1.4(x)×3(y)×2(z) + 렌즈 0.3×1×1, 도광 바 끝면(x 4 / 196)을 향해 발광 — 공기 틈 1.5 mm
+  const ledL = (yc) => fuseAll(oc, [B(0.8, yc - 1.5, 3, 2.2, yc + 1.5, 5), B(2.2, yc - 0.5, 3.5, 2.5, yc + 0.5, 4.5)]);
+  const ledR = (yc) => fuseAll(oc, [B(197.8, yc - 1.5, 3, 199.2, yc + 1.5, 5), B(197.5, yc - 0.5, 3.5, 197.8, yc + 0.5, 4.5)]);
+  out('monitor-sidelit-bar', [housing, guide, cover, pcbL, pcbR, ledL(2.75), ledL(7.25), ledR(2.75), ledR(7.25)]);
+}
+
+// ── 2) 스탠드 로고 조명 (+z = 보는 쪽)
+{
+  const LOGO = [[10, 10], [15, 10], [30, 26.5], [45, 10], [50, 10], [30, 32]];   // Λ — 획 폭 약 3.7 mm(관측면 = 한 면이어야 라인 인식)
+  const housing = cut(B(0, 0, 0, 60, 40, 12), B(2, 2, 2, 58, 38, 12.5));          // 백색 하우징(앞이 열림)
+  const logo = prism(LOGO, 12, 1.5);                                              // 로고 확산 인서트 — 앞면이 관측면
+  const plate = cut(B(0, 0, 12, 60, 40, 13.5), logo);                             // 흑색 앞판(로고 따냄)
+  const pcb = B(4, 4, 2, 56, 36, 2.8);
+  // LED 4개 = Λ 중심선(길이 약 52 mm)을 따라 같은 간격 13 mm(s = 6.5·19.5·32.5·45.5)
+  const led = (x, y) => fuseAll(oc, [B(x - 1.5, y - 1.5, 2.8, x + 1.5, y + 1.5, 4.2), B(x - 0.5, y - 0.5, 4.2, x + 0.5, y + 0.5, 4.5)]);
+  const P0 = [12.5, 10], P1 = [30, 29.25], at = (f) => [P0[0] + (P1[0] - P0[0]) * f, P0[1] + (P1[1] - P0[1]) * f];
+  const pts = [at(0.25), at(0.75)].flatMap(([x, y]) => [[x, y], [60 - x, y]]);
+  out('monitor-stand-logo', [housing, plate, logo, pcb, ...pts.map(([x, y]) => led(+x.toFixed(2), +y.toFixed(2)))]);
+}
