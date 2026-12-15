@@ -1027,7 +1027,7 @@ let ledChgCache = null;
 function ledOriginOf(M, line) {
   const Lt = M.light;
   if (Lt.kind === 'step' && Lt.step?.emitters?.length) return L.currentEmitters({ ...M, light: { ...Lt, ledAdjust: null, step: { ...Lt.step, virtual: null, excluded: [] } } }, line);
-  if (Lt.kind === 'manual' && Lt.originManual) return L.currentEmitters({ ...M, light: { ...Lt, ledAdjust: null, manual: { ...Lt.manual, ...Lt.originManual } } }, line);
+  if (Lt.kind === 'manual' && (Lt.originManual || Lt.ledAdjust)) return L.currentEmitters({ ...M, light: { ...Lt, ledAdjust: null, manual: { ...Lt.manual, ...Lt.originManual } } }, line);
   return null;
 }
 function ledChangeNow(M = A.store.mspec, line = A.store.session.line) {
@@ -1595,6 +1595,12 @@ function adApply() {
   for (const k of lockK) { if (k === 'position') { st.sel.leds = false; st.sel.height = false; } else st.sel[k] = false; }
   if (undo.milky || undo.manual || undo.stepVirt || undo.shape || undo.shapeMilky || undo.finish || undo.dz) st.undo = undo;
   if (milkyCh) A.store.update('material', (m) => { m.parts[mp] = setPartMaterialParam(m.parts[mp], 'milky', d.milky); });
+  if (dzCh && M.light.kind === 'manual' && Lm.pcb?.kind === 'depth') {
+    A.store.update('light', (m) => {
+      m.light.originManual ??= adClone(Lm);
+      m.light.originManual.pcb ??= adClone(Lm.pcb);
+    });
+  }
   if (lightCh) A.store.update('light', (m) => { m.light.originManual ??= adClone({ count: Lm.count, pitch: Lm.pitch, rows: Lm.rows ?? 1, rowGap: Lm.rowGap ?? 0, positions: Lm.positions ?? null }); Object.assign(m.light.manual, { count: d.count, pitch: d.pitch }, rw); if (d.positions) m.light.manual.positions = adClone(d.positions); else delete m.light.manual.positions; });
   if (stepCh) A.store.update('light', (m, x) => { m.light.step.virtual = stepVirtOf(d, rw); if (x.pick === 'led' || x.pick === 'ledx') x.pick = null; });   // 가상 중엔 발광면·제외 클릭 끔
   if (gmCh) A.store.update('material', (m) => { m.parts[d.shape.part] = setPartMaterialParam(m.parts[d.shape.part], 'milky', d.shape.gm); });
@@ -2151,7 +2157,9 @@ function cadChangeNow() {
   const M = A.store.mspec, rt = getMech3d();
   const size0 = M.parts.map((_, i) => { const P = rt?.raw?.parts[i]?.positions; if (!P) return null; const b = bounds(P); return [0, 1, 2].map((k) => b[k + 3] - b[k]); });
   let led = null; try { led = ledChangeNow(); } catch { led = null; }
-  return cadChangeRows({ parts: M.parts.map((p, i) => ({ ...p, name: partName(M.parts, i) })), size0, led });
+  const ranks = new Map(ledRows(ledsNow()).map((r) => [r.n, r.rank]));
+  const stepOffset = M.light.kind === 'step' ? M.light.step?.offset : null;
+  return cadChangeRows({ ranks, stepOffset, parts: M.parts.map((p, i) => ({ ...p, name: partName(M.parts, i) })), size0, led });
 }
 const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function openCadChange() {
@@ -2162,7 +2170,7 @@ function openCadChange() {
   dlg.className = 'zoom-modal m3-fitdlg m3-cadchg';
   dlg.innerHTML = `<div class="zoom-modal-inner" role="dialog" aria-modal="true" aria-label="CAD 변경표">
     <div class="zoom-modal-hd"><span>CAD 변경표 <span class="mut" title="소재 = 처음 지정한 값 대비 · 형상 변경은 STEP 내보내기로 확인">원래 도면 대비 — 원본 CAD 에 옮겨 반영</span></span><span><button data-cc-txt${rows.length ? '' : ' disabled'} title="탭 구분 TXT — 엑셀: 데이터 › 텍스트/CSV · UTF-8 · 탭">TXT 저장</button> <button data-cc-close>✕ 닫기</button></span></div>
-    <div class="m3-fitdlg-body">${rows.length ? `<table class="m3-cctab"><thead><tr><th>부품</th><th>항목</th><th>원래</th><th>지금</th><th>변경량</th></tr></thead><tbody>${rows.map((r) => `<tr>${[r.part, r.item, r.orig, r.cur, r.delta].map((v) => `<td>${escH(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="mut">원래 도면 대비 바뀐 것이 없습니다.</div>'}</div></div>`;
+    <div class="m3-fitdlg-body">${rows.length ? `${rows.some((row) => row.item === '발광점 XYZ (mm)') ? '<div class="mut">현재 LED 번호 기준 · 원래 위치는 근접 매칭 추정 · STEP 전체 이동은 별도 표시</div>' : ''}<table class="m3-cctab"><thead><tr><th>부품</th><th>항목</th><th>원래</th><th>지금</th><th>변경량</th></tr></thead><tbody>${rows.map((r) => `<tr>${[r.part, r.item, r.orig, r.cur, r.delta].map((v) => `<td>${escH(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="mut">원래 도면 대비 바뀐 것이 없습니다.</div>'}</div></div>`;
   document.body.appendChild(dlg);
   const onKey = (ev) => { if (ev.key === 'Escape') close(); };
   const close = () => { dlg.remove(); document.removeEventListener('keydown', onKey); };
@@ -2363,7 +2371,12 @@ function ledDist(g) {
   let dz = gap - g, note = '';
   if (M.light.kind === 'manual') { const dp = M.light.manual.pcb.depth; if (dp - dz < 0.1) { dz = dp - 0.1; note = ' — 관측면 아래 깊이 0.1 mm 까지만'; } }
   if (Math.abs(dz) < 1e-6) return;
-  st.update('light', (m, x) => { applyDz(m, dz, S.line.frame.d); x.status = `모든 LED 를 커버 쪽으로 ${dz > 0 ? '+' : ''}${dz.toFixed(2)} mm 옮김${note}`; });
+  st.update('light', (m, x) => {
+    if (m.light.kind === 'manual' && m.light.manual.pcb?.kind === 'depth') {
+      m.light.originManual ??= adClone(m.light.manual);
+      m.light.originManual.pcb ??= adClone(m.light.manual.pcb);
+    }
+    applyDz(m, dz, S.line.frame.d); x.status = `모든 LED 를 커버 쪽으로 ${dz > 0 ? '+' : ''}${dz.toFixed(2)} mm 옮김${note}`; });
 }
 
 // ---- 그리기 ----
@@ -2374,6 +2387,38 @@ function lineInfo() {
 }
 // 자동 격자 값(표시용 — tally.js 규칙과 같음. w 칸은 최대 국소 폭 대신 라인 폭으로 근사) (main.js:376)
 function autoGrid() { const l = A.store.session.line, O = A.store.mspec.observe; return l ? { ...autoCells(l.length, l.width, O.quality), cellW: autoWidthCell(l, O), edge: edgeOf(l, O), winS: Math.max(5, l.length / 10) } : null; }   // 폭 칸 = 실제 쓰는 값(좁은 면은 띠 ÷ 4)
+function renderMaterialReview(store) {
+  const box = $('#m3-material-review');
+  const parts = store.mspec.parts;
+  const pending = parts.flatMap((part, i) => part.matAuto ? [i] : []);
+  box.hidden = pending.length === 0;
+  if (box.hidden) return;
+
+  const select = box.querySelector('select');
+  const current = Number(select.value);
+  const options = pending.map((i) => new Option(
+    `자동 소재 ${pending.length}개 · ${partName(parts, i)} · Milky ${parts[i].material.milky}`, String(i)));
+  select.replaceChildren(...options);
+  if (pending.includes(current)) select.value = String(current);
+  box.querySelector('button').onclick = () => {
+    const i = Number(select.value);
+    if (!store.mspec.parts[i]?.matAuto) return;
+    setPartTab('basic');
+    store.update('session', (_, session) => {
+      session.node = `part:${i}`;
+      session.sel = { part: i, face: null };
+      session.multi = [];
+      session.pick = null;
+      session.ledSel = null;
+      session.status = '실제 소재와 다르면 왼쪽 부품 속성에서 소재를 변경하세요.';
+    });
+    const material = store.mspec.parts[i].material;
+    if (confirm(`${partName(parts, i)} · ${material.resin} Milky ${material.milky}\n실제 소재와 일치합니까? 취소하면 부품 속성에서 수정할 수 있습니다.`)) {
+      store.update('material', (m) => { m.parts[i] = userMaterialPart(m.parts[i]); });
+    }
+  };
+}
+
 function renderAll(tag = 'all') {
   const st = A.store, M = st.mspec, S = st.session;
   const LS = ledsNow();
@@ -2382,6 +2427,7 @@ function renderAll(tag = 'all') {
   if (S.ledSel != null && !(S.ledSel < LS.list.length)) S.ledSel = null;   // 배치가 바뀌어 번호가 없어짐
   renderView();
   const lay = M.light.kind === 'step' ? L.stepLayout(M, S.line) : undefined;   // LED STEP 실제 배치(가상 실패 표시용)
+  renderMaterialReview(st);
   S.ledChange = ledChangeNow();   // 트리 LED 노드 표시용
   renderFeatureTree($('#m3-tree'), M, S, {
     onNode: (id, o = {}) => st.update('session', (_, x) => {

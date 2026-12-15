@@ -19,9 +19,12 @@ export function ledChange(orig, cur) {
   const ci = new Map(), oi = new Set();
   for (const [, i, j] of pairs) if (!ci.has(i) && !oi.has(j)) { ci.set(i, j); oi.add(j); }
   const rows = cur.map((c, i) => {
-    if (!ci.has(i)) return { n: c.n ?? i, s: c.s, w: c.w, state: 'added', ds: 0, dw: 0 };
+    if (!ci.has(i)) return { n: c.n ?? i, s: c.s, w: c.w, pos: c.pos, state: 'added', ds: 0, dw: 0 };
     const o = orig[ci.get(i)], ds = c.s - o.s, dw = c.w - o.w;
-    return { n: c.n ?? i, s: c.s, w: c.w, state: Math.hypot(ds, dw) < SAME ? 'same' : 'moved', ds, dw, d: c.pos && o.pos ? [0, 1, 2].map((k) => c.pos[k] - o.pos[k]) : null };
+    const d = c.pos && o.pos ? [0, 1, 2].map((k) => c.pos[k] - o.pos[k]) : null;
+    const moved = Math.hypot(ds, dw) >= SAME || (d && Math.hypot(...d) >= SAME);
+    return { n: c.n ?? i, s: c.s, w: c.w, state: moved ? 'moved' : 'same',
+      ds, dw, d, pos: c.pos, origPos: o.pos };
   });
   const removed = orig.filter((_, j) => !oi.has(j)), moved = rows.filter((r) => r.state === 'moved').length, added = rows.filter((r) => r.state === 'added').length;
   return { changed: moved + added + removed.length > 0, nOrig: orig.length, nCur: cur.length, moved, added, removed: removed.length, removedList: removed, rows, byN: new Map(rows.map((r) => [r.n, r])), orig, pitchOrig: po, pitchCur: pitchOf(cur) };

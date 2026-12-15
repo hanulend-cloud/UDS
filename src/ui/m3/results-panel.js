@@ -128,6 +128,13 @@ export function mapMeanFrac(G, map, mx) {
 export function mapLumMax(G, map, mx, avgLum) { const f = avgLum > 0 ? mapMeanFrac(G, map, mx) : null; return f > 0 ? avgLum / f : null; }
 export const barLabels = (unit, lumMax) => BAR_STEPS.map((p) => (unit === 'lum' && lumMax > 0 ? fmtLum((lumMax * p) / 100) : `${p}%`));
 export const levelText = (frac, unit, lumMax) => (unit === 'lum' && lumMax > 0 ? `${fmtLum(frac * lumMax)} cd/m²` : `${(frac * 100).toFixed(1)}%`);
+export function renderLumValue(value, sub, lc) {
+  value.innerHTML = lc.value.replace(/ cd\/m²$/, '<small class="u"> cd/m²</small>') + (lc.assumed ? '<span class="m3-unk" title="LED 광속 미입력 — 실제 밝기 미확인 · 클릭 = 광속 입력">미확인</span>' : '');
+  sub.textContent = lc.sub;
+  const verdict = lc.pass == null ? '' : lc.pass ? ' ok' : ' bad';
+  value.className = lc.assumed ? 'v assumed' : 'v' + verdict;
+}
+
 export function lumCard(st, ph, targetLum, unit = 'lum', meanFrac = null) {
   if (unit === 'pct' && meanFrac > 0) return { value: `${(meanFrac * 100).toFixed(0)}%`, sub: '평균 / 가장 밝은 칸', ratio: null, pass: null };   // 2D 눈금과 같은 기준
   if (unit === 'pct') { const p = Array.from(st?.profile ?? []).filter(Number.isFinite), mx = finiteMax(p); return !p.length || !(mx > 0) ? { value: '–', sub: '평균 / 최대', ratio: null, pass: null } : { value: `${((p.reduce((a, b) => a + b, 0) / p.length / mx) * 100).toFixed(0)}%`, sub: '평균 / 최대', ratio: null, pass: null }; }
@@ -1121,7 +1128,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     }
     { const V = overallVerdict(st, observe, last?.snap?.state === 'running'); q('verdict').textContent = V.text; q('verdict').className = `m3-verdict ${V.cls}`; vCls = V.cls; syncNext(); }   // 요약 카드 종합 판정(길이·폭 judgeText 그대로)
     const lc = lumCard(st, snap.photometry, observe.targetLum, LUM_UNIT, VIEW.map?.meanFrac); { const t = LUM_UNIT === 'pct' ? '광량' : '휘도'; q('avgl').dataset.short = t; q('avgl').textContent = `평균 ${t}`; }
-    q('avg').innerHTML = lc.value.replace(/ cd\/m²$/, '<small class="u"> cd/m²</small>') + (lc.assumed ? '<span class="m3-unk" title="LED 광속 미입력 — 실제 밝기 미확인 · 클릭 = 광속 입력">미확인</span>' : '');   // 광속 미입력 = 밝기 미확인 표시(2026-12-14 기구설계자 검토) q('avgs').textContent = lc.sub; q('avg').className = `v ${lc.pass == null ? '' : lc.pass ? 'ok' : 'bad'}${lc.assumed ? ' assumed' : ''}`;
+    renderLumValue(q('avg'), q('avgs'), lc);
     q('avgs').classList.toggle('m3-unit', lc.ratio == null); q('avg').title = lc.tip ?? `정면 ±10° 평균 휘도${lc.ratio == null ? ` · ${lc.sub}` : ''}`;   // 보드에서는 목표 없는 보조 줄(최대 대비)을 숨기고 툴팁으로(2026-11-22)
     { const n = requiredFlux(snap.photometry, observe.targetLum); q('need').textContent = needShort(n); q('need').title = n ? `${needText(n)} — 정면 ±10° 기준: 목표 휘도 × 관측면적 × π × sin²10° ÷ ±10° 안 광 효율` : ''; }
     q('avgg').hidden = lc.ratio == null;

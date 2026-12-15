@@ -1691,6 +1691,9 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 /* 오른쪽 보드 = 한 장의 '시뮬레이션 결과'(2026-11-22 사용자) — 위 1/4: 제목·진행 · 판정·모드 · 길이/폭 카드 · 계산 추이 | 광경로,
    가운데 2/4 = 2D, 아래 1/4 = 길이 1D | 폭 1D(좌우). 글씨는 작게, 길이/폭 카드는 판정 색 바탕으로 */
 .m3-dash { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; padding: 4px 8px 6px; background: var(--m3-simbg); border-bottom: 1px solid var(--m3-line); }
+#m3-material-review:not([hidden]) { display: flex; gap: 4px; flex: none; }
+#m3-material-review select { flex: 1; min-width: 0; }
+#m3-material-review button { flex: none; }
 .m3-dash > .m3-simcard { flex: none; padding: 0; border: 0; background: none; overflow: visible; }
 .m3-dash > .m3-simcard .od-simh { margin-bottom: 0; font-size: 13px; }
 .m3-dash > .m3-simcard .od-cardbar { margin: 1px 0 0; }

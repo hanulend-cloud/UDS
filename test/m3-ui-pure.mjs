@@ -4,7 +4,7 @@ import { treeNodes as treeNodes0, partBadge, renderFeatureTree as renderFeatureT
 const lightOpen = (S = {}) => ({ ...S, fold: { light: false, ...(S.fold ?? {}) } });
 const treeNodes = (M, S, ...r) => treeNodes0(M, lightOpen(S), ...r), treeHtml = (M, S, ...r) => treeHtml0(M, lightOpen(S), ...r);
 const renderFeatureTree = (el, M, S, ...r) => renderFeatureTree0(el, M, lightOpen(S), ...r);
-import { judgeText, lumCard, needText, fmtU, buildLut, NO_DATA_RGB, DEFAULT_GUIDE, smoothMap } from '../src/ui/m3/results-panel.js';
+import { judgeText, renderLumValue, lumCard, needText, fmtU, buildLut, NO_DATA_RGB, DEFAULT_GUIDE, smoothMap } from '../src/ui/m3/results-panel.js';
 import { checkLabels, statusWord, statusIcon, checkAria, isActivateKey, esc as escS } from '../src/ui/m3/status-bar.js';
 import { ramp, NO_DATA } from '../src/ui/m3/colormap.js';
 import { defaultLight, defaultObserve, defaultChecks } from '../src/engine/mech3d/defs.js';
@@ -74,6 +74,11 @@ ok(isActivateKey({ key: 'Enter' }) && isActivateKey({ key: ' ' }) && !isActivate
 ok(typeof DEFAULT_GUIDE === 'string' && DEFAULT_GUIDE.length > 0, '기본 안내 문구');
 ok(JSON.stringify(judgeText(0.85, 0.8)) === '{"cls":"ok","text":"목표 80% · 합격"}' && judgeText(0.7, 0.8).cls === 'bad' && judgeText(0.7, 0.8).text === '목표 80% · 미달 −10.0%p' && judgeText(NaN, 0.8).cls === '', '판정 문구(합격·미달·값 없음)');
 { const st = { profile: Float64Array.from([1, 0.5, NaN]) };
+  const value = {}, sub = {};
+  for (const [assumed, pass, cls] of [[true, null, 'assumed'], [false, true, 'ok'], [false, false, 'bad'], [true, null, 'assumed']]) {
+    renderLumValue(value, sub, { value: '10 cd/m²', sub: cls, assumed, pass });
+    ok(value.className.trim() === 'v ' + cls && sub.textContent === cls && value.innerHTML.includes('미확인') === assumed, '휘도 표시 전환 ' + cls);
+  }
   const rel = lumCard(st, { eff: 0.2, lum: null }, null), abs = lumCard(st, { eff: 0.2, lum: 1234.4 }, 1000), none = lumCard(st, { eff: 0.2, lum: 800 }, null);
   ok(rel.value === '75%' && rel.ratio === null && abs.value === '1234 cd/m²' && abs.pass === true && Math.abs(abs.ratio - 1.2344) < 1e-12 && none.pass === null && none.sub === '목표 없음',
     `평균 광량 카드: 상대 ${rel.value}, 절대 ${abs.value}(${abs.sub})`); }
@@ -1621,7 +1626,7 @@ done();
   const say = (c, t) => { console.log(`${c ? 'PASS' : 'FAIL'} ${t}`); if (!c) process.exitCode = 1; };
   const { readFileSync } = await import('node:fs'), rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const ix = rd('../index.html'), app = rd('../src/ui/m3/app.js'), rp = rd('../src/ui/m3/results-panel.js'), od = rd('../src/ui/m3/opt-dash.js'), css = rd('../styles.css');
-  say(/<div class="m3-right"><div id="m3-dash" class="m3-dash"><div id="m3-simdash"[^>]*><\/div><div id="m3-reshead"[^>]*><\/div><div id="m3-simplots"[^>]*><\/div><\/div><div id="m3-res"/.test(ix), '오른쪽: 보드(진행 · 판정·카드 · 추이) 다음 결과 그림');
+  say(/<div class="m3-right"><div id="m3-dash" class="m3-dash"><div id="m3-simdash"[^>]*><\/div><div id="m3-material-review" hidden>\s*<select[^>]*><\/select>\s*<button[^>]*>소재 확인<\/button>\s*<\/div><div id="m3-reshead"[^>]*><\/div><div id="m3-simplots"[^>]*><\/div><\/div><div id="m3-res"/.test(ix), '오른쪽: 보드(진행 · 자동 소재 확인 · 판정·카드 · 추이) 다음 결과 그림');
   // 새는 빛·광경로 = 화면 맨 아래 줄 한 줄로(2026-11-22 사용자: 더 심플하게)
   say(/<div class="m3-foot"><div id="m3-run"[^>]*><\/div><div id="m3-insight" class="m3-insight"><span id="m3-leakslot"><\/span><span id="m3-pathslot"><\/span><\/div><div id="m3-status"/.test(ix), '맨 아래 줄: 실행 | 새는 빛 · 광경로 | 점검');
   say(/createResultsPanel\(\$\('#m3-res'\), \{[^}]*foot: \$\('#m3-leakslot'\)/.test(app) && /createSimDash\(\$\('#m3-simdash'\), \{[^}]*pathsEl: \$\('#m3-pathslot'\)/.test(app), '새는 빛·광경로를 맨 아래 칸에 그림');

@@ -1,6 +1,7 @@
 // CAD 변경표(2026-12-14 기구설계자 검토 3-1): node test/m3-cad-change.mjs
 // 원래 도면 대비 — LED 개수·피치 · 부품 위치·크기(xform) · 형상(shapeMod) · 소재(처음 지정한 값 matFirst 대비)
 import { cadChangeRows, cadChangeTxt, stampMatFirst } from '../src/ui/m3/cad-change.js';
+import { ledChange } from '../src/ui/m3/led-change.js';
 let fail = 0, pass = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const R = (rows, part, item) => rows.find((r) => r.part === part && r.item === item);
@@ -43,6 +44,16 @@ const milky = (v) => ({ kind: 'milky', dbId: '', milky: v, resin: 'PC' });
   const L = t.trim().split('\n');
   ok(L.some((l) => l === '부품\t항목\t원래\t지금\t변경량') && L[L.length - 1] === '커버\t위치\t0\tΔz +1.5 mm\tΔz +1.5 mm', `TXT: ${JSON.stringify(L)}`);
   ok(/변경 없음/.test(cadChangeTxt([])), '변경 없음 안내');
+}
+{
+  const led = ledChange([{ s: 0, w: 0, pos: [1, 2, 3] }], [{ s: 0, w: 0, pos: [1, 2, 4] }]);
+  const parts = [{ name: '커버', material: { ...milky(3), resin: 'PMMA' }, matFirst: milky(3) },
+    { name: '판', material: milky(3), matAuto: true, shapeMod: { dt: -0.25 } }];
+  const rows = cadChangeRows({ parts, led });
+  const point = R(rows, 'LED 1', '발광점 XYZ (mm)');
+  ok(point?.orig.endsWith('3.000') && point.cur.endsWith('4.000') && point.delta.endsWith('1.000'), '높이만 이동한 발광점');
+  ok(R(rows, '커버', '소재')?.cur.includes('PMMA'), '동일 Milky 수지 변경');
+  ok(R(rows, '판', '자동 소재') && R(rows, '판', '형상').delta.includes('-0.250'), '자동 설정과 두께 변화');
 }
 console.log(`m3-cad-change: PASS=${pass} FAIL=${fail}`);
 if (fail) process.exit(1);
