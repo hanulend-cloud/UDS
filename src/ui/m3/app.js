@@ -60,7 +60,8 @@ import { rw4, rowWs } from '../../engine/mech3d/layout-solver.js';
 const ROWS_MAX = 8;   // ① 위치/개수 N열 상한(2026-11-25 사용자 — 폭 미달이면 2열에서 멈추지 않고 계속, 실제 한도는 폭·LED 몸체)
 import { LOAD_LABEL } from '../../engine/shape/step-load-plan.js';
 import { partLook, lineLook } from './part-look.js';
-import { mapShape } from './map-shape.js';
+import { comparePair } from './compare-pair.js';
+import { mapShape, faceShape } from './map-shape.js';
 import { screenPlane, buildScreenOverlay } from './screen-plane.js';
 import { caseKey, caseCand, caseFp, mergeCaseRows } from './shape-cases.js';
 import { heightsFor, deformPart, refinedFor, minThickness, pathFromLine, swOnPath, ledEll, lineVarH, splineInput, partFrame, shapeReferenceFrame, bumpCenters, fieldThickness, clampField, fieldRoom, lensCandidates, swingCandidates, sideLitEnds, wedgeCandidates } from '../../engine/mech3d/shape-opt.js';
@@ -295,6 +296,7 @@ export async function mount(ctx) {
   restartCalc();
 }
 export function unmount() {
+  closeCompare();
   if (!A) return;
   const a = A; A = null;   // 먼저 비워서 cancel 의 onUpdate 가 그리지 않게
   a.ad?.runner?.cancel(); a.ad?.stepWorker?.terminate();
@@ -502,12 +504,15 @@ function screenFor(line, O) {
 const shapeMemo = new WeakMap();
 function shapeFor(line, G) {
   if (!line || !G || typeof line.fromSW !== 'function') return null;
-  const m = shapeMemo.get(G);
-  if (m?.line === line) return m.shape;
+  const m = shapeMemo.get(G), Gc = A.Gc?.G === G ? A.Gc : null;
+  if (m?.line === line && (m.faced || !Gc)) return m.shape;
   let shape = null; try { shape = mapShape(line, G); } catch (e) { console.warn('[2D] 모양 계산 실패', e); }
-  shapeMemo.set(G, { line, shape });
+  if (shape && Gc) try { shape.face = faceShape(overlayOf(Gc), line); } catch (e) { console.warn('[2D] 실제 면 윤곽 실패 — 계산 칸으로 그림', e); }   // 3D 관측면과 같은 윤곽
+  shapeMemo.set(G, { line, shape, faced: !!Gc });
   return shape;
 }
+// 3D 관측면 덧그림(격자마다 한 번) — 3D 색지도와 2D 실제 비율 그림이 같이 씀
+const overlayOf = (Gc) => (Gc.overlay ??= (obsDist(A.store.mspec.observe) && buildScreenOverlay(A.store.session.line, Gc.G, A.store.mspec.observe)) || buildObsOverlay(getMech3d().parts, A.store.mspec.observe.faces, A.store.session.line, Gc.G));
 function restartCalc() {
   if (refining) { A.store.session.status = '정밀 메시를 만드는 중 — 끝나면 계산을 시작합니다'; return; }
   if (A.ad?.running) { A.ad.deferred = true; return; }
@@ -600,7 +605,7 @@ function paintObs(snap) {
   }
   if (A.obsShown !== Gc) {
     // 관측 거리(2026-11-30 사용자: 관측면이 옮겨 간 느낌) — 색지도는 가상 관측면 위 스크린 전체에
-    Gc.overlay ??= (obsDist(A.store.mspec.observe) && buildScreenOverlay(A.store.session.line, Gc.G, A.store.mspec.observe)) || buildObsOverlay(getMech3d().parts, A.store.mspec.observe.faces, A.store.session.line, Gc.G);
+    overlayOf(Gc);
     v.setObsSurface({ ...Gc.overlay, dir: A.store.session.line.frame.d });   // dir: 큰 모델에서 덧그림을 더 띄움(buildObsOverlay 와 같은 방향)
     v.setObsStart?.(startSection(Gc.overlay, Gc.G));   // 링 = 시작점 s = 0 단면 흰 점선 + 방향(2026-11-18) · 직선 = 없음
     A.obsShown = Gc; $('#m3-legend').hidden = false;
@@ -873,7 +878,7 @@ function renderAuto() {
   const effects = (st.result ?? (st.undo ? st.applied : null))?.effects ?? null;   // 항목별 효과 — 실행이 끝날 때 결과에 붙임(적용 뒤에도 남음)
   renderAutoPanel(el, { mode, hasResult: hasRes && mode === 'set' && !st.running, now: factorNow(), effects, hist: st.hist, locked: st.locked, flash: st.flash, caseView: adCaseView(), avail, sel, running: st.running && { ...st.running, paused: !!st.paused }, result: st.result ?? st.lastResult ?? null, viewOnly: !st.result && !!st.lastResult, resultOpen: !!st.resultOpen, names: partNames(M.parts), canRevert: !!st.undo, applied: st.undo ? st.applied ?? null : null, noLine: !A.store.session.line, noLed: A.store.session.line ? adBlock() : '', milkyPart: mp, housingMat: hm ? { name: hm.name, max: hm.max } : null, catalog: reflCat() }, {
     onSel: (k, v) => adSel(k, v),
-    onAction: (k, v) => ({ caseSort: () => adCaseSort(v), casePick: () => adCasePick(v), caseRun: adCaseRun, applyBlocked: () => { st.flash = `LED 몸체가 부품과 ${st.result?.clash ?? ''}개 겹쳐 적용할 수 없음 — 다른 후보(오른쪽 '지난 최적화 후보' 표)를 고르거나 [취소] 후 LED 배치·개수를 바꿔 다시 실행하세요`; renderAuto(); }, shapeDeep: adShapeDeep, continue: adContinue, applyMilky: () => adApplyMilky(+v), hpick: () => adPickHist(+v), chart: () => { st.showChart = !st.showChart; renderAuto(); }, toSet: () => { st.view = 'set'; renderAuto(); }, toResult: () => { st.view = 'result'; renderAuto(); }, close: () => monitor?.close(), apply: adApply, applyAlt: adApplyAlt, twoRow: adTwoRow, cancel: adCancel, revert: adRevert, step: adStep, view: () => { st.resultOpen = true; renderAuto(); }, hide: () => { st.resultOpen = false; renderAuto(); }, pvSwap: () => { const r = st.result; if (!r) return; r.pvBefore = !r.pvBefore; A.meshShown = null; renderView(); renderAuto(); } })[k]?.(),
+    onAction: (k, v) => ({ caseSort: () => adCaseSort(v), casePick: () => adCasePick(v), caseRun: adCaseRun, applyBlocked: () => { st.flash = `LED 몸체가 부품과 ${st.result?.clash ?? ''}개 겹쳐 적용할 수 없음 — 다른 후보(오른쪽 '지난 최적화 후보' 표)를 고르거나 [취소] 후 LED 배치·개수를 바꿔 다시 실행하세요`; renderAuto(); }, shapeDeep: adShapeDeep, continue: adContinue, applyMilky: () => adApplyMilky(+v), hpick: () => adPickHist(+v), chart: () => { st.showChart = !st.showChart; renderAuto(); }, toSet: () => { st.view = 'set'; renderAuto(); }, toResult: () => { st.view = 'result'; renderAuto(); }, close: () => monitor?.close(), apply: adApply, applyAlt: adApplyAlt, twoRow: adTwoRow, cancel: adCancel, revert: adRevert, step: adStep, view: () => { st.resultOpen = true; renderAuto(); }, hide: () => { st.resultOpen = false; renderAuto(); }, cmp3d: () => openCompare(), pvSwap: () => { const r = st.result; if (!r) return; r.pvBefore = !r.pvBefore; A.meshShown = null; renderView(); renderAuto(); } })[k]?.(),
   });
 }
 // 접은 창에 보일 현재 결과 — 실행 중 = 진행률, 결과 있음 = 후보 값, 그 밖 = 지금 값(길이·폭 균일도)
@@ -1262,6 +1267,7 @@ async function adRunBoost() {
 function winOpenChip(k, on) { const b = document.querySelector(`#m3-cmd [data-c="${k}"]`); if (!b) return; b.classList.toggle('win-open', !!on); b.setAttribute('aria-pressed', String(!!on)); }
 const progress0 = (t) => { const st = A?.ad; if (st?.running) { st.running = { ...st.running, text: t }; renderAuto(); } };
 async function adRun(opt = {}) {
+  closeCompare();
   const a = A, st = adState(), S = A.store.session;
   if (!S.line || st.running) return null;
   st.flash = '';
@@ -1555,6 +1561,25 @@ function adResultPreview() {
   if (!r.preview) { const { M, parts } = designScene(r.design, r.ctx); r.preview = { M, parts, raw: r.ctx.rt.raw }; }
   return r.preview;
 }
+// [전후 비교](2026-12-15 사용자) — 3D 칸을 위(이전)·아래(이후)로 나눠 바뀐 부위를 크게. 최적화 창은 3D 를 가리므로 닫았다가, 비교를 닫으면 다시 엶
+let cmp3d = null, cmpBusy = false;
+const closeCompare = () => { const c = cmp3d; cmp3d = null; c?.close(); };
+async function openCompare() {
+  const st = adState(), r = st.result ?? (st.undo ? st.applied : null) ?? st.lastResult, a = A;
+  if (!r?.design || !r.ctx || cmpBusy) return;
+  const say = (t) => { st.flash = t; renderAuto(); };
+  cmpBusy = true;
+  try {
+    const { openCompare3d } = await import('../compare3d.js'); if (A !== a) return;
+    const line = r.ctx.line, side = (M, parts) => { const n = ledsNow(M, line); return { M, parts, leds: n.em.map((e) => [...e.pos]), ledMeshes: n.lay ? n.lay.leds.filter((k) => !(n.lay.excluded ?? []).includes(k)).map((k) => n.lay.parts[k]).filter(Boolean) : null }; };
+    const D = designScene(r.design, r.ctx), from = side(r.ctx.M0, r.ctx.rt.parts), to = side(D.M, D.parts), host = $('#mech3d-canvas').parentElement;
+    const C = comparePair(from, to, { line, shapePart: r.design.shape?.part ?? null, aspect: host.clientWidth / Math.max(1, host.clientHeight / 2) });
+    if (!C) { say('이전과 이후의 기구가 같음 — 비교할 변경이 없습니다'); return; }
+    closeCompare(); const wasOpen = !!monitor?.isOpen(); monitor?.close();
+    cmp3d = openCompare3d(host, { A: from, B: to, C, onClose: () => { const user = !!cmp3d; cmp3d = null; if (user && wasOpen && A === a) monitor?.open(); } });   // 사람이 닫았을 때만 최적화 창으로 돌아감
+  } catch (e) { console.error('[전후 비교] 실패', e); say(`전후 비교를 열지 못함: ${e.message ?? e}`); }
+  finally { cmpBusy = false; }
+}
 // 결과 화면의 설계 인자 상자 내용(같은 자리에 이전 → 이후 · 효과)
 function adFactorResult(k) {
   const st = A?.ad; if (!st || A.adMode !== 'result') return null;
@@ -1678,6 +1703,7 @@ function adUnlock(k) {
   adSel(k, true);
 }
 function adRevert() {
+  closeCompare();
   const st = adState(), u = st.undo;
   if (!u) return;
   st.undo = null; st.result = null; st.view = 'set'; A.meshShown = null;

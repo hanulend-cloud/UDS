@@ -39,8 +39,10 @@ ok(caseKey(c2) === caseKey({ ...c2, kF: null }) && caseKey(c1) !== caseKey(c3), 
   ok(rows.length === 4 && rows[2].c.kL[2] === -2 && rows[3].c.gm === 0.3, '쐐기 깊이 · Milky 가 다르면 따로 남음');
   ok(caseKey(caseCand(c2)) === '1.15|1.5|5.8|0|0' && !('kL' in caseCand(c2)), '쐐기가 없는 후보는 저장 모양 그대로');
   const h = shapeCasesHtml({ cases: { rows, fp: 'A' }, fp: 'A' }), h0 = shapeCasesHtml({ cases: { rows: rows.slice(0, 1), fp: 'A' }, fp: 'A' });
-  ok(/data-v="wedge"/.test(h) && /2\.00 · Milky 0\.30/.test(h) && !/data-v="wedge"/.test(h0), '쐐기가 있을 때만 쐐기 열');
+  ok(/data-v="wedge"/.test(h) && /2\.00 직선 · Milky 0\.30/.test(h) && !/data-v="wedge"/.test(h0), '쐐기가 있을 때만 쐐기 열');
   ok(sortCaseRows(rows, { key: 'wedge', dir: -1 })[0].c.kL[2] === -2, '쐐기 깊이로 정렬');
+  const cv = { ...c1, kL: [0, -0.2, -0.6, -1.2, -2, -1.2, -0.6, -0.2, 0] }, hc = shapeCasesHtml({ cases: { rows: [{ c: cv, ok: true }, { c: w(2), ok: true }], fp: 'A' }, fp: 'A' });
+  ok(/2\.00 휨/.test(hc) && /2\.00 직선/.test(hc), '같은 깊이라도 휜 쐐기·직선 구분');
 }
 { // 표
   const cases = { part: 0, fp: 'A', rows: [{ c: c2, Ulen: 0.82, Uwid: 0.81, ok: true, rec: true, exact: { Ulen: 0.81, Uwid: 0.8, eff: 0.6 } }, { c: c3, Ulen: 0.79, Uwid: 0.78, ok: true }, { c: { ...c3, dt: 9 }, ok: false, why: '간섭' }] };

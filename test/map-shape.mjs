@@ -79,4 +79,22 @@ for (const mode of ['ring', 'real']) {
   img = null; map[0] = 99; drawMap(cv, v, 1);
   ok(!!img && cv._pix?.built === 1, '링 그림: 값만 바뀌면 화소 표를 다시 만들지 않음');
 }
+{ // 2026-12-15 사용자: 3D 관측면과 2D '실제 비율' 모양이 다름(사선 끝이 계산 칸 모양으로 깎임) → 2D 도 실제 면 윤곽으로
+  const { faceShape, orientShape } = await import('../src/ui/m3/map-shape.js'), { drawMap } = await import('../src/ui/m3/results-panel.js');
+  // 끝이 45° 로 잘린 띠(평행사변형) 20 × 4 mm. 칸 1.5 mm 급 → 모서리 칸은 유효하지 않음
+  const line = { closed: false, data: {}, to2D: (p) => [p[0], p[1]], fromSW: (s, w) => [s, w] }, G = { ns: 14, nw: 3, ds: 20 / 14, w0: -2, cell: 4 / 3, L: 20, closed: false };
+  const valid = new Uint8Array(42).fill(1); valid[2] = valid[1] = 0; valid[13 * 3] = valid[13 * 3 + 1] = 0;   // 양 끝 일부 칸 = 면 밖으로 침
+  const pos = [0, -2, 5, 16, -2, 5, 20, 2, 5, 4, 2, 5], ov = { positions: Float32Array.from(pos), triangles: Uint32Array.from([0, 1, 2, 0, 2, 3]), sw: Float32Array.from([0, -2, 16, -2, 20, 2, 4, 2]), cells: Int32Array.from([0, 33, 41, 8]) };
+  const face = faceShape(ov, line), sh = { ...mapShape(line, G), face };
+  ok(face.xy.length === 8 && face.xy[4] === 20 && faceShape({ ...ov, screen: true }, line) === null && faceShape(ov, { ...line, data: { surface: 'cylinder' } }) === null, '실제 면 = 펼치지 않은 평면 좌표 · 가상 관측면·원통은 칸 그대로');
+  let img = null; const ctx = new Proxy({ measureText: () => ({ width: 10 }), createLinearGradient: () => ({ addColorStop() {} }), createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData(d) { img = d; } }, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const paint = (shape) => { const cv = { width: 500, height: 200, getContext: () => ctx }; img = null; drawMap(cv, { G: { ...G, valid }, map: new Float64Array(42).fill(5), shape }, 1, null, true); return cv; };
+  const cv = paint(sh), Ly = cv._mapv.ly, sc = Ly.info.scale, A = (shape) => { paint(shape); let n = 0; for (let p = 3; p < img.data.length; p += 4) if (img.data[p]) n++; return n; };
+  ok(Math.abs(A(sh) / (64 * sc * sc) - 1) < 0.03, `칠한 넓이 = 실제 면 64 mm² (${(A(sh) / (sc * sc)).toFixed(1)})`);
+  paint(sh); const on = (x, y) => { const [px, py] = Ly.faceToPx(x, y); return img.data[(Math.floor(py) * 500 + Math.floor(px)) * 4 + 3] === 255; };
+  ok(on(0.6, -1.8) && on(19.4, 1.8) && on(3.6, 1.2) && !on(0.6, 1.5) && !on(19.4, -1.5) && !on(2, 1.5), '뾰족한 끝까지 채우고 사선 밖은 비움');
+  const c = cv._mapv.at(...Ly.faceToPx(19.4, 1.8)); ok(c && valid[c[0] * 3 + c[1]] === 1 && cv._mapv.at(...Ly.faceToPx(0.5, 1.5)) === null, '마우스 값 = 면 안이면 유효 칸, 밖이면 없음');
+  ok(Math.abs(Ly.info.mm[0] - 20) < 1e-5 && Math.abs(Ly.info.mm[1] - 4) < 1e-5, '크기 = 실제 면');
+  const rot = orientShape(sh, { rot: 1, fh: false, fv: false }); ok(Math.abs(rot.face.xy[4] - 2) < 1e-5 && Math.abs(rot.face.xy[5] + 20) < 1e-5 && sh.face.xy[4] === 20, '돌리기도 같이 · 원본 그대로');
+}
 done();

@@ -469,17 +469,21 @@ export function sideLitEnds(ems, L, { edge = 0.15, maxNormal = 0.5 } = {}) {
   }
   return { left, right };
 }
-// 쐐기 후보(측면 입광, 2026-12-15) — 입광 끝에서 멀수록 아랫면(관측 반대쪽)만 얇게: 양쪽 입광 = 가운데가 가장 얇은 V, 한쪽 = 먼 끝으로 갈수록.
-// 윗면은 그대로(관측면까지 거리 일정). 가장 얇은 곳 = 두께의 ⅙·⅓·½·⅔ 깎기(½ → ⅔ 로 늘림, 사용자 지정 2026-12-15) — 너무 얇으면 가운데가 오히려 밝아질 수 있어 그 이상은 안 함. 최소 살두께 + 0.02 mm 남김. 길이 곡선 kL(5점)
-// milky > 0(빛 확산 소재) = 쐐기마다 그 부품 Milky ×0.6 안(gm)도 — 쐐기가 빛을 빼내는 몫만큼 산란을 줄여 광효율을 살림
+// 쐐기 후보(측면 입광, 2026-12-15) — 입광 끝에서 멀수록 아랫면(관측 반대쪽)만 얇게: 양쪽 입광 = 가운데가 가장 얇게, 한쪽 = 먼 끝으로 갈수록.
+// 윗면은 그대로(관측면까지 거리 일정). 가장 얇은 곳 = 두께의 ⅙·⅓·½·⅔ 깎기(⅔ 까지, 사용자 지정), 최소 살두께 + 0.02 mm 남김.
+// 모양 = 휜 쐐기(깊이 ∝ 거리^1.35, 가장 얇은 쪽 6% 는 평평) — 직선 V 는 ¼ 지점에서 빛이 먼저 빠져 가운데가 어둡고(길이 72%), 많이 휘거나 뾰족하면 가운데가 튐.
+// 라이트바 예제 실측(저화질, 덮개 Milky 3, 깊이 2 mm): 지수 1 → 72 · 1.35 뾰족 → 71 · 1.35 + 6% 평평 → 85 · 1.5 + 6% → 78 %. 직선 V 는 ½·⅔ 만 비교용으로 남김
+// milky > 0(빛 확산 소재) = 휜 쐐기마다 그 부품 Milky ×0.6 안(gm)도 — 쐐기가 빛을 빼내는 몫만큼 산란을 줄임
+export const WEDGE_POW = 1.35, WEDGE_FLAT = 0.06;
 export function wedgeCandidates({ thick, minWall, ends, R = 1, milky = 0 }) {
   if (!ends || !(ends.left || ends.right)) return [];
-  const rd = (v) => Math.round(v * 1e3) / 1e3, room = Math.min((2 * thick) / 3, thick - minWall - 0.02);
+  const rd = (v) => Math.round(v * 1e3) / 1e3, room = Math.min((2 * thick) / 3, thick - minWall - 0.02), two = ends.left && ends.right;
   if (!(room > 0.02)) return [];
-  const cuts = [...new Set([1 / 6, 1 / 3, 1 / 2, 2 / 3].map((k) => rd(Math.min(room, k * thick))))];
-  const shape = (a) => (ends.left && ends.right ? [0, -a / 2, -a, -a / 2, 0] : ends.left ? [0, -a / 4, -a / 2, (-3 * a) / 4, -a] : [-a, (-3 * a) / 4, -a / 2, -a / 4, 0]);
-  const out = cuts.map((a) => ({ dt: 0, h: 0, R, e: 0, c: 0, kL: shape(a).map((v) => rd(v) || 0) }));
-  return milky > 0 ? [...out, ...out.map((q) => ({ ...q, gm: rd(0.6 * milky) }))] : out;
+  const cuts = (ks) => [...new Set(ks.map((k) => rd(Math.min(room, k * thick))))];
+  const far = (t) => (two ? 1 - Math.abs(2 * t - 1) : ends.left ? t : 1 - t);   // 입광 끝 0 → 가장 먼 곳 1
+  const make = (a, n, f) => ({ dt: 0, h: 0, R: Math.min(R, 4), e: 0, c: 0, kL: Array.from({ length: n }, (_, i) => rd(-a * f(far(i / (n - 1)))) || 0) });   // R ≤ 4 = 아랫면을 2 mm 로 나눔(휜 모양이 각지지 않게)
+  const bent = cuts([1 / 6, 1 / 3, 1 / 2, 2 / 3]).map((a) => make(a, 33, (u) => Math.min(1, u / (1 - WEDGE_FLAT)) ** WEDGE_POW)), flat = cuts([1 / 2, 2 / 3]).map((a) => make(a, 5, (u) => u));
+  return [...bent, ...flat, ...(milky > 0 ? bent.map((q) => ({ ...q, gm: rd(0.6 * milky) })) : [])];
 }
 // 후보 27개(3×3×3) — 범위는 spec §2.3 기본. LED 중심이 없으면 Δt 만 3개
 // Δt·h 는 {lo, 0, hi} — 현재 형상(Δt=0·h=0)이 늘 후보에 들게(가운데 값 대신 0). R 은 {lo, 중간, hi}

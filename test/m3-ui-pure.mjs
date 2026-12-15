@@ -613,7 +613,7 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
   // 2026-11-25 사용자: 그래프 2개 → 하나(가로 = 길이 균일도, 세로 = 폭 균일도) — 점을 찍어 가며 최적화 길이 그려짐
   ok((g.match(/<svg/g) ?? []).length === 1 && /길이 균일도/.test(g) && /폭 균일도/.test(g) && g.includes('od-xy') && g.includes('③ 확산도(Milky)') && (g.match(/class="od-cand/g) ?? []).length === 3 && g.includes('<title>후보 2'), '그래프 1개(길이×폭): 후보 점 3개 · 항목 이름 · 마우스 값');
   ok(factorChartSvg({ ...S, seq: [] }, {}, 600, 220).includes('후보를 시험하면'), '후보 전 안내');
-  ok(g.includes('목표 80% · 80%') && g.includes('od-goal') && g.includes('시작 60.0% · 70.0%') && /시험한 후보 3개/.test(g), '목표 영역(오른쪽 위) · 시작점 · 후보 수');
+  ok(g.includes('<title>목표 영역 · 길이 80% · 폭 80% 이상') && (g.match(/class="od-ax od-ax-tg"[^>]*>80%</g) ?? []).length === 2 && g.includes('od-goal') && g.includes('시작 60.0% · 70.0%') && /시험한 후보 3개/.test(g), '목표 영역(오른쪽 위) · 시작점 · 후보 수');
   ok((g.match(/class="od-path q"/g) ?? []).length === 2 && !/od-path v/.test(g) && (g.match(/class="od-up"/g) ?? []).length === 2, '최고안이 바뀐 자리를 잇는 최적화 길(빠른 계산 = 점선) · 갱신 표시');
   // 2026-11-25 사용자: 검토 내용은 점, 유력한 길은 점선(빠른 계산) → 실선(정밀 판정)
   ok((factorChartSvg({ ...S, final: { Ulen: 0.85, Uwid: 0.86 } }, S.before, 600, 220).match(/class="od-path v"/g) ?? []).length === 1, '정밀 판정(최종)까지는 실선');
@@ -621,7 +621,22 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
     ok(!g.includes('최종') && gf.includes('최종 78.8% · 80.0%') && (gf.match(/class="od-final"/g) ?? []).length === 1, '최종 판정 값 = ◆ 하나(길이·폭)'); }
   { const { chartHtml, chartHeight } = await import('../src/ui/m3/opt-dash.js'), L = chartHtml();
     ok(/오른쪽 위로 갈수록 좋음/.test(L) && /시험한 후보/.test(L) && /최적화 길/.test(L) && /최종 판정/.test(L) && /대략값/.test(L), '그래프 툴팁이 뜻을 말함');
-    ok(chartHeight(600) === 220 && chartHeight(300) === 240, `높이: ${chartHeight(600)} · 좁을 때 ${chartHeight(300)}`); }
+    ok(chartHeight(600) === 150 && chartHeight(300) === 160, `높이(2026-12-15 사용자: 더 작게): ${chartHeight(600)} · 좁을 때 ${chartHeight(300)}`); }
+  { // 2026-12-15 사용자: 작아도 잘 보이게 — 범례·올린 폭은 그림 위 한 줄(그림 안 글과 안 겹침), 시작·최종 글은 서로·최종 표시와 안 겹침
+    const gf = factorChartSvg({ ...S, seq: [...seq, { k: 'shape', label: 'a', Ulen: 0.83, Uwid: 0.85 }], final: { Ulen: 0.62, Uwid: 0.71 } }, S.before, 400, 150);
+    const top = +gf.match(/class="od-frame"[^>]* y="([\d.]+)"/)[1], ls = [...gf.matchAll(/class="od-lb[^"]*" x="([\d.-]+)" y="([\d.-]+)" text-anchor="(\w+)">([^<]*)</g)].map((m) => ({ x: +m[1], y: +m[2], a: m[3], t: m[4] }));
+    ok([...gf.matchAll(/class="od-upl[^>]* y="([\d.]+)"/g)].every((m) => +m[1] < top) && (gf.match(/class="od-upl/g) ?? []).length === 2, '범례·올린 폭 = 그림 위 한 줄');
+    ok(ls.length === 2 && Math.abs(ls[0].y - ls[1].y) >= 11 && ls.every((l) => l.y > top && l.y < 150), `시작·최종이 붙어 있어도 글이 안 겹침 (${ls.map((l) => `${l.t}@${l.x},${l.y}`).join(' | ')})`); }
+  { // 2026-12-15 사용자: 그래프 ↔ 아래 상세 검토 표가 서로 맞게 — 같은 번호 배지 · 같은 data-ev
+    // 모두 잇지 않고 변화가 큰(1%p 이상) 항목의 최고안만(같은 날 사용자)
+    const { pushEvals, factorBoardHtml } = await import('../src/ui/m3/opt-dash.js');
+    const Q = { tgLen: 0.8, tgWid: 0.8, before: { Ulen: 0.4, Uwid: 0.4 }, seq: [], log: [], tiles: Object.fromEntries(STAGES.map(([k]) => [k, { status: 'off', evals: [] }])) };
+    pushEvals(Q, 'leds', [{ label: 'LED 9개', Ulen: 0.404, Uwid: 0.404 }]);   // +0.4%p = 작은 변화
+    pushEvals(Q, 'shape', Array.from({ length: 8 }, (_, i) => ({ label: `두께 ${i}`, Ulen: 0.5 + 0.02 * ((i * 3) % 8), Uwid: 0.7 })));   // 최고 = 두께 5(0.64)
+    pushEvals(Q, 'milky', [{ label: 'Milky 2', Ulen: 0.9, Uwid: 0.9, est: true }, { label: 'Milky 3', Ulen: 0.7, Uwid: 0.75 }]);   // 추정값은 실제 계산이 있으면 최고로 안 침(표의 ★ 와 같게)
+    const c = factorChartSvg(Q, Q.before, 400, 150), b = factorBoardHtml(Q, { on: {} }), evs = (h, re) => [...h.matchAll(re)].map((m) => m[1]).sort().join();
+    ok(evs(c, /class="od-bdg" data-ev="(\w+)"/g) === 'milky,shape' && evs(b, /<tr class="fb-tr[^>]* data-ev="(\w+)"/g) === 'milky,shape', '배지 = 크게 바뀐 항목만 · 표의 ★ 줄과 짝');
+    ok(/fb-bdg[^>]*>②<\/i>길이 \+23\.6 · 폭 \+29\.6%p <span[^>]*>두께 5</.test(b) && /fb-bdg[^>]*>③<\/i>길이 \+6\.0 · 폭 \+5\.0%p <span[^>]*>Milky 3</.test(b) && !/fb-bdg[^>]*>①/.test(b), '접힌 채로도 무엇이 얼마나 올렸는지 보임'); }
   { const { clampLeft } = await import('../src/ui/m3/pane-split.js');
     ok(clampLeft(500, 1000) === 500 && clampLeft(100, 1000) === 300 && clampLeft(950, 1000) === 680 && clampLeft(500, 500) === 300 && !(clampLeft(NaN, 1000) >= 0), `좌우 경계 제한: 왼쪽 ≥ 300 · 오른쪽 ≥ 320`); }
   const m = monitorHtml(S, 65); ok(m.includes('<b>44.0%</b>') && m.includes('width:44.0%') && m.includes('진행 01:05') && /role="progressbar"[^>]*aria-valuenow="44.0"/.test(m) && m.indexOf('44.0%') < m.indexOf('om-steps'), '맨 위 진행 막대 % · aria');
@@ -1296,10 +1311,10 @@ done();
   const g = factorChartSvg(S, S.before, 700, 200);
   say((g.match(/class="od-up"/g) ?? []).length === 4, `최고가 갱신된 자리마다 표시 — 4개 (${(g.match(/class="od-up"/g) ?? []).length})`);
   say(/① 위치\/개수 · 폭 위치 −1 mm · 길이 60\.0% → 76\.6% · 폭 15\.0% → 18\.3%/.test(g), '표시에 마우스를 올리면 항목 · 바꾼 것 · 길이·폭 변화');
-  say(/od-upl[^>]*>① 길이 \+32\.6 · 폭 \+6\.3%p</.test(g) && /od-upl[^>]*>③ 길이 \+2\.4 · 폭 \+2\.6%p</.test(g), '항목마다 올린 폭(시작 대비 · 앞 항목 대비)을 길이·폭 함께 적음');
+  say(/od-upl[^>]*>\+32\.6 \/ \+6\.3%p</.test(g) && /① 위치\/개수 — 길이 \+32\.6 · 폭 \+6\.3%p/.test(g) && /od-upl[^>]*>\+2\.4 \/ \+2\.6%p</.test(g), '항목마다 올린 폭(시작 대비 · 앞 항목 대비)을 길이·폭 함께 적음');
   { const g3 = factorChartSvg({ ...S, seq: [{ k: 'verify', vf: true, label: '현재안', Ulen: 0.7, Uwid: 0.16 }, ...S.seq] }, {}, 700, 200); say((g3.match(/class="od-up"/g) ?? []).length === 3 && /길이 70\.0% → 76\.6%/.test(g3), '시뮬레이션 값이 없으면 현재 설계 다시 계산 값이 시작'); }
   const g2 = factorChartSvg(S, { Ulen: 0.7, Uwid: 0.16 }, 700, 200);   // 시작(현재 설계)보다 못한 후보는 '올림' 이 아님
-  say((g2.match(/class="od-up"/g) ?? []).length === 3 && /od-upl[^>]*>① 길이 \+6\.6 · 폭 \+2\.3%p</.test(g2) && /길이 70\.0% → 76\.6%/.test(g2), `시작값을 넘긴 갱신만 표시 · 올린 폭은 시작 대비 (${(g2.match(/class="od-up"/g) ?? []).length})`);
+  say((g2.match(/class="od-up"/g) ?? []).length === 3 && /od-upl[^>]*>\+6\.6 \/ \+2\.3%p</.test(g2) && /길이 70\.0% → 76\.6%/.test(g2), `시작값을 넘긴 갱신만 표시 · 올린 폭은 시작 대비 (${(g2.match(/class="od-up"/g) ?? []).length})`);
 }
 { // 2026-11-16: 계산이 실패(Worker 응답 없음 등)해도 진행 화면이 '진행 중' 으로 남고 시간이 계속 올라감 → 실패로 멈춤
   const { applyProgress, monitorHtml, failRun } = await import('../src/ui/m3/opt-dash.js');

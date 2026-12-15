@@ -547,9 +547,11 @@ function baHtml(r) {
     <div class="rs-bal mut">이전</div>${mapThumbSvg(c.thumb)}<div class="rs-bav mut">길이 ${fmtJudge(c.Ulen)} · 폭 ${fmtJudge(c.Uwid)} · 효율 ${pc(c.eff)}</div>
     <div class="rs-bal">이후</div>${mapThumbSvg(b.thumb)}<div class="rs-bav">길이 ${val(b.Ulen, tg.len)} · 폭 ${val(b.Uwid, tg.wid)}${bt ? ` · ${bt}` : ''} · 효율 ${pc(b.eff)}</div></div>`;
 }
+// 3D 화면을 위(이전)·아래(이후)로 나눠 바뀐 부위를 크게(2026-12-15 사용자)
+const cmpBtn = '<button type="button" data-ad="cmp3d" title="3D 화면을 위(이전)·아래(이후)로 나눠 바뀐 부위를 크게 비교">전후 비교</button>';
 function mechHtml(r, viewOnly = false) {
   const im = partImpactText(r.cur, r.best);
-  return `<div class="rs-mech"><div class="rs-h">기구 변경 <span class="mut">단면</span><span class="m3-ad-sp"></span>${viewOnly ? '' : `<button type="button" data-ad="pvSwap" title="3D 화면을 이전 ↔ 이후로 바꿔 보기(적용 전)">${r.pvBefore ? '3D: 이전 ▸ 이후' : '3D: 이후 ▸ 이전'}</button>`}</div>${mechSectionSvg(r.cur, r.best)}${im ? `<div class="rs-impact"><b>부품 영향</b> · ${esc(im)}</div>` : ''}</div>`;
+  return `<div class="rs-mech"><div class="rs-h">기구 변경 <span class="mut">단면</span><span class="m3-ad-sp"></span>${r.unchanged ? '' : cmpBtn}${viewOnly ? '' : `<button type="button" data-ad="pvSwap" title="3D 화면을 이전 ↔ 이후로 바꿔 보기(적용 전)">${r.pvBefore ? '3D: 이전 ▸ 이후' : '3D: 이후 ▸ 이전'}</button>`}</div>${mechSectionSvg(r.cur, r.best)}${im ? `<div class="rs-impact"><b>부품 영향</b> · ${esc(im)}</div>` : ''}</div>`;
 }
 function flowHtml(f) {
   if (!f?.items?.length) return '';
@@ -564,7 +566,7 @@ export function resultViewHtml(r, { applied = null, effects = null, hist = null,
   if (!r) {   // 적용 뒤에도 판정·경고·다음 할 일 메모는 남김(2026-11-12 평가: 적용하면 메모가 사라짐)
     const va = verdictOf(applied), effDrop = effDropHtml(applied.cur, applied.best);
     return `<div class="rs"><div class="rs-vd ok"><b>✓ 적용됨</b> <span class="mut">${esc(applied.at ?? '')} · 되돌리기 전까지 유지</span>${va?.[0] && va[0] !== 'ok' ? ` <span class="rs-lim">· ${esc(va[1])}</span>` : ''}</div>${effDrop}${notesLines(applied)}
-    <div class="rs-btn"><button type="button" data-ad="revert" title="적용 전 값으로">↶ 되돌리기</button>${toSetBtn}</div>${histBox}</div>`;
+    <div class="rs-btn"><button type="button" data-ad="revert" title="적용 전 값으로">↶ 되돌리기</button>${applied.ctx && applied.design ? cmpBtn : ''}${toSetBtn}</div>${histBox}</div>`;
   }
   const v = verdictOf(r), lim = limitText(r.reason), gp = v[0] === 'bad' ? gapLine(r) : '', vis4 = !!(r.cur && r.best && Number.isFinite(r.best.Ulen));   // 시안 4 = 이전/이후 값이 있을 때
   const warn = [r.clash > 0 ? `<div class="m3-clash" role="alert">LED 몸체가 부품과 겹침(${r.clash}개) — 적용 불가</div>` : '',

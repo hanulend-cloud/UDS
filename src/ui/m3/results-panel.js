@@ -1,4 +1,4 @@
-import { shapeLayout, orientStep, orientShape, orientRev, orientIsId, ORIENT0 } from './map-shape.js';
+import { shapeLayout, facePixels, orientStep, orientShape, orientRev, orientIsId, ORIENT0 } from './map-shape.js';
 import { requiredFlux, fmtProg, needText, needShort, PREVIEW, lumFor } from './progressive.js';
 import { mountSplit, mountHeightHandle } from './pane-split.js';
 import { clampRect, fitRect, winTop, dragBy, raiseWin, mountResizers, COLLAPSED_W, maxRect, DEF_RECT, flyWin, collapsedRect } from './monitor.js';
@@ -547,7 +547,8 @@ function drawShapeMap(cv, v, dpr, hover, mode) {
   const { G, map } = v, x = cv.getContext('2d'), W = cv.width, H = cv.height, VG = mapViewG(G), rows = [VG.jA ?? 0, VG.jB ?? G.nw - 1];
   const box = { x: 14 * dpr, y: MAP_PAD.t * dpr, w: W - (14 + MAP_PAD.r) * dpr, h: H - (MAP_PAD.t + 22) * dpr };
   const Ly = shapeLayout(G, v.shape, box, rows, mode);
-  cv._mapv.at = (px, py) => Ly.at(px, py); cv._mapv.ly = Ly;
+  const face = mode === 'real' ? v.shape?.face ?? null : null;   // 실제 비율 = 3D 관측면과 같은 윤곽(2026-12-15 사용자)
+  cv._mapv.at = (px, py) => { if (!face) return Ly.at(px, py); const k = cv._pix?.cell?.[Math.floor(py) * W + Math.floor(px)] ?? -1; return k >= 0 ? [Math.floor(k / G.nw), k % G.nw] : null; }; cv._mapv.ly = Ly;
   x.clearRect(0, 0, W, H);
   let mx = 0, kMin = -1; for (let k = 0; k < map.length; k++) if (G.valid[k] && map[k] > mx) mx = map[k];
   x.lineWidth = 0.8 * dpr; x.lineJoin = 'round';
@@ -555,13 +556,13 @@ function drawShapeMap(cv, v, dpr, hover, mode) {
   // 고화질 링(6.8만 칸)에서 1초 넘게 화면을 잡아 '화면이 9초 동안 멈춤'. 이제 갱신 = 화소에 칸 색만 채움
   let T = cv._pix;
   if (!T || T.G !== G || T.shape !== v.shape || T.W !== W || T.H !== H || T.mode !== mode || T.r0 !== rows[0] || T.r1 !== rows[1] || T.box !== JSON.stringify(box)) {
-    T = cv._pix = { G, shape: v.shape, W, H, mode, r0: rows[0], r1: rows[1], box: JSON.stringify(box), ...pixCells(Ly, G, rows, W, H), built: (T?.built ?? 0) + 1 };
+    T = cv._pix = { G, shape: v.shape, W, H, mode, r0: rows[0], r1: rows[1], box: JSON.stringify(box), ...(face ? facePixels(face, G, rows, Ly.faceToPx, W, H) : pixCells(Ly, G, rows, W, H)), built: (T?.built ?? 0) + 1 };
   }
   if (mx > 0) {
     const img = x.createImageData(W, H), d = img.data, idx = T.idx, col = new Int16Array(map.length).fill(-1);
     const dm = v.draw ?? map;   // 색 = 다듬은 지도 · 최저점·최대 = 원자료
     for (let k = 0; k < map.length; k++) if (G.valid[k]) { col[k] = lutIndex(dm[k] / mx) * 3; if (kMin < 0 || map[k] < map[kMin]) kMin = k; }
-    for (let p = 0, q = 0; p < idx.length; p++, q += 4) { const k = idx[p]; if (k < 0 || col[k] < 0) continue; const l = lutIndex(pixValue(G, dm, rows, k, T.fu[p], T.fv[p]) / mx) * 3; d[q] = LUT[l]; d[q + 1] = LUT[l + 1]; d[q + 2] = LUT[l + 2]; d[q + 3] = 255; }   // 칸 사이 보간(2026-11-22)
+    for (let p = 0, q = 0; p < idx.length; p++, q += 4) { const k = idx[p]; if (k < 0 || (!face && col[k] < 0)) continue; const l = lutIndex(pixValue(G, dm, rows, k, T.fu[p], T.fv[p]) / mx) * 3; d[q] = LUT[l]; d[q + 1] = LUT[l + 1]; d[q + 2] = LUT[l + 2]; d[q + 3] = 255; }   // 칸 사이 보간(2026-11-22)
     x.putImageData(img, 0, 0);
   }
   if (G.closed) startMark(x, Ly, G, rows, dpr);   // 링 시작점 s = 0 — 3D 의 흰 점선과 같은 자리(2026-11-18)

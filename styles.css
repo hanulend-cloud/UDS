@@ -1818,8 +1818,36 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 #m3-props details.m3-fix > summary, #m3-props details.m3-xfrange > summary { cursor: pointer; color: var(--m3-mut); font-size: 11.5px; }
 #m3-props details.m3-xfrange { margin: 2px 0 4px; }
 /* 최적화 그래프 하나(가로 = 길이, 세로 = 폭, 2026-11-25) */
-.od-xy .od-goal { fill: #16a34a; opacity: .08; } .od-xy .od-cand { opacity: .45; } .od-xy .od-path { stroke-width: 2.4; stroke-linecap: round; opacity: .9; } .od-xy .od-path.q { stroke-dasharray: 5 4; } .od-xy .od-path.v { stroke-width: 2.6; }
+.od-xy .od-goal { fill: #16a34a; opacity: .16; } .od-xy .od-cand { opacity: .38; } .od-xy .od-path { stroke-width: 2; stroke-linecap: round; opacity: .9; } .od-xy .od-path.q { stroke-dasharray: 5 4; } .od-xy .od-path.v { stroke-width: 2.6; }
 .od-xy .od-start { fill: #8a96a8; stroke: #fff; stroke-width: 1.2; } .od-xy .od-vf { fill: #20262f; stroke: #20262f; } .od-xy .od-vf.est { fill: var(--m3-panel, #fff); } .od-xy .od-kvf { fill: #20262f; }
-.od-xy .od-axt { font-size: 9.5px; fill: #5a6475; font-weight: 600; } .od-xy .od-lg { font-size: 9px; }
+/* 2026-12-15 사용자: 작아도 잘 보이게 — 글씨 11 px, 목표 눈금 = 빨강 굵게, 지금까지 최고 = 큰 동그라미 */
+.od-xy .od-axt { font-size: 11px; fill: #5a6475; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 2.5px; }
+.od-sim2 .od-xy .od-ax { font-size: 11px; } .od-sim2 .od-xy .od-ax-tg { fill: #c8321f; font-weight: 700; } .od-xy .od-lb { font-size: 11px; stroke-width: 3px; }
+.od-xy .od-upl { font-size: 11.5px; fill: #20262f; } .od-xy .od-lg0 { fill: #5a6475; } .od-xy .od-cur { fill: none; stroke-width: 2.4; }
+/* 그래프 ↔ 상세 검토 표 짝(같은 번호 배지 · 마우스 강조) */
+.od-bdg circle { stroke: #fff; stroke-width: 1.4; } .od-bdg line { stroke-width: 1.4; } .od-bdg text, .od-bn { font-size: 10px; font-weight: 700; fill: #fff; } .od-bdg text { pointer-events: none; }
+.od-bdg { cursor: pointer; } .od-bdg.fb-hot circle { stroke: #20262f; stroke-width: 2.4; }
+.fb-bdg { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 4px; border-radius: 50%; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; line-height: 1; vertical-align: -2px; }
+/* 글·표시 색 = 화면 테마를 따름 — 어두운 화면에서 검은 글씨 + 흰 테두리라 안 보였음 */
+.od-xy { --odk: #20262f; --odm: #5a6475; --odh: #fff; --odr: #c8321f; }
+#mech3d-wrap[data-theme="dark"] .od-xy { --odk: #eef2f8; --odm: #b4bdcc; --odh: #141a26; --odr: #ff7d6b; }
+.od-xy .od-lb, .od-xy .od-axt { fill: var(--odm); stroke: var(--odh); } .od-xy .od-lb-fin, .od-xy .od-upl { fill: var(--odk); stroke: var(--odh); } .od-xy .od-lg0 { fill: var(--odm); }
+.od-sim2 .od-xy .od-ax { fill: var(--odm); } .od-sim2 .od-xy .od-ax-tg { fill: var(--odr); } .od-xy .od-tg { stroke: var(--odr); }
+.od-xy .od-final, .od-xy .od-vf, .od-xy .od-kvf { fill: var(--odk); } .od-xy .od-vf { stroke: var(--odk); } .od-xy .od-final, .od-xy .od-bdg circle, .od-xy .od-start, .od-xy .od-up { stroke: var(--odh); } .od-xy .od-path.v { stroke: var(--odk); }
+.od-xy .od-bdg.fb-hot circle { stroke: var(--odk); }
+#mech3d-wrap[data-theme="dark"] .od-xy :is(.od-path.q, .od-cand, .od-up, .od-cur) { filter: brightness(1.5); } #mech3d-wrap[data-theme="dark"] .od-xy .od-goal { opacity: .26; }
+.fb-gx { margin-left: 8px; font-weight: 600; } .fb-gx .mut { font-weight: 400; } .fb-det summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fb-hot td, .fb-gx.fb-hot { background: color-mix(in srgb, var(--fb, #2f6fd0) 18%, transparent) !important; }
 /* 2D 광량 제목줄 해상도 입력(2026-11-26) */
 .m3-resv { font-size: 11px; white-space: nowrap; } .m3-resv input { width: 4.2em; padding: 0 2px; font-size: 11px; text-align: right; }
+
+/* 최적화 전후 3D 상하 비교(2026-12-15 사용자) — 위 = 이전, 아래 = 이후 */
+.c3d { position: absolute; inset: 0; z-index: 30; overflow: hidden; --c-bg: rgba(255, 255, 255, .9); --c-fg: #20262f; --c-ln: #c3cad6; }
+#mech3d-wrap[data-theme="dark"] .c3d { --c-bg: rgba(24, 31, 45, .9); --c-fg: #eef2f8; --c-ln: #3a4558; }
+.c3d canvas { width: 100%; height: 100%; display: block; }
+.c3d-cap { position: absolute; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 12.5px; pointer-events: none; }
+.c3d-cap span, .c3d-cap .c3d-t, .c3d-note { padding: 2px 8px; border: 1px solid var(--c-ln); border-radius: 5px; background: var(--c-bg); color: var(--c-fg); pointer-events: auto; }
+.c3d-a { top: 10px; padding-right: 220px; } .c3d-b { top: calc(50% + 10px); }
+.c3d-cap .c3d-t { border-color: transparent; background: #5a6475; color: #fff; } .c3d-b .c3d-t { background: #c2410c; } .c3d-b span b { color: #c2410c; } #mech3d-wrap[data-theme="dark"] .c3d-b span b { color: #ff9a52; }
+.c3d-dim { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 4px; background: #111827; color: #fff; font-size: 13px; font-weight: 700; pointer-events: none; white-space: nowrap; } .c3d-dim[hidden] { display: none; }
+.c3d-btn { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; align-items: center; font-size: 12px; }
+.c3d-btn button { font: inherit; padding: 3px 9px; border: 1px solid var(--c-ln); border-radius: 5px; background: var(--c-bg); color: var(--c-fg); cursor: pointer; } .c3d-btn button:hover { border-color: #ff7a1a; }

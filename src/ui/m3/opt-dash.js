@@ -69,13 +69,15 @@ export function histAfterRestore(hist, designChanged) { if (designChanged) for (
 export function stopTiles(S) { for (const t of Object.values(S?.tiles ?? {})) if (t.status === 'run' || t.status === 'wait') t.status = 'stop'; }
 // 항목 카드 한 줄 설명 — 무엇을 어디까지 바꾸는지(2026-11-12 평가)
 export const FB_DESC = { position: 'LED 개수·간격·폭 위치·높이를 바꿈 — 부품과 겹치는 안은 뺌', shape: '광경로 위 부품의 입광면 모양을 바꿈 — 최소 살두께는 지킴', milky: '확산도(Milky)를 0~10 안에서 찾음 — 10 = 빛 50% 가림(최대) · 5 = 25% 가림' };   // 눈금 A(2026-11-20)
+const bdg = (k) => `<i class="fb-bdg" style="background:${FB_COL[k]}">${noOf(k)}</i>`;   // 그래프 배지와 같은 색·번호
 export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
   const tl = S?.tgLen ?? nw.tgLen, tw = S?.tgWid ?? nw.tgWid;
+  const P = S?.seq?.length ? bestPath(S, S.before ?? {}) : null;
   const row = (k, name, nowTxt) => {
     // 고정 = 적용까지 마친 항목 — 다음 실행에서 건드리지 않음. [다시 최적화] = 고정 풀고 다시 체크
     const dot = `<i class="fb-dot" style="background:${FB_COL[k]}"></i>`, head = (lead, chipC, chipT) => `<div class="fb-head">${lead}${dot}<b class="fb-name">${name}</b>${FB_DESC[k] ? `<span class="fb-i" title="${FB_DESC[k]}">ⓘ</span>` : ''}${chipT ? `<span class="od-chip ${chipC}">${chipT}</span>` : ''}</div>`;   // 한 줄 설명 = ⓘ 에 마우스(2026-11-12 사용자: 회색 글이 많아 정신없음)
-    const tb = itemTableHtml(S?.tiles?.[k], tl, tw), nEv = (S?.tiles?.[k]?.evals ?? []).length;   // 항목 상세 검토 = 상자 바로 아래 펼치는 표(2026-11-17 사용자)
-    const det = tb ? `<details class="fb-det" data-keep="det-${k}"><summary>상세 검토 <span class="mut">후보 ${nEv}개</span></summary>${tb}</details>` : '';
+    const tb = itemTableHtml(S?.tiles?.[k], tl, tw, 5, P && bigChg(P, k) ? k : ''), nEv = (S?.tiles?.[k]?.evals ?? []).length;   // 항목 상세 검토 = 상자 바로 아래 펼치는 표(2026-11-17 사용자)
+    const det = tb ? `<details class="fb-det" data-keep="det-${k}"><summary>상세 검토 <span class="mut">후보 ${nEv}개</span>${P && bigChg(P, k) ? `<span class="fb-gx" data-ev="${k}" title="${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')} — 그래프의 ${noOf(k)} = 이 안(아래 표의 ★ 줄)">${bdg(k)}${P.gain[k] ? `길이 ${dp(P.gain[k][0])} · 폭 ${dp(P.gain[k][1])}%p ` : ''}<span class="mut">${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')}</span></span>` : ''}</summary>${tb}</details>` : '';
     const R = res?.(k);   // 결과 화면(2026-11-08) — 같은 자리 상자에 이전 → 이후 · 효과(설정·진행·결과에서 인자 위치가 그대로)
     const c0 = R?.off ? cfg?.(k) : null, sw = c0?.box ? `<label class="fb-sw" title="${esc(c0.why || '체크하고 [이 안에서 이어서] — 이 항목을 이어서 최적화')}">${c0.box}</label>` : '<span class="fb-sw"></span>';   // 안 돌린 항목 = 체크 상자(이어서 할 항목 고르기, 2026-11-16 사용자)
     if (R) return `<div class="fb-card ${R.chg ? 'fb-on' : 'fb-off'}" style="--fb:${FB_COL[k]}">${head(sw, R.chg ? 'st-run' : 'st-off', R.chip)}<div class="fb-in"><div class="fb-val">${R.body}</div>${R.eff ? `<div class="fb-eff">${R.eff}</div>` : ''}</div>${det}</div>`;
@@ -96,7 +98,7 @@ export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
 }
 // 그래프 칸 높이 제한(2026-11-05) — 넓으면 길이·폭 나란히, 좁으면 위아래
 const CHART_TWO_MIN = 360;   // 기본 폭(약 400 px)에서도 나란히 — 위아래로 쌓으면 높이가 커짐
-export const chartHeight = (W) => (W >= CHART_TWO_MIN ? 220 : 240);   // 그래프 하나(길이×폭) — 점 분포가 보이게 조금 높게(2026-11-25)
+export const chartHeight = (W) => (W >= CHART_TWO_MIN ? 150 : 160);   // 그래프 하나(길이×폭) — 글을 그림 밖으로 빼고 낮게(2026-12-15 사용자, 전에는 220)
 // 최적화 그래프 2개(순수, 2026-11-04) — 길이·폭 균일도를 따로. 연한 점 = 시험한 후보 · 굵은 선 = 지금까지 고른 최고안 · 빨간 점선 = 목표 · 색 띠 = 그때 시험한 항목. W×H = 칸의 실제 px
 // 그래프에 보일 후보 고르기(순수, 2026-11-13 사용자: Milky 점만 잔뜩 보임) — 인자별 표시 수를 비슷하게. 한 인자가 많으면 고르게 솎되 그 인자 최고 후보는 남김. 검증 점은 모두
 // 반환 { list: [{ e, i }] (i = 원래 순서), cut: { k: [보인 수, 전체 수] } }
@@ -112,55 +114,92 @@ export function thinSeq(seq, tl, tw, minShow = 12) {
   }
   return { list: seq.map((e, i) => ({ e, i })).filter(({ e, i }) => e.k === 'verify' || keep.has(i)), cut };
 }
+// 최적화 길(순수) — 시작 st0 · 최고 갱신 자리 ups · 항목마다 마지막 갱신 lastUp · 올린 폭 gain · 지금까지 최고 bb. 그래프와 아래 항목 상자가 같은 값을 씀(2026-12-15)
+export function bestPath(S, nw = {}) {
+  const tl = S?.tgLen ?? nw.tgLen, tw = S?.tgWid ?? nw.tgWid, all = S?.seq ?? [], okE = (e) => e.ok !== false && Number.isFinite(e.Ulen) && Number.isFinite(e.Uwid);
+  const real = new Set(all.filter((e) => okE(e) && !e.est).map((e) => e.k));   // 추정값(≈)은 그 항목에 실제 계산이 있으면 최고로 안 침 — 표의 ★ 와 같은 규칙
+  let bb = null; const runAll = all.map((e) => { if (okE(e) && !e.vf && !(e.est && real.has(e.k)) && (!bb || scoreOf(e, tl, tw) > scoreOf(bb, tl, tw))) bb = e; return bb; });   // 지금까지 최고 = 솎아 낸 후보까지 포함
+  // 시작(현재 설계)을 넘긴 갱신만 '올림' — 시작값을 모르면 맨 앞 검증 점(현재 설계 다시 계산)이 시작
+  const st0 = Number.isFinite(nw.Ulen) && Number.isFinite(nw.Uwid) ? nw : (all[0]?.vf && okE(all[0]) ? all[0] : null), s0 = st0 ? scoreOf({ Ulen: st0.Ulen, Uwid: st0.Uwid }, tl, tw) : -Infinity;
+  const ups = []; runAll.forEach((e, i) => { if (e && e !== runAll[i - 1] && scoreOf(e, tl, tw) > s0) ups.push(e); });
+  const lastUp = {}, gain = {}; ups.forEach((e, n) => { lastUp[e.k] = n; });
+  { let b = st0; for (const k of Object.keys(lastUp).sort((a, c) => lastUp[a] - lastUp[c])) { const e = ups[lastUp[k]]; gain[k] = b ? [e.Ulen - b.Ulen, e.Uwid - b.Uwid] : null; b = e; } }
+  return { bb, st0, ups, lastUp, gain };
+}
+const dp = (d) => `${d < 0 ? '−' : '+'}${Math.abs(d * 100).toFixed(1)}`;
+// 변화가 큰 항목(길이나 폭이 1%p 이상) — 이것만 그래프 배지 ↔ 상세 검토 ★ 줄로 이음(2026-12-15 사용자). 시작값을 몰라 올린 폭이 없으면 보임
+const bigChg = (P, k) => k in P.lastUp && (!P.gain[k] || Math.max(...P.gain[k].map(Math.abs)) >= 0.01);
+const noOf = (k) => STAGES.find(([q]) => q === k)?.[1]?.[0] ?? '';   // ① ② ③
 // 최적화 그래프 1개(2026-11-25 사용자: 두 균일도 그래프를 합쳐 가로 = 길이, 세로 = 폭) — 점을 찍어 가며 최고안이 바뀐 자리를 이어 '최적화 길' 을 그림.
 // 오른쪽 위 연한 초록 = 목표 영역 · 연한 점 = 시험한 후보(색 = 항목) · 네모 = 정밀 검증 · 굵은 길 = 시작 → 최고안 갱신(색 = 올린 항목) · ▲ = 갱신 · ◆ = 최종 판정
 export function factorChartSvg(S, nw = {}, W = 240, H = 100) {
   const tl = S?.tgLen ?? nw.tgLen, tw = S?.tgWid ?? nw.tgWid, all = S?.seq ?? [], okE = (e) => e.ok !== false && Number.isFinite(e.Ulen) && Number.isFinite(e.Uwid), fin = S?.final ?? null;
   if (!all.some(okE)) return `<div class="od-sim2 one"><div class="od-none-box">후보를 시험하면 여기에 그려집니다</div></div>`;
   const T = thinSeq(all, tl, tw), seq = T.list.map((x) => x.e), oi = T.list.map((x) => x.i), N = all.length;
-  let bb = null; const runAll = all.map((e) => { if (okE(e) && !e.vf && (!bb || scoreOf(e, tl, tw) > scoreOf(bb, tl, tw))) bb = e; return bb; });   // 지금까지 최고 = 솎아 낸 후보까지 포함
-  // 시작(현재 설계)을 넘긴 갱신만 '올림' — 시작값을 모르면 맨 앞 검증 점(현재 설계 다시 계산)이 시작
-  const st0 = Number.isFinite(nw.Ulen) && Number.isFinite(nw.Uwid) ? nw : (all[0]?.vf && okE(all[0]) ? all[0] : null), s0 = st0 ? scoreOf({ Ulen: st0.Ulen, Uwid: st0.Uwid }, tl, tw) : -Infinity;
-  const ups = []; runAll.forEach((e, i) => { if (e && e !== runAll[i - 1] && scoreOf(e, tl, tw) > s0) ups.push(e); });
+  const P = bestPath(S, nw), { bb, st0, ups, lastUp, gain } = P;
   const fOk = Number.isFinite(fin?.Ulen) && Number.isFinite(fin?.Uwid);
   const range = (key, t) => { const v = [...seq.filter(okE).map((e) => e[key]), t, st0?.[key], fOk ? fin[key] : NaN].filter(Number.isFinite); return [Math.max(0, Math.floor((Math.min(...v) - 0.02) * 20) / 20), Math.min(1, Math.ceil((Math.max(...v) + 0.01) * 20) / 20)]; };
-  const [xl, xh] = range('Ulen', tl), [yl, yh] = range('Uwid', tw), x0 = 38, x1 = W - 10, y0 = 16, y1 = H - 28;
+  const [xl, xh] = range('Ulen', tl), [yl, yh] = range('Uwid', tw), x0 = 36, x1 = W - 8, y0 = 20, y1 = H - 17;   // 위 20 = 범례 한 줄
   const X = (v) => x0 + ((Math.min(xh, Math.max(xl, v)) - xl) / (xh - xl || 1)) * (x1 - x0), Y = (v) => y0 + (1 - (Math.min(yh, Math.max(yl, v)) - yl) / (yh - yl || 1)) * (y1 - y0);
   const pv = (v) => (Number.isFinite(v) ? fmtJudge(v) : '–'), nameOf = (k) => (k === 'verify' ? '검증' : STAGES.find(([q]) => q === k)?.[1] ?? ''), col = (k) => FB_COL[k] ?? '#888';
-  // 격자 · 눈금(1D 광분포와 같은 양식)
-  const ticks = (lo, hi, px) => { const st = niceStep(hi - lo || 0.1, Math.max(2, Math.round(px / 40))), o = []; for (let v = Math.ceil((lo - 1e-9) / st) * st; v <= hi + 1e-9; v += st) o.push(+v.toFixed(4)); return o; };
-  const grid = ticks(yl, yh, y1 - y0).map((v) => `<line class="od-gl h" x1="${x0}" x2="${x1}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="od-ax" x="${x0 - 3}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${+(v * 100).toFixed(1)}%</text>`).join('')
-    + ticks(xl, xh, x1 - x0).map((v) => `<line class="od-gl v" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${y0}" y2="${y1}"/><text class="od-ax" x="${X(v).toFixed(1)}" y="${y1 + 10}" text-anchor="middle">${+(v * 100).toFixed(1)}%</text>`).join('')
+  // 격자 · 눈금(1D 광분포와 같은 양식). 목표값 눈금 = 빨강 굵게(그림 안 '목표 80%' 글 대신) — 가까운 보통 눈금 글은 뺌
+  const ticks = (lo, hi, px, gap) => { const st = niceStep(hi - lo || 0.1, Math.max(2, Math.round(px / gap))), o = []; for (let v = Math.ceil((lo - 1e-9) / st) * st; v <= hi + 1e-9; v += st) o.push(+v.toFixed(4)); return o; };
+  const pct = (v) => `${+(v * 100).toFixed(1)}%`, tgX = Number.isFinite(tl) ? X(tl) : NaN, tgY = Number.isFinite(tw) ? Y(tw) : NaN;
+  const yT = (v, c = '') => `<text class="od-ax${c}" x="${x0 - 4}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${pct(v)}</text>`, xT = (v, c = '') => `<text class="od-ax${c}" x="${Math.min(X(v), W - 14).toFixed(1)}" y="${y1 + 13}" text-anchor="middle">${pct(v)}</text>`;
+  const grid = ticks(yl, yh, y1 - y0, 32).map((v) => `<line class="od-gl h" x1="${x0}" x2="${x1}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/>${Math.abs(Y(v) - tgY) < 12 ? '' : yT(v)}`).join('')
+    + ticks(xl, xh, x1 - x0, 60).map((v) => `<line class="od-gl v" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${y0}" y2="${y1}"/>${Math.abs(X(v) - tgX) < 32 ? '' : xT(v)}`).join('')
+    + (Number.isFinite(tw) ? yT(tw, ' od-ax-tg') : '') + (Number.isFinite(tl) ? xT(tl, ' od-ax-tg') : '')
     + `<rect class="od-frame" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"/>`
-    + `<text class="od-axt" x="${(x0 + x1) / 2}" y="${H - 4}" text-anchor="middle">길이 균일도 →</text><text class="od-axt" x="${x0}" y="${y0 - 5}">↑ 폭 균일도</text>`;
+    + `<text class="od-axt" x="${x0 + 4}" y="${y0 + 12}">↑ 폭<title>세로 = 폭 균일도</title></text><text class="od-axt" x="${x1 - 4}" y="${y1 - 4}" text-anchor="end">길이 →<title>가로 = 길이 균일도</title></text>`;
   // 목표 영역(오른쪽 위)
-  const goal = Number.isFinite(tl) && Number.isFinite(tw) ? (() => { const gx = X(tl), gy = Y(tw); return `<rect class="od-goal" x="${gx.toFixed(1)}" y="${y0}" width="${Math.max(0, x1 - gx).toFixed(1)}" height="${Math.max(0, gy - y0).toFixed(1)}"/><line class="od-tg" x1="${gx.toFixed(1)}" x2="${gx.toFixed(1)}" y1="${y0}" y2="${gy.toFixed(1)}"/><line class="od-tg" x1="${gx.toFixed(1)}" x2="${x1}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}"/><text class="od-lb od-lb-tg" x="${(x1 - 3).toFixed(1)}" y="${(gy - 3 < y0 + 9 ? gy + 10 : gy - 3).toFixed(1)}" text-anchor="end">목표 ${fmtTg(tl)} · ${fmtTg(tw)}</text>`; })() : '';
+  const goal = Number.isFinite(tl) && Number.isFinite(tw) ? `<rect class="od-goal" x="${tgX.toFixed(1)}" y="${y0}" width="${Math.max(0, x1 - tgX).toFixed(1)}" height="${Math.max(0, tgY - y0).toFixed(1)}"><title>목표 영역 · 길이 ${fmtTg(tl)} · 폭 ${fmtTg(tw)} 이상</title></rect><line class="od-tg" x1="${tgX.toFixed(1)}" x2="${tgX.toFixed(1)}" y1="${y0}" y2="${tgY.toFixed(1)}"/><line class="od-tg" x1="${tgX.toFixed(1)}" x2="${x1}" y1="${tgY.toFixed(1)}" y2="${tgY.toFixed(1)}"/>` : '';
   // 후보 점 — 동그라미 = 빠른 후보 계산 · 네모 = 정밀 검증(지난 후보 표의 값)
-  const dots = seq.map((e, n) => { if (!okE(e)) return ''; const t = `<title>${e.vf ? '검증' : '후보'} ${oi[n] + 1} · ${esc(e.label ?? '')} · 길이 ${pv(e.Ulen)} · 폭 ${pv(e.Uwid)}</title>`;
-    return e.vf ? `<rect class="od-vf${e.est ? ' est' : ''}" x="${(X(e.Ulen) - 3).toFixed(1)}" y="${(Y(e.Uwid) - 3).toFixed(1)}" width="6" height="6">${t}</rect>` : `<circle class="od-cand" fill="${col(e.k)}" cx="${X(e.Ulen).toFixed(1)}" cy="${Y(e.Uwid).toFixed(1)}" r="3">${t}</circle>`; }).join('');
+  const dots = seq.map((e, n) => { if (!okE(e)) return ''; const t = `<title>${e.vf ? '검증' : '후보'} ${oi[n] + 1}${Number.isFinite(e.bi) ? ` · 상세 #${e.bi}` : ''} · ${esc(e.label ?? '')} · 길이 ${pv(e.Ulen)} · 폭 ${pv(e.Uwid)}</title>`;
+    return e.vf ? `<rect class="od-vf${e.est ? ' est' : ''}" x="${(X(e.Ulen) - 3).toFixed(1)}" y="${(Y(e.Uwid) - 3).toFixed(1)}" width="6" height="6">${t}</rect>` : `<circle class="od-cand" fill="${col(e.k)}" cx="${X(e.Ulen).toFixed(1)}" cy="${Y(e.Uwid).toFixed(1)}" r="2.8">${t}</circle>`; }).join('');
   // 최적화 길 — 시작 → 최고안 갱신 자리(구간 색 = 그 갱신을 만든 항목)
   const nodes = [...(st0 ? [st0] : []), ...ups];
   // 점선 = 빠른 계산으로 찾은 유력 후보를 따라간 길 · 실선 = 정밀 판정(최종)까지(2026-11-25 사용자)
   const seg = (a, e, c, k) => `<line class="od-path ${k}" stroke="${c}" x1="${X(a.Ulen).toFixed(1)}" y1="${Y(a.Uwid).toFixed(1)}" x2="${X(e.Ulen).toFixed(1)}" y2="${Y(e.Uwid).toFixed(1)}"/>`;
   const path = nodes.slice(1).map((e, n) => seg(nodes[n], e, col(e.k), 'q')).join('') + (fOk && nodes.length ? seg(nodes[nodes.length - 1], fin, '#20262f', 'v') : '');
-  const lastUp = {}, gain = {}; ups.forEach((e, n) => { lastUp[e.k] = n; });
-  { let b = st0; for (const k of Object.keys(lastUp).sort((a, c) => lastUp[a] - lastUp[c])) { const e = ups[lastUp[k]]; gain[k] = b ? [e.Ulen - b.Ulen, e.Uwid - b.Uwid] : null; b = e; } }
-  const dp = (d) => `${d < 0 ? '−' : '+'}${Math.abs(d * 100).toFixed(1)}`;
   let upH = '', prev = st0;
   ups.forEach((e, n) => {
     const x = X(e.Ulen), y = Y(e.Uwid);
     upH += `<path class="od-up" fill="${col(e.k)}" d="M${x.toFixed(1)},${(y - 6).toFixed(1)}l4.5,7h-9z"><title>${esc(nameOf(e.k))} · ${esc(e.label ?? '')} · 길이 ${pv(prev?.Ulen)} → ${pv(e.Ulen)} · 폭 ${pv(prev?.Uwid)} → ${pv(e.Uwid)}</title></path>`;
     prev = e;
   });
-  const start = st0 ? `<circle class="od-start" cx="${X(st0.Ulen).toFixed(1)}" cy="${Y(st0.Uwid).toFixed(1)}" r="4"/><text class="od-lb" x="${(X(st0.Ulen) + 6).toFixed(1)}" y="${(Y(st0.Uwid) + 12 > y1 ? Y(st0.Uwid) - 6 : Y(st0.Uwid) + 12).toFixed(1)}">시작 ${pv(st0.Ulen)} · ${pv(st0.Uwid)}</text>` : '';
-  const mark = bb ? `<circle class="od-dot od-d1" cx="${X(bb.Ulen).toFixed(1)}" cy="${Y(bb.Uwid).toFixed(1)}" r="4.5"><title>지금까지 최고 · ${esc(bb.label ?? '')} · 길이 ${pv(bb.Ulen)} · 폭 ${pv(bb.Uwid)}</title></circle>` : '';
-  const final = fOk ? (() => { const fx = X(fin.Ulen), fy = Y(fin.Uwid), p = (dx, dy) => `${(fx + dx).toFixed(1)},${(fy + dy).toFixed(1)}`, right = fx > (x0 + x1) / 2; return `<polygon class="od-final" points="${p(0, -6)} ${p(6, 0)} ${p(0, 6)} ${p(-6, 0)}"/><text class="od-lb od-lb-fin" x="${(fx + (right ? -8 : 8)).toFixed(1)}" y="${(fy + 14 > y1 ? fy - 8 : fy + 14).toFixed(1)}" text-anchor="${right ? 'end' : 'start'}">최종 ${pv(fin.Ulen)} · ${pv(fin.Uwid)}</text>`; })() : '';
-  // 범례 + 항목별 올린 폭 — 왼쪽 위 안에 한 줄씩(점·길 위에 겹치지 않게, 2026-11-25)
-  const ks = [...new Set(seq.filter(okE).map((e) => e.k))];
-  let lx = x0 + 5; const legend = ks.map((k) => { const g = `<g transform="translate(${lx},${y0 + 10})">${k === 'verify' ? '<rect class="od-kvf" x="0" y="-6" width="6" height="6"/>' : `<circle fill="${col(k)}" cx="3" cy="-3" r="3"/>`}<text class="od-ax od-lg" x="9" y="0">${esc(nameOf(k))}</text></g>`; lx += 16 + nameOf(k).length * 6.5; return g; }).join('');
-  const gainH = Object.keys(lastUp).sort((a, c) => lastUp[a] - lastUp[c]).filter((k) => gain[k]).map((k, n) => `<text class="od-upl" fill="${col(k)}" x="${x0 + 5}" y="${y0 + 23 + n * 12}">${nameOf(k)[0] ?? ''} 길이 ${dp(gain[k][0])} · 폭 ${dp(gain[k][1])}%p</text>`).join('');
+  // 글 자리 — 점·표시·다른 글과 가장 덜 겹치는 곳(오른쪽·왼쪽 × 가운데·위·아래, 2026-12-15 사용자: 글이 점과 겹쳐 안 보임)
+  const pts = [...seq.filter(okE), ...nodes, ...(fOk ? [fin] : [])].map((e) => [X(e.Ulen), Y(e.Uwid)]);
+  [...nodes, ...(fOk && nodes.length ? [fin] : [])].slice(1).forEach((e, n) => { for (let q = 1; q < 12; q++) pts.push([X(nodes[n].Ulen) + (X(e.Ulen) - X(nodes[n].Ulen)) * q / 12, Y(nodes[n].Uwid) + (Y(e.Uwid) - Y(nodes[n].Uwid)) * q / 12]); });   // 길 선도 피함
+  const boxes = [[x0, y0, x0 + 34, y0 + 16], [x1 - 44, y1 - 15, x1, y1]];
+  const label = (e, txt, cls) => {
+    const px = X(e.Ulen), py = Y(e.Uwid), w = [...txt].reduce((a, c) => a + (c > '\u00ff' ? 10.5 : c === ' ' || c === '.' ? 3.2 : 6.3), 0); let best = null;
+    for (const dy of [4, -10, 18, -22, 32, 46]) for (const right of [true, false]) {
+      const lx = right ? px + 9 : px - 9, b = [right ? lx : lx - w, py + dy - 10, right ? lx + w : lx, py + dy + 3], out = b[0] < x0 + 1 || b[2] > x1 - 1 || b[1] < y0 || b[3] > y1;
+      const c = (out ? 1000 : 0) + boxes.filter((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]).length * 100 + pts.filter(([x, y]) => x > b[0] - 3 && x < b[2] + 3 && y > b[1] - 3 && y < b[3] + 3).length * 4 + Math.abs(dy - 4) / 10;
+      if (!best || c < best.c) best = { c, b, lx, y: py + dy, right };
+    }
+    boxes.push(best.b); return `<text class="${cls}" x="${best.lx.toFixed(1)}" y="${best.y.toFixed(1)}" text-anchor="${best.right ? 'start' : 'end'}">${txt}</text>`;
+  };
+  // 항목 배지 — 그 항목 최고안 자리에 번호(아래 상세 검토 표의 ★ 줄과 같은 번호·색). ◆·다른 배지와 겹치면 옆으로 빼고 가는 선
+  const taken = fOk ? [[X(fin.Ulen), Y(fin.Uwid)]] : [];
+  const badge = STAGES.map(([k]) => {
+    const t = S?.tiles?.[k], b = t ? stageBest(t, tl, tw) : null; if (!b || !okE(b) || !bigChg(P, k)) return '';
+    const px = X(b.Ulen), py = Y(b.Uwid), free = ([x, y]) => x > x0 + 7 && x < x1 - 6 && y > y0 + 7 && y < y1 - 6 && taken.every(([a, c]) => Math.hypot(a - x, c - y) > 15);
+    const at = [[0, 0], [0, 17], [-17, 0], [-13, 13], [0, -17], [17, 0], [-13, -13], [-26, 14], [0, 30], [-30, 0]].map(([a, c]) => [px + a, py + c]).find(free) ?? [px, py];
+    taken.push(at); const [bx, by] = at; boxes.push([bx - 8, by - 8, bx + 8, by + 8]);
+    return `<g class="od-bdg" data-ev="${k}"><title>${esc(nameOf(k))} 최고안 · ${esc(b.label ?? '')} · 길이 ${pv(b.Ulen)} · 폭 ${pv(b.Uwid)} — 아래 상세 검토의 ★ 줄</title>${bx !== px || by !== py ? `<line stroke="${col(k)}" x1="${px.toFixed(1)}" y1="${py.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}"/>` : ''}<circle fill="${col(k)}" cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="7"/><text x="${bx.toFixed(1)}" y="${(by + 3.8).toFixed(1)}" text-anchor="middle">${STAGES.findIndex(([q]) => q === k) + 1}</text></g>`;
+  }).join('');
+  const final = fOk ? (() => { const fx = X(fin.Ulen), fy = Y(fin.Uwid), p = (dx, dy) => `${(fx + dx).toFixed(1)},${(fy + dy).toFixed(1)}`; return `<polygon class="od-final" points="${p(0, -7)} ${p(7, 0)} ${p(0, 7)} ${p(-7, 0)}"/>${label(fin, `최종 ${pv(fin.Ulen)} · ${pv(fin.Uwid)}`, 'od-lb od-lb-fin')}`; })() : '';
+  const mark = bb && !fOk ? `<circle class="od-cur" stroke="${col(bb.k)}" cx="${X(bb.Ulen).toFixed(1)}" cy="${Y(bb.Uwid).toFixed(1)}" r="10"><title>지금까지 최고 · ${esc(bb.label ?? '')} · 길이 ${pv(bb.Ulen)} · 폭 ${pv(bb.Uwid)}</title></circle>${bb === st0 ? '' : label(bb, '최고', 'od-lb od-lb-fin')}` : '';
+  const start = st0 ? `<circle class="od-start" cx="${X(st0.Ulen).toFixed(1)}" cy="${Y(st0.Uwid).toFixed(1)}" r="4.5"/>${label(st0, `시작 ${pv(st0.Ulen)} · ${pv(st0.Uwid)}`, 'od-lb')}` : '';
+  // 범례 + 항목별 올린 폭(길이 / 폭) — 그림 위 한 줄. 항목 이름은 마우스(항목 상자·진행 줄과 같은 번호·색)
+  const ks = [...new Set(seq.filter(okE).map((e) => e.k))].sort((a, b) => (a === 'verify') - (b === 'verify') || (lastUp[a] ?? 1e9) - (lastUp[b] ?? 1e9));
+  const lgOf = (short) => { let lx = x0; const h = ks.filter((k) => !short || k !== 'verify').map((k) => {   // short = 좁은 칸: %p·검증을 빼고 한 줄에
+    const d = gain[k], nm = nameOf(k), n = STAGES.findIndex(([q]) => q === k) + 1, t = k === 'verify' ? nm : d ? (short ? `${dp(d[0])}/${dp(d[1])}` : `${dp(d[0])} / ${dp(d[1])}%p`) : '–', c0 = k === 'verify' ? 11 : 17, w = c0 + [...t].reduce((a, c) => a + (c > '\u2100' ? 11 : c === ' ' || c === '.' || c === '/' ? 3.4 : c === '%' ? 9.5 : 6.6), 0) + (short ? 7 : 12);
+    const g = `<g><title>${esc(nm)}${d ? ` — 길이 ${dp(d[0])} · 폭 ${dp(d[1])}%p` : k === 'verify' ? ' — 정밀 검증' : ' — 최고를 올리지 못함'}</title>${k === 'verify' ? `<rect class="od-kvf" x="${lx.toFixed(1)}" y="5" width="7" height="7"/>` : `<circle fill="${col(k)}" cx="${(lx + 7).toFixed(1)}" cy="9" r="7"/><text class="od-bn" x="${(lx + 7).toFixed(1)}" y="12.8" text-anchor="middle">${n || ''}</text>`}<text class="${d ? 'od-upl' : 'od-upl od-lg0'}" x="${(lx + c0).toFixed(1)}" y="13">${t}</text></g>`; lx += w; return g; }).join(''); return { h, w: lx }; };
+  const lgF = lgOf(false), legend = lgF.w > W ? lgOf(true).h : lgF.h;
   const cutT = Object.entries(T.cut).map(([k, [a, b]]) => ` · ${esc({ position: '위치/개수', shape: '형상', milky: 'Milky' }[k] ?? k)} ${b}개 중 ${a}개 표시`).join('');   // 줄여 보인 인자(점 수를 인자끼리 비슷하게)
-  return `<div class="od-sim2 one"><svg class="od-sim od-xy" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><title>시험한 후보 ${N}개 (가로 = 길이 균일도 · 세로 = 폭 균일도 · 오른쪽 위로 갈수록 좋음)${cutT}</title>${goal}${grid}${dots}${path}${start}${mark}${upH}${final}${legend}${gainH}</svg></div>`;
+  return `<div class="od-sim2 one"><svg class="od-sim od-xy" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><title>시험한 후보 ${N}개 (가로 = 길이 균일도 · 세로 = 폭 균일도 · 오른쪽 위로 갈수록 좋음)${cutT}</title>${goal}${grid}${dots}${path}${upH}${badge}${mark}${final}${start}${legend}</svg></div>`;
 }
 // 최적화 타일 전후 사양표(순수) — b0 = 실행 전 사양(factorNow), best = 그 항목 최고 후보 { label, Ulen, Uwid }. 바뀐 칸 강조 · 목표 통과 ✓/✕
 const SPEC_NOW = { milky: (b) => (Number.isFinite(b.milky) ? `Milky ${f2(b.milky)}` : '–'), position: (b) => b.leds ?? '–', shape: (b) => b.shape ?? '원래 형상', housing: (b) => b.housing ?? '–' };
@@ -184,7 +223,7 @@ export function pushEvals(S, stage, list) {
 // 오른쪽 모니터(순수, 2026-10-30) — 진행 줄(계산 순서 · 고정/완료/진행/대기) · 지표 3개(지금까지 최고, 시작 대비) · 그래프 자리(.od-plot) · 기록(최고 갱신만)
 // S = createOptDash 상태, sec = 걸린 초. 그래프는 자리 크기로 factorChartSvg 가 나중에 그림
 // 범례 줄 → 그래프 툴팁(2026-11-24 사용자: 단순하게)
-export const chartHtml = () => '<div class="od-plot" title="가로 = 길이 균일도 · 세로 = 폭 균일도 — 오른쪽 위로 갈수록 좋음 · 연한 초록 = 목표 영역 · 점 = 시험한 후보(대략값, 색 = 항목) · 네모 = 정밀 검증 · 굵은 선 = 최적화 길(시작 → 최고안이 바뀐 자리) · ▲ = 최고 갱신(옆 숫자 = 그 항목이 올린 폭) · ◆ = 최종 판정(확정값) · 회색 점 = 시작"></div>';
+export const chartHtml = () => '<div class="od-plot" title="가로 = 길이 균일도 · 세로 = 폭 균일도 — 오른쪽 위로 갈수록 좋음 · 연한 초록 = 목표 영역 · 점 = 시험한 후보(대략값, 색 = 항목) · 네모 = 정밀 검증 · 굵은 선 = 최적화 길(시작 → 최고안이 바뀐 자리) · ▲ = 최고 갱신 · 큰 동그라미 = 지금까지 최고 · 번호 배지 = 1%p 이상 바꾼 항목의 최고안(아래 상세 검토의 같은 번호) · 위 숫자 = 그 항목이 올린 폭(길이 / 폭) · 배지를 누르면 아래 표를 펼침 · ◆ = 최종 판정(확정값) · 회색 점 = 시작"></div>';
 // chart = false → 그래프는 따로(창 왼쪽 아래 칸, createOptDash h.chart)
 // 중지 후 — 끝난 항목까지 반영한 안을 최종 판정만 해 볼 수 있게(2026-11-12 평가 9). 판정은 정밀 계산 그대로, 적용은 결과 카드 [적용]
 const DONE_NAME = { leds: 'LED 배치', height: 'LED 높이', housing: '케이스 면', shape: '형상', milky: 'Milky' };   // ① 위치 = LED 배치 + 높이 — 끝난 것만 정확히
@@ -269,7 +308,7 @@ export function splitLabel(label) {
 }
 // 항목 상세 표(순수, 2026-11-21 사용자: 표로 — 검토한 항목·치수 확인) — 후보 한 줄씩: 묶음 # · 항목 · 치수 · 길이 · 폭 (· 효율).
 // 묶음(같이 시험한 후보 bi) 안은 좋은 순, 묶음 최고 = 굵게, 단계 최고 = ★. 묶음이 크면 좋은 순 maxShow 줄 + 외 N개
-export function itemTableHtml(t, tl, tw, maxShow = 5) {
+export function itemTableHtml(t, tl, tw, maxShow = 5, k = '') {   // k = 그래프에 배지가 있는 항목 — ★ 줄에 같은 배지
   const ev = (t?.evals ?? []).filter((e) => e.ok !== false && Number.isFinite(e.Ulen));
   if (!ev.length) return '';
   const groups = new Map(); for (const e of ev) { const g = e.bi ?? 0; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
@@ -281,7 +320,7 @@ export function itemTableHtml(t, tl, tw, maxShow = 5) {
     const sorted = [...g].sort((a, b) => scoreOf(b, tl, tw) - scoreOf(a, tl, tw)), shown = sorted.slice(0, maxShow), more = sorted.length - shown.length;
     const out = shown.map((e, j) => {
       const star = e === best, sp = splitLabel(e.label), nm = sp ? `<td>${esc(sp[0])}</td><td>${esc(sp[1])}</td>` : `<td colspan="2">${esc(e.label)}</td>`;
-      return `<tr class="fb-tr${j === 0 ? ' fb-tr-top fb-tr-g' : ''}${star ? ' fb-tr-best' : ''}">${j === 0 ? `<td class="fb-n" rowspan="${shown.length + (more > 0 ? 1 : 0)}">${n + 1}</td>` : ''}${nm.replace('<td', `<td title="${esc(e.label)}"`)}<td class="fb-v">${star ? '★ ' : ''}${val(e, e.Ulen, tl)}</td><td class="fb-v">${val(e, e.Uwid, tw)}</td>${hasEff ? `<td class="fb-v">${Number.isFinite(e.eff) ? `${(e.eff * 100).toFixed(1)}%` : '–'}</td>` : ''}</tr>`;
+      return `<tr class="fb-tr${j === 0 ? ' fb-tr-top fb-tr-g' : ''}${star ? ' fb-tr-best' : ''}"${k && star ? ` data-ev="${k}"` : ''}>${j === 0 ? `<td class="fb-n" rowspan="${shown.length + (more > 0 ? 1 : 0)}">${n + 1}</td>` : ''}${nm.replace('<td', `<td title="${esc(e.label)}"`)}<td class="fb-v">${star ? `${k ? bdg(k) : ''}★ ` : ''}${val(e, e.Ulen, tl)}</td><td class="fb-v">${val(e, e.Uwid, tw)}</td>${hasEff ? `<td class="fb-v">${Number.isFinite(e.eff) ? `${(e.eff * 100).toFixed(1)}%` : '–'}</td>` : ''}</tr>`;
     });
     const base = g.find((e) => e.base)?.base ?? null;
     if (base && base !== prevBase) out.unshift(`<tr class="fb-base"><td colspan="${nCol}" class="mut">기준: ${esc(base)}</td></tr>`);
@@ -353,6 +392,11 @@ export function createOptDash(el, h = {}) {
   // 지난 후보 표(2026-11-07) — 실행 결과 아래에 늘 붙임(실행 전에도 지난 후보가 있으면)
   const histHtml = () => { const H = h.history?.(); return H?.list?.length ? histTableHtml(H.list, H.tgLen, H.tgWid, H.busy) : ''; };
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-hpick]'); if (b && !b.disabled) h.onPick?.(+b.dataset.hpick); if (e.target.closest('[data-adpartial]')) h.onPartial?.(); if (e.target.closest('[data-adset]')) h.onSet?.(); }, { signal: sig });
+  // 그래프 배지 ↔ 상세 검토(2026-12-15 사용자) — 한쪽에 마우스를 올리면 다른 쪽도 강조, 배지를 누르면 그 표를 펼침
+  const hot = (k) => { for (const n of [h.chart, h.board]) n?.querySelectorAll('[data-ev]').forEach((x) => x.classList.toggle('fb-hot', !!k && x.dataset.ev === k)); };
+  const evAt = (e) => e.target.closest?.('[data-ev]')?.dataset.ev ?? '';
+  for (const n of [h.chart, h.board]) if (n) { n.addEventListener('mouseover', (e) => hot(evAt(e)), { signal: sig }); n.addEventListener('mouseleave', () => hot(''), { signal: sig }); }
+  h.chart?.addEventListener('click', (e) => { const k = evAt(e), n = k && h.board?.querySelector(`tr[data-ev="${k}"]`); if (!n) return; const d = n.closest('details'); if (d) d.open = true; n.scrollIntoView({ block: 'nearest' }); hot(k); }, { signal: sig });
   function render() {
     // 바뀐 것만 갱신(2026-11-07) — 전에는 초당 3~4번 통째로 다시 만들고 그래프 칸을 비웠다가 그려 화면이 깜빡였음
     const put = (node, html) => { if (node && node._html !== html) { const op = keepOpen(node); node.innerHTML = html; node._html = html; op(); } };

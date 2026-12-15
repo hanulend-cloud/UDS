@@ -51,7 +51,7 @@ export function shapeCasesHtml({ cases, fp, sort = { key: 'dt', dir: 1 }, sel = 
   const head = cols.map(([k, t]) => `<th><button type="button" data-ad="caseSort" data-v="${k}" title="이 값으로 정렬">${t}${sort.key === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('');
   const rows = sortCaseRows(cases.rows, sort).map((r) => {
     const k = caseKey(r.c), on = k === sel, can = r.ok !== false && !busy;
-    return `<tr class="${on ? 'sel' : ''}${r.ok === false ? ' off' : ''}"${can ? ` data-ad="casePick" data-v="${k}" tabindex="0" title="3D 에서 이 형상 보기"` : ''}><td>${mm(r.c.dt)}</td><td>${mm(r.c.h)}</td><td>${r.c.h ? (+r.c.R).toFixed(1) : '–'}</td>${wg ? `<td>${mm(wedgeOf(r.c))}${r.c.gm != null ? ` · Milky ${(+r.c.gm).toFixed(2)}` : ''}</td>` : ''}<td>${uCell(r, 'Ulen')}</td><td>${uCell(r, 'Uwid')}</td><td>${statusOf(r, tg)}</td></tr>`;
+    return `<tr class="${on ? 'sel' : ''}${r.ok === false ? ' off' : ''}"${can ? ` data-ad="casePick" data-v="${k}" tabindex="0" title="3D 에서 이 형상 보기"` : ''}><td>${mm(r.c.dt)}</td><td>${mm(r.c.h)}</td><td>${r.c.h ? (+r.c.R).toFixed(1) : '–'}</td>${wg ? `<td>${mm(wedgeOf(r.c))}${wedgeOf(r.c) > 0 ? (r.c.kL.length > 5 ? ' 휨' : ' 직선') : ''}${r.c.gm != null ? ` · Milky ${(+r.c.gm).toFixed(2)}` : ''}</td>` : ''}<td>${uCell(r, 'Ulen')}</td><td>${uCell(r, 'Uwid')}</td><td>${statusOf(r, tg)}</td></tr>`;
   }).join('');
   const stale = cases.fp !== fp ? '<div class="m3-rlim">조건 변경됨 — 다시 계산 필요. 아래 값은 그때 조건의 값입니다.</div>' : '';
   const mixed = cases.mixed ? '<div class="sc-note mut">다른 항목과 함께 돌린 실행 — 값은 참고용입니다.</div>' : '';

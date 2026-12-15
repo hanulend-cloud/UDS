@@ -22,6 +22,41 @@ export function mapShape(line, G) {
   return { ns, nw, xy, closed: !!line.closed, wOut, ccw: area > 0, start };
 }
 
+// 실제 면 윤곽(순수, 2026-12-15 사용자: 3D 관측면과 2D 모양이 다름) — 3D 덧그림(buildObsOverlay)의 삼각형을 관측면 평면 좌표로.
+// 계산 칸은 1.5 mm 급이라 칸으로 그리면 사선·뾰족한 끝이 깎임. 가상 관측면(screen)·원통면 = null(칸 그대로)
+export function faceShape(ov, line) {
+  if (!ov?.triangles?.length || ov.screen || line?.data?.surface === 'cylinder' || typeof line?.to2D !== 'function') return null;
+  const n = ov.positions.length / 3, xy = new Float32Array(2 * n);
+  for (let v = 0; v < n; v++) { const [x, y] = line.to2D([ov.positions[3 * v], ov.positions[3 * v + 1], ov.positions[3 * v + 2]]); xy[2 * v] = x; xy[2 * v + 1] = y; }
+  return { xy, tri: ov.triangles, sw: ov.sw, cells: ov.cells };
+}
+// 화소 → { idx 칸(보간 기준), fu·fv 칸 안 위치, cell 유효 칸(마우스) } — 면 삼각형을 칠해 만듦. toPx(x, y) = 평면 좌표 → 화소
+export function facePixels(face, G, rows, toPx, W, H) {
+  const idx = new Int32Array(W * H).fill(-1), cell = new Int32Array(W * H).fill(-1), fu = new Float32Array(W * H).fill(0.5), fv = new Float32Array(W * H).fill(0.5), { xy, tri, sw, cells } = face;
+  const any = (i, j, u, v) => {   // 보간에 쓸 유효한 이웃 칸이 있나(pixValue 와 같은 네 칸)
+    const i0 = Math.floor(i + u - 0.5), j0 = Math.floor(j + v - 0.5);
+    for (let a = i0; a < i0 + 2; a++) for (let b = j0; b < j0 + 2; b++) { const ii = G.closed ? ((a % G.ns) + G.ns) % G.ns : Math.max(0, Math.min(G.ns - 1, a)), jj = Math.max(rows[0], Math.min(rows[1], b)); if (G.valid[ii * G.nw + jj]) return true; }
+    return false;
+  };
+  for (let t = 0; t < tri.length; t += 3) {
+    const V = [tri[t], tri[t + 1], tri[t + 2]], P = V.map((v) => toPx(xy[2 * v], xy[2 * v + 1])), S = V.map((v) => sw[2 * v]), Q = V.map((v) => sw[2 * v + 1]);
+    const [a, b, c] = P, det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (!det) continue;
+    if (G.closed) { const m = Math.max(...S); for (let q = 0; q < 3; q++) if (m - S[q] > G.L / 2) S[q] += G.L; }   // 링 이음매를 건너는 삼각형
+    const jump = Math.max(...S) - Math.min(...S) > 4 * G.ds;   // 꺾인 안쪽에서 s 가 뛰는 삼각형 = 가까운 꼭짓점 값
+    const x0 = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]) - 0.5)), x1 = Math.min(W - 1, Math.floor(Math.max(a[0], b[0], c[0]) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]) - 0.5)), y1 = Math.min(H - 1, Math.floor(Math.max(a[1], b[1], c[1]) - 0.5));
+    for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
+      const dx = px + 0.5 - a[0], dy = py + 0.5 - a[1], l1 = (dx * (c[1] - a[1]) - (c[0] - a[0]) * dy) / det, l2 = ((b[0] - a[0]) * dy - dx * (b[1] - a[1])) / det, l0 = 1 - l1 - l2;
+      if (l0 < -1e-6 || l1 < -1e-6 || l2 < -1e-6) continue;
+      const q = l0 >= l1 && l0 >= l2 ? 0 : l1 >= l2 ? 1 : 2, s = jump ? S[q] : l0 * S[0] + l1 * S[1] + l2 * S[2], w = jump ? Q[q] : l0 * Q[0] + l1 * Q[1] + l2 * Q[2], p = py * W + px;
+      const fi = s / G.ds, fj = (w - G.w0) / G.cell, i = G.closed ? ((Math.floor(fi) % G.ns) + G.ns) % G.ns : Math.max(0, Math.min(G.ns - 1, Math.floor(fi))), j = Math.max(rows[0], Math.min(rows[1], Math.floor(fj)));
+      const u = G.closed ? fi - Math.floor(fi) : Math.max(0, Math.min(1, fi - i)), v = Math.max(0, Math.min(1, fj - j)), k = i * G.nw + j, kn = cells[V[q]];
+      cell[p] = G.valid[k] ? k : kn;
+      if (any(i, j, u, v)) { idx[p] = k; fu[p] = u; fv[p] = v; } else { idx[p] = kn; fu[p] = fv[p] = 0.5; }
+    }
+  }
+  return { idx, fu, fv, cell };
+}
+
 const inQuad = (p, q) => {   // 볼록·오목 모두: 두 삼각형
   const tri = (a, b, c) => { const d1 = (p[0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (p[1] - b[1]), d2 = (p[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (p[1] - c[1]), d3 = (p[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[1] - a[1]); return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0)); };
   return tri(q[0], q[1], q[2]) || tri(q[0], q[2], q[3]);
@@ -31,7 +66,7 @@ const inQuad = (p, q) => {   // 볼록·오목 모두: 두 삼각형
 // 반환 { P(i, j) → [px, py] 모서리, quad(i, j) → 칸 네 모서리, toPx(s, w), at(px, py) → [i, j] | null, info }
 export function shapeLayout(G, shape, box, rows, mode) {
   const [jA, jB] = rows, nwV = jB - jA + 1, { ns, nw } = G;
-  let P;
+  let P, faceToPx = null;
   const info = {};
   if (mode === 'ring') {
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2, Rout = Math.min(box.w, box.h) / 2 * 0.96, T = Rout * 0.42, Rin = Rout - T;
@@ -43,9 +78,10 @@ export function shapeLayout(G, shape, box, rows, mode) {
   } else {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let i = 0; i <= ns; i++) for (let j = jA; j <= jB + 1; j++) { const k = (i * (nw + 1) + j) * 2, x = shape.xy[k], y = shape.xy[k + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (shape.face) { x0 = y0 = Infinity; x1 = y1 = -Infinity; const F = shape.face.xy; for (let k = 0; k < F.length; k += 2) { if (F[k] < x0) x0 = F[k]; if (F[k] > x1) x1 = F[k]; if (F[k + 1] < y0) y0 = F[k + 1]; if (F[k + 1] > y1) y1 = F[k + 1]; } }   // 크기 = 실제 면
     const sc = Math.min(box.w / (x1 - x0 || 1), box.h / (y1 - y0 || 1)), ox = box.x + (box.w - (x1 - x0) * sc) / 2, oy = box.y + (box.h - (y1 - y0) * sc) / 2;
     P = (i, j) => { const k = (i * (nw + 1) + j) * 2; return [ox + (shape.xy[k] - x0) * sc, oy + (y1 - shape.xy[k + 1]) * sc]; };
-    info.mm = [x1 - x0, y1 - y0]; info.scale = sc;
+    info.mm = [x1 - x0, y1 - y0]; info.scale = sc; faceToPx = (x, y) => [ox + (x - x0) * sc, oy + (y1 - y) * sc];
   }
   const quad = (i, j) => [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)];
   const toPx = (s, w) => {   // 칸 안 이중 선형
@@ -57,7 +93,7 @@ export function shapeLayout(G, shape, box, rows, mode) {
     for (let i = 0; i < ns; i++) for (let j = jA; j <= jB; j++) if (inQuad([px, py], quad(i, j))) return [i, j];
     return null;
   };
-  return { P, quad, toPx, at, info };
+  return { P, quad, toPx, at, info, faceToPx };
 }
 
 // 2D 돌리기·뒤집기(2026-11-19 사용자: 3D 에서 보는 방향과 맞추려고) — o = { rot: 0~3(시계 90°씩), fh, fv } · 관측면 좌표(y 위)에 쓰는 2×2 행렬.
@@ -83,10 +119,9 @@ export const orientIsId = (o) => !o || (!(o.rot % 4) && !o.fh && !o.fv);
 // 모양(mapShape 결과)을 돌림 — 칸 모서리 좌표·시작점 각도·도는 방향(뒤집으면 반대). +w 안팎은 그대로
 export function orientShape(shape, o) {
   if (!shape || orientIsId(o)) return shape;
-  const [a, b, c, d] = orientMatrix(o), xy = new Float32Array(shape.xy.length);
-  for (let k = 0; k < xy.length; k += 2) { const x = shape.xy[k], y = shape.xy[k + 1]; xy[k] = a * x + b * y; xy[k + 1] = c * x + d * y; }
+  const [a, b, c, d] = orientMatrix(o), turn = (src) => { const q = new Float32Array(src.length); for (let k = 0; k < q.length; k += 2) { const x = src[k], y = src[k + 1]; q[k] = a * x + b * y; q[k + 1] = c * x + d * y; } return q; }, xy = turn(shape.xy), face = shape.face ? { ...shape.face, xy: turn(shape.face.xy) } : shape.face;
   const ux = Math.cos(shape.start), uy = -Math.sin(shape.start), det = a * d - b * c;   // start = 화면 각도(아래 = +)
-  return { ...shape, xy, ccw: det > 0 ? shape.ccw : !shape.ccw, start: Math.atan2(-(c * ux + d * uy), a * ux + b * uy) };
+  return { ...shape, xy, face, ccw: det > 0 ? shape.ccw : !shape.ccw, start: Math.atan2(-(c * ux + d * uy), a * ux + b * uy) };
 }
 // 펼친 2D·1D·CSV 가 따라갈 방향 { s, w }(true = 반대로) — 화면에서 길이·폭 방향이 처음과 반대가 됐는지.
 // 링 = 뒤집으면(도는 방향 반대) 길이 반대, 돌리기만은 그대로 · 열린 선 = 처음 길이·폭 방향과 돌린 방향의 내적 < 0(90° = 그대로)

@@ -118,15 +118,20 @@ for (const [name, part, others, lp, want] of cases) {
   ok(sideLitEnds([side(-3, -1)], L2) === null, '바깥쪽으로 쏘면 측면 입광 아님');
   ok(sideLitEnds([], L2) === null, 'LED 없음 = null');
   const W2 = wedgeCandidates({ thick: 3, minWall: 0.8, ends: both, R: 5 });
-  ok(W2.length === 4 && W2.every((q) => q.dt === 0 && q.h === 0 && q.R === 5 && q.kL.length === 5), `쐐기 후보 ${W2.length}개 · 두께·렌즈 그대로`);
-  ok(W2.every((q) => q.kL[0] === 0 && q.kL[4] === 0 && q.kL[2] === Math.min(...q.kL) && q.kL[2] < 0), '양쪽 입광 = 가운데가 가장 얇은 V, 끝은 그대로');
-  ok(W2.every((q) => -q.kL[2] <= 2 + 1e-9) && [1.5, 2].every((a) => W2.some((q) => Math.abs(q.kL[2] + a) < 1e-9)), '가장 많이 깎아도 두께의 ⅔(3 → 1 mm), ½ 도 그대로');
+  const mid = (q) => q.kL[(q.kL.length - 1) / 2], lin = W2.filter((q) => q.kL.length === 5), cur = W2.filter((q) => q.kL.length > 5);
+  ok(lin.length === 2 && cur.length === 4 && W2.every((q) => q.dt === 0 && q.h === 0 && q.R <= 4), '휜 쐐기 4깊이 + 직선 V 2깊이(½·⅔) · 두께·렌즈 그대로');
+  ok(W2.every((q) => q.kL[0] === 0 && q.kL.at(-1) === 0 && mid(q) === Math.min(...q.kL) && mid(q) < 0 && q.kL.every((v, i) => v === q.kL[q.kL.length - 1 - i])), '양쪽 입광 = 가운데가 가장 얇고 좌우 대칭, 끝은 그대로');
+  { // 휜 쐐기(2026-12-15): 직선 V 는 ¼ 지점에서 먼저 빠져 가운데가 어둡고, 뾰족하면 꼭짓점이 밝음 — 실측 최고 = 지수 1.35 + 가운데 6% 평평
+    const q = cur.find((c) => Math.abs(mid(c) + 2) < 1e-9), n = q.kL.length, at = (u) => q.kL[Math.round((u * (n - 1)) / 2)] / mid(q);
+    ok(at(0.5) < 0.46 && at(0.5) > 0.38 && q.kL[(n - 1) / 2 - 1] / mid(q) > 0.99, `¼ 지점은 직선보다 덜 깎고(${at(0.5).toFixed(2)} < 0.5) 가운데는 평평`);
+  }
+  ok(W2.every((q) => -mid(q) <= 2 + 1e-9) && [1.5, 2].every((a) => [lin, cur].every((g) => g.some((q) => Math.abs(mid(q) + a) < 1e-9))), '가장 많이 깎아도 두께의 ⅔(3 → 1 mm), ½ 도 그대로');
   const W1 = wedgeCandidates({ thick: 3, minWall: 0.8, ends: one, R: 5 });
-  ok(W1.every((q) => q.kL[0] === 0 && q.kL[4] === Math.min(...q.kL) && q.kL[1] > q.kL[3]), '한쪽 입광 = 먼 끝으로 갈수록 얇게');
+  ok(W1.length === 6 && W1.every((q) => q.kL[0] === 0 && q.kL.at(-1) === Math.min(...q.kL) && q.kL.every((v, i) => !i || v <= q.kL[i - 1])), '한쪽 입광 = 먼 끝으로 갈수록 얇게');
   const thin = wedgeCandidates({ thick: 1.2, minWall: 0.8, ends: both, R: 5 });
-  ok(thin.every((q) => 1.2 + q.kL[2] >= 0.82 - 1e-9), '살두께 + 0.02 mm 는 남김');
+  ok(thin.length > 0 && thin.every((q) => 1.2 + Math.min(...q.kL) >= 0.82 - 1e-9), '살두께 + 0.02 mm 는 남김');
   const WM = wedgeCandidates({ thick: 3, minWall: 0.8, ends: both, R: 5, milky: 0.5 });
-  ok(WM.length === 8 && WM.filter((q) => q.gm === 0.3).length === 4 && WM.filter((q) => q.gm == null).length === 4, '빛 확산 소재면 쐐기마다 그 부품 Milky ×0.6 안도(쐐기가 빛을 빼내는 몫만큼 낮춤)');
+  ok(WM.length === 10 && WM.filter((q) => q.gm === 0.3).length === 4 && WM.filter((q) => q.gm != null).every((q) => q.kL.length > 5), '빛 확산 소재면 휜 쐐기마다 그 부품 Milky ×0.6 안도(쐐기가 빛을 빼내는 몫만큼 낮춤)');
   ok(wedgeCandidates({ thick: 3, minWall: 0.8, ends: both, R: 5, milky: 0 }).every((q) => q.gm == null), 'Milky 0(투명)이면 Milky 안 바꿈');
   ok(wedgeCandidates({ thick: 0.81, minWall: 0.8, ends: both, R: 5 }).length === 0 && wedgeCandidates({ thick: 3, minWall: 0.8, ends: null, R: 5 }).length === 0, '여유 없음 · 측면 입광 아님 = 후보 없음');
 }
