@@ -180,7 +180,8 @@ export function shapeText(s) {
   if (s.kF?.v?.some(nz)) t.push(`입광면 보정 ${cv(s.kF.v)} mm`);
   if (cv(s.kL)) t.push(`길이 두께 곡선 ${cv(s.kL)}`);
   if (cv(s.kW)) t.push(`폭 두께 곡선 ${cv(s.kW)}`);
-  return t.length ? `${t.join(' · ')} mm` : '변경 없음';
+  const gm = Number.isFinite(s.gm) ? `그 부품 Milky ${f2(s.gm)}` : '';   // 쐐기와 함께 낮춘 도광부 Milky(2026-12-15)
+  return t.length ? `${t.join(' · ')} mm${gm ? ` · ${gm}` : ''}` : gm || '변경 없음';
 }
 // ③ 선별 요약 — 이득 ≥ 0.005 만 큰 순, 나머지는 '효과 없음' 으로 이름만
 const VAR_NAME = { dt: '두께', h: '국부 형상', e: '끝단 두께', c: '폭 가장자리 두께' };

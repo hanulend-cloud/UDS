@@ -456,6 +456,31 @@ export function swingCandidates({ thick, minWall, pitch, roomOut = 0 }) {
   if (grow > two + 0.02) { const room = cut + grow; out.push({ ...base, dt: rd(grow), h: rd(room), R: Rs[1] }); }
   return out;
 }
+// 측면 입광(2026-12-15) — LED 가 경로 양 끝(길이의 15% 안·밖)에서 길이 방향 안쪽으로 쏘면(관측 방향과 거의 수직) 측면 입광.
+// ems = [{ s, along, normal }] — along = 축의 길이 방향 성분(+ = s 증가 쪽), normal = |축·관측 방향|. 반환 { left, right } | null(하나라도 아니면)
+export function sideLitEnds(ems, L, { edge = 0.15, maxNormal = 0.5 } = {}) {
+  if (!ems?.length || !(L > 0)) return null;
+  let left = false, right = false;
+  for (const e of ems) {
+    if (!(e.normal <= maxNormal) || !(Math.abs(e.along) >= 0.5)) return null;
+    if (e.s <= edge * L && e.along > 0) left = true;
+    else if (e.s >= (1 - edge) * L && e.along < 0) right = true;
+    else return null;
+  }
+  return { left, right };
+}
+// 쐐기 후보(측면 입광, 2026-12-15) — 입광 끝에서 멀수록 아랫면(관측 반대쪽)만 얇게: 양쪽 입광 = 가운데가 가장 얇은 V, 한쪽 = 먼 끝으로 갈수록.
+// 윗면은 그대로(관측면까지 거리 일정). 가장 얇은 곳 = 두께의 ⅙·⅓·½·⅔ 깎기(½ → ⅔ 로 늘림, 사용자 지정 2026-12-15) — 너무 얇으면 가운데가 오히려 밝아질 수 있어 그 이상은 안 함. 최소 살두께 + 0.02 mm 남김. 길이 곡선 kL(5점)
+// milky > 0(빛 확산 소재) = 쐐기마다 그 부품 Milky ×0.6 안(gm)도 — 쐐기가 빛을 빼내는 몫만큼 산란을 줄여 광효율을 살림
+export function wedgeCandidates({ thick, minWall, ends, R = 1, milky = 0 }) {
+  if (!ends || !(ends.left || ends.right)) return [];
+  const rd = (v) => Math.round(v * 1e3) / 1e3, room = Math.min((2 * thick) / 3, thick - minWall - 0.02);
+  if (!(room > 0.02)) return [];
+  const cuts = [...new Set([1 / 6, 1 / 3, 1 / 2, 2 / 3].map((k) => rd(Math.min(room, k * thick))))];
+  const shape = (a) => (ends.left && ends.right ? [0, -a / 2, -a, -a / 2, 0] : ends.left ? [0, -a / 4, -a / 2, (-3 * a) / 4, -a] : [-a, (-3 * a) / 4, -a / 2, -a / 4, 0]);
+  const out = cuts.map((a) => ({ dt: 0, h: 0, R, e: 0, c: 0, kL: shape(a).map((v) => rd(v) || 0) }));
+  return milky > 0 ? [...out, ...out.map((q) => ({ ...q, gm: rd(0.6 * milky) }))] : out;
+}
 // 후보 27개(3×3×3) — 범위는 spec §2.3 기본. LED 중심이 없으면 Δt 만 3개
 // Δt·h 는 {lo, 0, hi} — 현재 형상(Δt=0·h=0)이 늘 후보에 들게(가운데 값 대신 0). R 은 {lo, 중간, hi}
 export function shapeCandidates({ t0, pitch, hasCenters, ranges = null }) {

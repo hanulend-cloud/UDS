@@ -1,7 +1,7 @@
 // 형상 종류별로 입광면 후보가 실제로 움직이는가(2026-11-05): node test/shape-room.mjs
 // 재발 방지: 입광면이 다른 부품에 닿아 있으면 모드 후보가 전부 간섭으로 탈락해 형상이 조용히 안 움직였음(기본 예제 11/11).
 // 조건: 모든 모드·양방향에서 (1) 간섭 없음 (2) 살두께 지킴 (3) 움직일 여유가 있는 형상이면 실제로 움직임
-import { swingCandidates, lensCandidates, fieldThickness, fieldRoom, clampField, deformPart, refinedFor, heightsFor, partFrame, lineVarH, minThickness } from '../src/engine/mech3d/shape-opt.js';
+import { swingCandidates, lensCandidates, sideLitEnds, wedgeCandidates, fieldThickness, fieldRoom, clampField, deformPart, refinedFor, heightsFor, partFrame, lineVarH, minThickness } from '../src/engine/mech3d/shape-opt.js';
 import { shapeModes } from '../src/engine/mech3d/autodesign.js';
 import { newInterference, interferenceKeys } from '../src/engine/mech3d/clearance.js';
 import { transformMesh } from '../src/engine/mech3d/xform.js';
@@ -106,5 +106,28 @@ for (const [name, part, others, lp, want] of cases) {
   ok(swingCandidates({ thick: 0.8, minWall: 0.8, pitch: 12, roomOut: 0 }).length === 0, '여유가 없으면 후보 없음');
   const tiny = swingCandidates({ thick: 2, minWall: 0.8, pitch: 12, roomOut: 0 });
   ok(tiny.length >= 3 && tiny.every((q) => q.dt === 0), '앞 여유가 없으면 렌즈만');
+}
+{ // 측면 입광 쐐기(2026-12-15) — 입광 끝에서 멀수록 아랫면을 얇게, ⅔ 넘게 깎지 않음(사용자 지정), 살두께 남김
+  const L2 = 184, side = (s, along, normal = 0) => ({ s, along, normal });
+  const both = sideLitEnds([side(-5.5, 1), side(-5.5, 1), side(189.5, -1), side(189.5, -1)], L2);
+  ok(both?.left && both?.right, '양 끝에서 안쪽으로 쏘면 양쪽 측면 입광');
+  const one = sideLitEnds([side(-3, 1), side(-3, 1)], L2);
+  ok(one?.left && !one?.right, '한쪽 끝만 = 왼쪽 측면 입광');
+  ok(sideLitEnds([side(-3, 0.1, 0.99), side(190, -0.1, 0.99)], L2) === null, '관측 쪽으로 쏘면(직하) 측면 입광 아님');
+  ok(sideLitEnds([side(-3, 1), side(90, 1)], L2) === null, '가운데에 LED 가 있으면 측면 입광 아님');
+  ok(sideLitEnds([side(-3, -1)], L2) === null, '바깥쪽으로 쏘면 측면 입광 아님');
+  ok(sideLitEnds([], L2) === null, 'LED 없음 = null');
+  const W2 = wedgeCandidates({ thick: 3, minWall: 0.8, ends: both, R: 5 });
+  ok(W2.length === 4 && W2.every((q) => q.dt === 0 && q.h === 0 && q.R === 5 && q.kL.length === 5), `쐐기 후보 ${W2.length}개 · 두께·렌즈 그대로`);
+  ok(W2.every((q) => q.kL[0] === 0 && q.kL[4] === 0 && q.kL[2] === Math.min(...q.kL) && q.kL[2] < 0), '양쪽 입광 = 가운데가 가장 얇은 V, 끝은 그대로');
+  ok(W2.every((q) => -q.kL[2] <= 2 + 1e-9) && [1.5, 2].every((a) => W2.some((q) => Math.abs(q.kL[2] + a) < 1e-9)), '가장 많이 깎아도 두께의 ⅔(3 → 1 mm), ½ 도 그대로');
+  const W1 = wedgeCandidates({ thick: 3, minWall: 0.8, ends: one, R: 5 });
+  ok(W1.every((q) => q.kL[0] === 0 && q.kL[4] === Math.min(...q.kL) && q.kL[1] > q.kL[3]), '한쪽 입광 = 먼 끝으로 갈수록 얇게');
+  const thin = wedgeCandidates({ thick: 1.2, minWall: 0.8, ends: both, R: 5 });
+  ok(thin.every((q) => 1.2 + q.kL[2] >= 0.82 - 1e-9), '살두께 + 0.02 mm 는 남김');
+  const WM = wedgeCandidates({ thick: 3, minWall: 0.8, ends: both, R: 5, milky: 0.5 });
+  ok(WM.length === 8 && WM.filter((q) => q.gm === 0.3).length === 4 && WM.filter((q) => q.gm == null).length === 4, '빛 확산 소재면 쐐기마다 그 부품 Milky ×0.6 안도(쐐기가 빛을 빼내는 몫만큼 낮춤)');
+  ok(wedgeCandidates({ thick: 3, minWall: 0.8, ends: both, R: 5, milky: 0 }).every((q) => q.gm == null), 'Milky 0(투명)이면 Milky 안 바꿈');
+  ok(wedgeCandidates({ thick: 0.81, minWall: 0.8, ends: both, R: 5 }).length === 0 && wedgeCandidates({ thick: 3, minWall: 0.8, ends: null, R: 5 }).length === 0, '여유 없음 · 측면 입광 아님 = 후보 없음');
 }
 done();

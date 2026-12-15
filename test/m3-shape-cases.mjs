@@ -1,5 +1,5 @@
 // 형상 후보 표(2026-11-05) — 마지막 최적화 1회분. 후보를 합치고 정렬하고, 조건이 바뀌었는지 알아냄
-import { caseKey, mergeCaseRows, sortCaseRows, caseFp, shapeCasesHtml } from '../src/ui/m3/shape-cases.js';
+import { caseKey, caseCand, mergeCaseRows, sortCaseRows, caseFp, shapeCasesHtml } from '../src/ui/m3/shape-cases.js';
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok', m); };
 
@@ -32,6 +32,15 @@ ok(caseKey(c2) === caseKey({ ...c2, kF: null }) && caseKey(c1) !== caseKey(c3), 
   ok(ch((m) => { m.parts[1].untrace = true; }) !== f0, '부품 제외 감지');
   ok(ch((m) => { m.light.pcbOff = true; }) !== f0, 'PCB 제외 감지');
   ok(ch((m) => { m.observe.length = 90; }) !== f0, '관측면 변경 감지');
+}
+{ // 쐐기(길이 두께 곡선 · 함께 낮춘 Milky)는 서로 다른 후보 — 전에는 모두 '변경 없음' 한 줄로 합쳐졌음(2026-12-15)
+  const w = (a, gm) => ({ ...c1, kL: [0, -a / 2, -a, -a / 2, 0], ...(gm ? { gm } : {}) }), list = [c1, w(1.5), w(2), w(2, 0.3)];
+  const rows = mergeCaseRows([], list.map((c, i) => ({ c: caseCand(c), Ulen: 0.3 + i / 100, Uwid: 0.8, ok: true, N: 1 })));
+  ok(rows.length === 4 && rows[2].c.kL[2] === -2 && rows[3].c.gm === 0.3, '쐐기 깊이 · Milky 가 다르면 따로 남음');
+  ok(caseKey(caseCand(c2)) === '1.15|1.5|5.8|0|0' && !('kL' in caseCand(c2)), '쐐기가 없는 후보는 저장 모양 그대로');
+  const h = shapeCasesHtml({ cases: { rows, fp: 'A' }, fp: 'A' }), h0 = shapeCasesHtml({ cases: { rows: rows.slice(0, 1), fp: 'A' }, fp: 'A' });
+  ok(/data-v="wedge"/.test(h) && /2\.00 · Milky 0\.30/.test(h) && !/data-v="wedge"/.test(h0), '쐐기가 있을 때만 쐐기 열');
+  ok(sortCaseRows(rows, { key: 'wedge', dir: -1 })[0].c.kL[2] === -2, '쐐기 깊이로 정렬');
 }
 { // 표
   const cases = { part: 0, fp: 'A', rows: [{ c: c2, Ulen: 0.82, Uwid: 0.81, ok: true, rec: true, exact: { Ulen: 0.81, Uwid: 0.8, eff: 0.6 } }, { c: c3, Ulen: 0.79, Uwid: 0.78, ok: true }, { c: { ...c3, dt: 9 }, ok: false, why: '간섭' }] };
