@@ -24,7 +24,7 @@ struct Prm {
   oP: u32, oNM: u32, oBOX: u32, oPH: u32,
   oOPT: u32, oFIN: u32, oT: u32, oTI: u32,
   oMETA: u32, oORD: u32, oCON: u32, nOrd: u32,
-  round: u32, budget: u32, pad0: u32, pad1: u32,
+  round: u32, budget: u32, first: u32, pad1: u32,
 };
 @group(0) @binding(0) var<uniform> prm: Prm;
 @group(0) @binding(1) var<storage, read> F: array<f32>;
@@ -268,7 +268,7 @@ fn sampleHG(g: f32, u: f32) -> f32 {
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x; if (i >= prm.n) { return; }
   let p = prm.base + i;
-  rs = hash(prm.seed ^ hash(p * 2654435761u + 1u));
+  rs = hash(prm.seed ^ hash((prm.first + p) * 2654435761u + 1u));   // first = 나눠 보낸 묶음의 첫 광자 번호(나눠도 같은 난수)
   let so = p * 6u;
   var x = vec3f(SRC[so], SRC[so + 1u], SRC[so + 2u]);
   d = normalize(vec3f(SRC[so + 3u], SRC[so + 4u], SRC[so + 5u]));
@@ -405,6 +405,12 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 }
 `;
 
+// 한 묶음 최대 광선(2026-12-16 검토 — mapAsync 'Invalid Buffer' 원인): 광선 1개 = 기록 204 바이트라 수백만 개를 한 번에 보내면 버퍼가 장치 한도(2 GB)·그래픽 메모리를 넘어
+// 만들어지지 않고, 그 사실이 맨 끝 mapAsync 에서야 드러났음 → job.runChunkGpu 가 이 크기로 나눠 보냄(한 번의 실행은 어차피 65,536개까지라 속도는 같음)
+export const GPU_PART_MAX = 1 << 18, GPU_PART_MIN = 1024;
+const SLICE_MAX = 1 << 16;
+export const gpuPartMax = (lim) => Math.max(1, Math.min(GPU_PART_MAX, Math.floor(Math.min(lim?.maxBufferSize ?? 2 ** 28, lim?.maxStorageBufferBindingSize ?? 2 ** 27) / (REC * 4))));
+const MB = (b) => `${(b / 1048576).toFixed(b < 1e7 ? 1 : 0)} MB`;
 const GPU_WAIT_MS = 20000;   // 슬라이스 하나의 목표는 수십 ms — 이만큼 답이 없으면 멈춘 것
 // GPU 를 찾아 추적기를 만든다. GPU 가 없거나 실패하면 null. 반환 { name, trace(S, opts) → Promise<{ rec, ms }>, lost }
 export async function createGpuTracer() {
@@ -415,9 +421,10 @@ export async function createGpuTracer() {
   if (!adapter) return null;
   const lim = adapter.limits, info = adapter.info ?? {};
   const device = await adapter.requestDevice({ requiredLimits: { maxStorageBufferBindingSize: lim.maxStorageBufferBindingSize, maxBufferSize: lim.maxBufferSize } });
-  let dead = false;
+  let dead = false, lostWhy = null, stray = null;   // stray = 오류 범위 밖에서 난 첫 WebGPU 오류
+  device.addEventListener?.('uncapturederror', (e) => { stray ??= String(e?.error?.message ?? e); });
   // GPU 가 멈추면(드라이버 재설정 — DXGI_ERROR_DEVICE_HUNG 등) 완료 알림이 영영 안 올 수 있음 → 소실·시간 초과 때 실패로 끝내 청크가 CPU 로 넘어가게(2026-11-02)
-  const lost = device.lost.then((info) => { dead = true; throw new Error(`GPU 장치를 잃음${info?.message ? ` (${info.message})` : ''}`); });
+  const lost = device.lost.then((info) => { dead = true; const w = [info?.reason, info?.message].filter(Boolean).join(': '); lostWhy ??= `GPU 장치를 잃음${w ? ` (${w})` : ''}`; throw new Error(lostWhy); });
   lost.catch(() => {});
   const guarded = (p) => { let id; const late = new Promise((_, rej) => { id = setTimeout(() => { dead = true; rej(new Error(`GPU 응답 없음 (${GPU_WAIT_MS / 1000}초)`)); }, GPU_WAIT_MS); }); return Promise.race([p, lost, late]).finally(() => clearTimeout(id)); };
   const mod = device.createShaderModule({ code: WGSL });
@@ -426,12 +433,26 @@ export async function createGpuTracer() {
   if (errs.length) throw new Error(`GPU 셰이더 오류: ${errs.map((m) => `${m.lineNum}:${m.message}`).join(' / ')}`);
   const pipe = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: mod, entryPoint: 'main' } });
   const scenes = new WeakMap();
-  let slice0 = 1024, lastSc = null, interactive = false, iSlice = 256;   // interactive: 3D 화면을 돌리는 중 — 실행을 짧게(≈INTERACTIVE_MS) 나누고 사이에 화면 그릴 틈을 줌(결과는 같음)   // 슬라이스 크기 — 청크 사이에 기억(매 청크 4096 부터 다시 키우면 느림)
+  let slice0 = 1024, lastSc = null, lastS = null, interactive = false, iSlice = 256;   // interactive: 3D 화면을 돌리는 중 — 실행을 짧게(≈INTERACTIVE_MS) 나누고 사이에 화면 그릴 틈을 줌(결과는 같음)   // 슬라이스 크기 — 청크 사이에 기억(매 청크 4096 부터 다시 키우면 느림)
   const name = [info.vendor, info.architecture, info.description].filter(Boolean).join(' ').trim() || 'GPU';
 
+  // 버퍼 만들기를 오류 범위로 감싸 실패를 그 자리에서 앎 — 용도·크기·장치 한도·광선 수·최초 오류를 메시지에. gpuAlloc = 묶음을 줄이면 될 수 있음
+  async function checked(what, N, make) {
+    const made = []; let out = null, thrown = null;
+    const create = (use, d) => { made.push([use, d.size]); return device.createBuffer({ ...d, label: `uds ${use}` }); };
+    device.pushErrorScope('out-of-memory'); device.pushErrorScope('validation');
+    try { out = make(create); } catch (e) { thrown = e; }
+    const [val, oom] = await guarded(Promise.all([device.popErrorScope(), device.popErrorScope()]));
+    if (!val && !oom && !thrown) return out;
+    if (!val && !oom && !made.length) throw thrown;
+    throw Object.assign(new Error(`GPU 버퍼를 만들지 못함(${oom ? 'GPU 메모리 부족' : '장치 오류'}) — ${what}: ${made.map(([u, b]) => `${u} ${MB(b)}`).join(' · ')}${N ? ` · 광선 ${N.toLocaleString('en-US')}개` : ''} · 장치 한도 버퍼 ${MB(lim.maxBufferSize)} / 연결 ${MB(lim.maxStorageBufferBindingSize)} · ${name} · 최초 오류: ${String((oom ?? val ?? thrown).message ?? thrown).trim().slice(0, 300)}`), { gpuAlloc: !!N });
+  }
+  const dropScene = (S) => { const sc = scenes.get(S); if (!sc) return; sc.F.destroy(); sc.U.destroy(); scenes.delete(S); };
+
   // 장면 → GPU 버퍼(장면마다 한 번). 좌표는 장면 중심 기준(f32 정밀도)
-  function upload(S) {
+  async function upload(S) {
     if (scenes.has(S)) return scenes.get(S);
+    if (lastS) { dropScene(lastS); lastS = null; }   // 앞 장면 버퍼를 바로 해제 — 최적화는 후보마다 새 장면이라 쓰레기 수거를 기다리면 GPU 메모리에 쌓임
     const { P, T, normals: NM, partOf, faceOf, finOf, fins, optics, bvh } = S, nT = partOf.length, flag = coinFlags(S);
     let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[i + k]); hi[k] = Math.max(hi[k], P[i + k]); }
@@ -459,13 +480,13 @@ export async function createGpuTracer() {
     const Uparts = [Uint32Array.from(T), TI, new Uint32Array(bvh.meta.buffer.slice(0)), Uint32Array.from(bvh.order), Uint32Array.from(con)];
     off = 0; const uo = Uparts.map((a) => { const o = off; off += a.length; return o; });
     const Ub = new Uint32Array(Math.max(4, off)); Uparts.forEach((a, k) => Ub.set(a, uo[k]));
-    const buf = (arr, usage) => { const b = device.createBuffer({ size: Math.max(16, arr.byteLength), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, arr); return b; };
+    const [bF, bU] = await checked('도면', 0, (create) => [['도면 값', F], ['도면 번호', Ub]].map(([use, arr]) => { const b = create(use, { size: Math.max(16, arr.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, arr); return b; }));
     const sc = {
-      c, F: buf(F, GPUBufferUsage.STORAGE), U: buf(Ub, GPUBufferUsage.STORAGE),
+      c, F: bF, U: bU,
       off: { oP: fo[0], oNM: fo[1], oBOX: fo[2], oPH: phs.length ? fo[3] : 0, oOPT: fo[3 + phs.length], oFIN: fo[4 + phs.length], oT: uo[0], oTI: uo[1], oMETA: uo[2], oORD: uo[3], oCON: uo[4] },
       nCon: con.length / 4, nOrd: bvh.order.length, TI, oTIbytes: uo[1] * 4, obsKey: '',
     };
-    scenes.set(S, sc);
+    scenes.set(S, sc); lastS = S;
     return sc;
   }
 
@@ -478,23 +499,26 @@ export async function createGpuTracer() {
     device.queue.writeBuffer(sc.U, sc.oTIbytes, TI); sc.obsKey = key;
   }
   // starts: Float32Array(N·6) 광원 표본(원래 좌표). 슬라이스마다 ≈ targetMs 가 되게 나눠 보냄(GPU 감시 시간 초과 방지)
-  async function trace(S, { starts, N, seed, track = -1, w0, wMin, maxEvents = 100000, targetMs = 120, evBudget = EV_BUDGET, obsFaces = null }) {
+  async function trace(S, { starts, N, seed, first = 0, track = -1, w0, wMin, maxEvents = 100000, targetMs = 120, evBudget = EV_BUDGET, obsFaces = null }) {
     let maxMs = 0;
-    if (dead) throw new Error('GPU 장치를 잃음');
-    const t0 = performance.now(), sc = upload(S); setObs(S, sc, obsFaces);
+    if (dead) throw new Error(lostWhy ?? 'GPU 장치를 잃음');
+    const t0 = performance.now(), sc = await upload(S); setObs(S, sc, obsFaces);
     if (sc !== lastSc) { lastSc = sc; slice0 = 1024; }   // 새 장면은 작은 슬라이스부터(이전 장면보다 훨씬 느릴 수 있음 — 한 번의 dispatch 가 길면 GPU 감시 시간 초과)
     const st = new Float32Array(N * 6); for (let i = 0; i < N * 6; i++) st[i] = starts[i] - (i % 6 < 3 ? sc.c[i % 6] : 0);
-    const src = device.createBuffer({ size: Math.max(16, st.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(src, 0, st);
-    const outBytes = N * REC * 4, out = device.createBuffer({ size: Math.max(16, outBytes), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    const rb = device.createBuffer({ size: Math.max(16, outBytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-    const ub = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    // 이어 돌리기 상태(슬라이스 최대 크기만큼) · 남은 광자 수(+ 되읽기)
-    const stb = device.createBuffer({ size: Math.max(16, Math.min(N, 1 << 16) * SW * 4), usage: GPUBufferUsage.STORAGE });
-    const cnt = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
-    const cntRb = device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), zero = new Uint32Array(4);
-    const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
-      { binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: sc.F } }, { binding: 2, resource: { buffer: sc.U } },
-      { binding: 3, resource: { buffer: src } }, { binding: 4, resource: { buffer: out } }, { binding: 5, resource: { buffer: stb } }, { binding: 6, resource: { buffer: cnt } }] });
+    const outBytes = N * REC * 4, nS = Math.min(N, SLICE_MAX), bufs = [];   // 셰이더는 슬라이스 안 번호로 씀 → 결과 버퍼는 슬라이스 크기만, 되읽기 버퍼만 전체
+    let src, out, rb, ub, stb, cnt, cntRb, bg; const zero = new Uint32Array(4);
+    try {
+      await checked('광선 묶음', N, (create) => {
+        const mk = (use, size, usage) => { const b = create(use, { size: Math.max(16, size), usage }); bufs.push(b); return b; }, U = GPUBufferUsage;
+        src = mk('출발점', st.byteLength, U.STORAGE | U.COPY_DST); out = mk('결과', nS * REC * 4, U.STORAGE | U.COPY_SRC); rb = mk('되읽기', outBytes, U.MAP_READ | U.COPY_DST);
+        ub = mk('설정', 96, U.UNIFORM | U.COPY_DST); stb = mk('이어 돌리기', nS * SW * 4, U.STORAGE);   // 이어 돌리기 상태(슬라이스 최대 크기만큼)
+        cnt = mk('남은 광선', 16, U.STORAGE | U.COPY_DST | U.COPY_SRC); cntRb = mk('남은 광선 되읽기', 16, U.MAP_READ | U.COPY_DST);
+        device.queue.writeBuffer(src, 0, st);
+        bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
+          { binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: sc.F } }, { binding: 2, resource: { buffer: sc.U } },
+          { binding: 3, resource: { buffer: src } }, { binding: 4, resource: { buffer: out } }, { binding: 5, resource: { buffer: stb } }, { binding: 6, resource: { buffer: cnt } }] });
+      });
+    } catch (e) { for (const b of bufs) b.destroy(); throw e; }
     const pb = new ArrayBuffer(96), pu = new Uint32Array(pb), pi = new Int32Array(pb), pf = new Float32Array(pb), O = sc.off;
     let base = 0, slice = slice0, rounds = 0;
     try {
@@ -506,7 +530,7 @@ export async function createGpuTracer() {
         // 실행마다 광자당 사건 evBudget 개까지 — 남은 광자가 없을 때까지 이어 실행(한 번의 실행이 GPU 감시 시간을 넘지 않게)
         let ms = 0;
         for (let round = 0; ; round++) {
-          pu[20] = round; pu[21] = evBudget;
+          pu[20] = round; pu[21] = evBudget; pu[22] = first;
           device.queue.writeBuffer(ub, 0, pb); device.queue.writeBuffer(cnt, 0, zero);
           const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
           pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(n / WG)); pass.end();
@@ -514,7 +538,7 @@ export async function createGpuTracer() {
           const ts = performance.now();
           device.queue.submit([enc.finish()]);
           await guarded(device.queue.onSubmittedWorkDone());
-          if (dead) throw new Error('GPU 장치를 잃음');
+          if (dead) throw new Error(lostWhy ?? 'GPU 장치를 잃음');
           const dt = performance.now() - ts; maxMs = Math.max(maxMs, dt);
           if (round === 0) ms = dt;   // 슬라이스 크기는 첫 실행(대부분의 광자) 시간으로 잼
           rounds++;
@@ -530,15 +554,16 @@ export async function createGpuTracer() {
         device.queue.submit([enc.finish()]);
         base += n;
         // 다 찬 슬라이스로만 잼. 한 번에 두 배를 넘기지 않고 6만 5천 광자를 넘기지 않는다 — 크게 잡은 한 번의 실행이 Windows GPU 감시 시간(약 2초)을 넘기면 드라이버가 장치를 멈춤(DXGI_ERROR_DEVICE_HUNG, 2026-11-11)
-        if (calm) { if (n >= iSlice) iSlice = Math.max(256, Math.min(iSlice * 2, 1 << 16, Math.round(n * INTERACTIVE_MS / Math.max(0.1, ms)))); }
-        else if (n >= slice) slice = slice0 = Math.max(1024, Math.min(slice * 2, 1 << 16, Math.round(n * targetMs / Math.max(1, ms))));
+        if (calm) { if (n >= iSlice) iSlice = Math.max(256, Math.min(iSlice * 2, SLICE_MAX, Math.round(n * INTERACTIVE_MS / Math.max(0.1, ms)))); }
+        else if (n >= slice) slice = slice0 = Math.max(1024, Math.min(slice * 2, SLICE_MAX, Math.round(n * targetMs / Math.max(1, ms))));
       }
       await guarded(rb.mapAsync(GPUMapMode.READ));
+      if (stray) throw new Error(`GPU 계산 오류 — 최초 오류: ${stray.slice(0, 300)}`);   // 오류가 난 실행의 결과(0 값)를 빛이 없는 것으로 세지 않게
       const rec = new Float32Array(rb.getMappedRange().slice(0));
       rb.unmap();
       for (let p = 0; p < N; p++) { const o = p * REC; if (rec[o + 1] >= 0) for (let k = 0; k < 3; k++) rec[o + 3 + k] += sc.c[k]; for (let j = 0; j < rec[o + 23]; j++) for (let k = 0; k < 3; k++) rec[o + 24 + j * XR + k] += sc.c[k]; }
       return { rec, ms: performance.now() - t0, rounds, maxMs };
-    } finally { src.destroy(); out.destroy(); rb.destroy(); ub.destroy(); stb.destroy(); cnt.destroy(); cntRb.destroy(); }
+    } catch (e) { if (stray && !String(e?.message).includes('최초 오류')) e = new Error(`GPU 계산 오류 — 최초 오류: ${stray.slice(0, 300)} · ${e?.message ?? e}`); throw e; } finally { for (const b of bufs) b.destroy(); }
   }
-  return { name, trace, setInteractive: (on) => { interactive = !!on; }, get lost() { return dead; } };
+  return { name, trace, setInteractive: (on) => { interactive = !!on; }, get lost() { return dead; }, get lostWhy() { return lostWhy; }, maxN: gpuPartMax(lim), note: () => {}, destroy() { dead = true; lostWhy ??= 'GPU 를 끔'; try { device.destroy(); } catch { /* 이미 없어진 장치 */ } } };
 }

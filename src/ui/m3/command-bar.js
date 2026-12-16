@@ -1,12 +1,14 @@
 import { judgeStats, fmtJudge } from '../../engine/mech3d/tally.js';
 import { fmtProg } from './progressive.js';
+import { defaultObserve } from '../../engine/mech3d/defs.js';
+const TG0 = defaultObserve();   // 기본 목표 그대로인지 알려 줌(2026-12-16 검토)
 // 명령 막대 — ① LED 지정 ② 관측면 지정 ③ 목표 설정(사용 순서). 나머지는 상단 메뉴
 // h = { onLed(), onObs(), onTarget() }
 // 사용 순서대로 ① LED 지정 → ② 관측면 지정 → ③ 목표 설정(2026-10-27). 끝난 단계는 ✓. 계산 제어는 오른쪽 위 '광분포 시뮬레이션' 카드로 옮김
 export function stepState(M) {
   const L = M.light, led = L.kind === 'step' ? (L.step?.emitters?.length ?? 0) > 0 : L.kind === 'manual';
   const O = M.observe, tgOk = O.targetLen > 0 && O.targetWid > 0;   // 목표 둘 다 입력됨 = ✓
-  return { led, obs: (O.faces?.length ?? 0) > 0, tgOk, tgt: `${Math.round(O.targetLen * 100)}% / ${Math.round(O.targetWid * 100)}%` };
+  return { led, obs: (O.faces?.length ?? 0) > 0, tgOk, tgt: `${Math.round(O.targetLen * 100)}% / ${Math.round(O.targetWid * 100)}%${O.targetLen === TG0.targetLen && O.targetWid === TG0.targetWid ? ' (기본값)' : ''}` };
 }
 // ② 관측면 지정 단추(순수, 2026-11-12 사용자 결정) — 면이 없으면 바로 3D 클릭 대기. 이미 지정돼 있으면 관측면 메뉴만 열고
 // 면 바꾸기는 메뉴의 [면 다시 지정] 으로(사용 중 실수로 면이 바뀌지 않게). 클릭 대기 중에 누르면 끝내기

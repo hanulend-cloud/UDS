@@ -1691,6 +1691,9 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 /* 오른쪽 보드 = 한 장의 '시뮬레이션 결과'(2026-11-22 사용자) — 위 1/4: 제목·진행 · 판정·모드 · 길이/폭 카드 · 계산 추이 | 광경로,
    가운데 2/4 = 2D, 아래 1/4 = 길이 1D | 폭 1D(좌우). 글씨는 작게, 길이/폭 카드는 판정 색 바탕으로 */
 .m3-dash { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; padding: 4px 8px 6px; background: var(--m3-simbg); border-bottom: 1px solid var(--m3-line); }
+#m3-material-review:not([hidden]) { display: flex; gap: 4px; flex: none; }
+#m3-material-review select { flex: 1; min-width: 0; }
+#m3-material-review button { flex: none; }
 .m3-dash > .m3-simcard { flex: none; padding: 0; border: 0; background: none; overflow: visible; }
 .m3-dash > .m3-simcard .od-simh { margin-bottom: 0; font-size: 13px; }
 .m3-dash > .m3-simcard .od-cardbar { margin: 1px 0 0; }
@@ -1863,3 +1866,16 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 .gd-now, .gd-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .gd-next { flex: 0 1 auto; } .gd-now { flex: 0 2 auto; }
 .m3-guide em { font-style: normal; font-size: 11px; color: var(--m3-mut); margin-right: 3px; } .gd-next::before { content: '›'; color: var(--m3-mut); margin-right: 8px; }
 .m3-guide button { flex: none; font: inherit; font-weight: 600; padding: 2px 10px; border: 0; border-radius: 5px; background: var(--m3-acc); color: #fff; cursor: pointer; } #mech3d-wrap[data-theme="dark"] .m3-guide button { color: #0b1220; } .m3-guide button[hidden] { display: none; }
+/* 2026-12-16 검토 — 시작 화면 작은 단추 · 최적화 범위 단추 · 결과 항목별 판정 */
+.m3-start-blank { border: 0; background: none; padding: 4px 0; color: #4a5568; font: inherit; font-size: 12.5px; text-decoration: underline; cursor: pointer; }
+.m3-start-blank:hover { color: #1f6fd1; }
+#m3-start.m3-loading .m3-start-blank { display: none; }
+.m3-ad-scope { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; margin: 6px 0; }
+.m3-ad-scope button { padding: 4px 10px; border: 1px solid var(--m3-line); border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.m3-ad-scope button:hover { background: var(--m3-accbg); }
+.m3-ad-scope button[aria-pressed="true"] { border-color: var(--m3-acc, #1f6fd1); font-weight: 600; box-shadow: inset 0 0 0 1px var(--m3-acc, #1f6fd1); }
+.m3-ad-scope i { font-style: normal; font-size: 11px; color: var(--m3-ok); }
+.rs-ck { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin: 6px 0 2px; }
+.rs-ck .ok { color: var(--m3-ok); } .rs-ck .bad { color: var(--m3-bad); } .rs-ck .near, .rs-ck .todo { color: var(--m3-warn); }
+.m3-start-opt { word-break: keep-all; }
+.m3-start-card h2 { color: #1f2937; }   /* 카드는 늘 흰 바탕 — 어두운 화면에서도 읽히게 */

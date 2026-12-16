@@ -60,14 +60,14 @@ export function makeChunkHost({ getTable, getDb = () => null }) {
         const args = { S, line, obs, G, emitters, ledSpec, N: m.N, seed: m.seed, rw };
         // 청크 사이에 GPU 장치를 잃음(device.lost, 2026-11-22 'Worker 응답 없음 (chunk 90초)') — 이 청크는 GPU 크기라 CPU 로 통째 돌리면 제한 시간을 넘김 → 위와 같은 규칙
         if (gpu?.lost) {
-          gpu = null; gpuFail('GPU 장치를 잃음'); scheduleRecover();
+          gpuOff(gpu.lostWhy ?? 'GPU 장치를 잃음');
           if (m.cpuMax > 0 && m.N > m.cpuMax) return { reply: { sceneKey: m.sceneKey, gpuRetry: true }, transfer: [] };
         }
         if (gpu && !obsVirtual(S, obs)) {
           // GPU 가 청크 중에 멈추면 GPU 를 끄고 CPU 로 — 단 cpuMax(점진 계산이 줌)보다 큰 GPU 몫 청크는 CPU 로 통째 돌리면 청크 제한 시간을 넘기므로
           // gpuRetry 로 돌려보내 호출 쪽이 CPU 크기로 다시 보내게 함(2026-11-12, 'Worker 응답 없음' 원인)
           return runChunkGpu(gpu, args).then((r) => pack(m, r), (e) => {
-            const msg = String(e?.message ?? e); gpu = null; gpuFail(msg); scheduleRecover();
+            gpuOff(String(e?.message ?? e));
             if (m.cpuMax > 0 && m.N > m.cpuMax) return { reply: { sceneKey: m.sceneKey, gpuRetry: true }, transfer: [] };
             return pack(m, runChunk(args));
           });
@@ -77,14 +77,17 @@ export function makeChunkHost({ getTable, getDb = () => null }) {
       return null;
     },
   };
+  // GPU 끄기 — 장치를 놓아 메모리를 돌려주고, 다음 다시 켜기 번호(0 = 더 안 함, CPU 유지)와 함께 알림
+  function gpuOff(msg) { const t = gpu; gpu = null; try { t?.destroy?.(); } catch { /* 이미 없어진 장치 */ } const retry = scheduleRecover(); gpuFail(msg, { retry, max: rec?.max ?? 3 }); }
   function scheduleRecover() {
-    if (!rec || recovered >= (rec.max ?? 3)) return;
-    recovered++;
-    const T = rec.timers ?? globalThis;
+    if (!rec || recovered >= (rec.max ?? 3)) return 0;
+    const n = ++recovered, T = rec.timers ?? globalThis;
     T.setTimeout(async () => {
-      let t = null; try { t = await rec.make(); } catch { t = null; }
-      if (t && !gpu) { gpu = t; rec.onBack?.(t); }
+      let t = null, err = ''; try { t = await rec.make(); } catch (e) { err = String(e?.message ?? e); }
+      if (t && !gpu) { gpu = t; rec.onBack?.(t, n); }
+      else if (!gpu) { const retry = scheduleRecover(); gpuFail(`GPU 다시 켜기 실패 (${n}번째)${err ? ` — ${err}` : ''}`, { retry, max: rec.max ?? 3 }); }   // 예전에는 한 번 실패하면 남은 횟수가 있어도 조용히 CPU 로 남았음
     }, rec.delayMs ?? 3000);
+    return n;
   }
   function pack(m, r) {
     const reply = { sceneKey: m.sceneKey, acc: r.acc, accAll: r.accAll, cnt: r.cnt, ledger: r.ledger, leak: r.leak, escObs: r.escObs, paths: r.paths, ms: r.ms, ...(r.gpu ? { gpu: true } : {}) };

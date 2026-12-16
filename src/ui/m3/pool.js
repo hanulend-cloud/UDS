@@ -19,7 +19,7 @@ export function slimScene(held, msg) {
   if (!held || !msg.mechParts) return msg;
   return { ...msg, mechParts: msg.mechParts.map((p, i) => { const h = held[i]; return h && h.positions === p.positions && h.triangles === p.triangles && h.faceIds === p.faceIds ? null : p; }) };
 }
-export function createPool({ dbLists, l2Raw = () => null, onStatus = () => {}, onGpu = () => {} }) {
+export function createPool({ dbLists, l2Raw = () => null, onStatus = () => {}, onGpu = () => {}, onGpuNote = () => {} }) {
   const pending = new Map(), pool = [];
   let gpu = null;
   let reqId = 0, loadFails = 0;   // 모듈 로드 실패로 다시 띄운 횟수(무한 반복 방지)
@@ -27,7 +27,7 @@ export function createPool({ dbLists, l2Raw = () => null, onStatus = () => {}, o
   let limit = Infinity;   // 큰 도면이면 장면을 드는 Worker 수 제한(sceneWorkerLimit)
   function onMessage(e) {
     const d = e.data;
-    if (d.id == null) { if (d.gpu) { gpu = d.gpu; onGpu(gpu); } else if (d.error) onStatus(`계산 Worker 초기화 실패: ${d.error}`); return; }
+    if (d.id == null) { if (d.gpu) { gpu = d.gpu; onGpu(gpu); } else if (d.gpuNote) onGpuNote(d.gpuNote); else if (d.error) onStatus(`계산 Worker 초기화 실패: ${d.error}`); return; }
     const p = pending.get(d.id);
     if (p) { pending.delete(d.id); clearTimeout(p.timer); d.error ? p.rej(new Error(d.error)) : p.res(d); }
   }

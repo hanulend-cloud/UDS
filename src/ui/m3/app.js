@@ -5,7 +5,7 @@
 // 점진 계산 갱신(1초마다)은 store 알림 없이 결과 패널·상태 띠·색지도만 다시 그린다(입력 중 속성 패널이 다시 그려지지 않게).
 import { getMech3d, getLedMesh, setLedMesh, saveLedIDB, applyPartMods, redetectContacts } from '../../engine/mech3d/runtime.js';
 import { createMonitor } from './monitor.js';
-import { reportError } from '../error-log.js';
+import { reportError, logQuiet, noteError } from '../error-log.js';
 import { ledChange, ledDeltaText, ledDeltaXYZ, pitchOf } from './led-change.js';
 import { installCommitInputs } from './commit-input.js';
 import { createHistory } from './history.js';
@@ -46,7 +46,7 @@ import { createResultsPanel } from './results-panel.js';
 const SHOW_TREND = false;   // 결과판 계산 추이 그래프(2026-11-23 사용자 — 일단 숨김)
 import { renderStatusBar, leakText } from './status-bar.js';
 import { createAdRunner, resumable } from './autodesign-run.js';
-import { renderAutoPanel, seedFits, milkyTable, stageAvailability, clampCap, overallFrac, etaText, reusableCurrent, defaultHousingPart, applyDz, applyFinish, capDefault, nextFinish, finishText, shapeText, tileConfigHtml, AD_ITEMS, resultStageFlags, histFromRun, mergeHist, stageEffects, factorResult, adToFile, adFromFile, thumbMap, reviewFlow } from './autodesign-panel.js';
+import { renderAutoPanel, scopePresets, seedFits, milkyTable, stageAvailability, clampCap, overallFrac, etaText, reusableCurrent, defaultHousingPart, applyDz, applyFinish, capDefault, nextFinish, finishText, shapeText, tileConfigHtml, AD_ITEMS, resultStageFlags, histFromRun, mergeHist, stageEffects, factorResult, adToFile, adFromFile, thumbMap, reviewFlow } from './autodesign-panel.js';
 import { ledHeightRange, heightCandidates, catalogOf, finishCandidatesFor, setReflMaterial, partFinishEdit } from '../../engine/mech3d/housing-led.js';
 import { migrateFinishCatalog, reflectPatch, copyAsUser, entryFromForm, addSamples, parsePercents, uniqueReflId } from '../../model/reflect-db.js';
 import { intersectRay } from '../../engine/mech3d/bvh.js';
@@ -87,7 +87,7 @@ let viewP = null;   // 3D 뷰는 한 번만 만든다(같은 캔버스에 WebGL 
 // sceneKey 는 모듈 전체에서 이어지는 번호 — 유지된 Worker 의 장면 캐시가 다른 마운트의 같은 이름과 섞이지 않게
 let pool = null, sceneSeq = 0;
 function getPool(ctx) {
-  pool ??= createPool({ dbLists: ctx.dbLists, l2Raw: ctx.l2Raw ?? (() => null), onStatus: (t) => setStatus(t), onGpu: gpuBadge });
+  pool ??= createPool({ dbLists: ctx.dbLists, l2Raw: ctx.l2Raw ?? (() => null), onStatus: (t) => setStatus(t), onGpu: gpuBadge, onGpuNote: (t) => logQuiet('GPU', t) });
   gpuBadge(pool.gpu());
   return pool;
 }
@@ -200,12 +200,16 @@ async function exportLedStep() {
 }
 // 제목 옆 계산 장치 표시 — GPU 사용 중 / CPU 만(GPU 없음·실패). g = pool.gpu(): null = 확인 중
 function gpuBadge(g) {
-  if (g && !g.ok && g.error && g.error !== '설정에서 끔') reportError('GPU', g.error);
+  if (g && !g.ok && g.error && g.error !== '설정에서 끔') {
+    if (!/다시 켜기 실패/.test(g.error)) reportError('GPU', g.error); else noteError('GPU', g.error);
+    if (g.max) noteError('GPU', g.retry ? `CPU 로 계산 중 · GPU 다시 켜는 중(${g.retry}/${g.max})` : 'GPU 다시 켜기를 모두 씀 — CPU 로 계속');
+  }
+  if (g?.recovered) { noteError('GPU', `GPU 복구됨(${g.recovered}번째 시도) — 다시 GPU 로 계산`, true); setStatus('GPU 복구됨 — 다시 GPU 로 계산'); }
   const el = document.getElementById('gpu-badge'); if (!el) return;
   const cores = pool?.cpuWorkers?.() ?? Math.max(1, Math.min(15, (navigator.hardwareConcurrency ?? 4) - 1));
   el.hidden = false;
   el.className = `gpu-badge ${g?.ok ? 'on' : ''}`;
-  el.textContent = !g ? 'GPU 확인 중…' : g.ok ? '⚡ GPU 사용' : 'CPU 계산';
+  el.textContent = !g ? 'GPU 확인 중…' : g.ok ? '⚡ GPU 사용' : g.retry ? `CPU 계산 · GPU 복구 중 ${g.retry}/${g.max}` : 'CPU 계산';
   el.title = !g ? '계산 장치 확인 중' : g.ok ? `GPU 가속 사용 중: ${g.name ?? 'GPU'} + CPU ${cores}코어` : `GPU 사용 안 함${g.error ? ` (${g.error})` : ' (GPU 없음)'} — CPU ${cores}코어로 계산`;
 }
 globalThis.__m3 = () => A;   // 브라우저 점검용: __m3().prog.snapshot(), __m3().timing, __m3().checks
@@ -851,6 +855,7 @@ function factorNow() {
     housing: (() => { const hp = sel.housingPart; if (!(hp >= 0) || !M.parts[hp]) return '–'; const f = M.parts[hp].finish; return `${M.parts[hp].name} · ${f ? finishText({ ...f, ...(M.parts[hp].coating ? { coating: M.parts[hp].coating } : {}) }, reflCat()) : '–'}`; })(),
     on: { milky: on('milky'), position: on('leds') || on('height') || on('position'), shape: on('shape'), housing: on('housing') }, Ulen: stt?.Ulen, Uwid: stt?.Uwid, eff: A.prog?.snapshot()?.photometry?.eff, tgLen: M.observe.targetLen, tgWid: M.observe.targetWid, locked: st.locked ?? {} };
 }
+const withChecks = (r) => (r ? { ...r, targetLum: A.store.mspec.observe.targetLum ?? null, matPending: A.store.mspec.parts.filter((p) => p.matAuto).length } : null);   // 항목별 판정에 쓰는 지금 값
 function renderAuto() {
   const el = $('#m3-auto'), st = adState();
   renderGuide();
@@ -873,6 +878,7 @@ function renderAuto() {
     A.optDash?.refresh();   // 접혀 있어도 설계 인자 현황의 체크 상자는 갱신
     return;
   }
+  { const g = pool?.gpu?.(); A.optDash?.setDev?.(!g ? '' : g.ok ? 'GPU 계산' : g.retry ? 'CPU 계산(GPU 복구 중)' : 'CPU 계산'); }
   A.optDash?.refresh();
   // 창 화면(2026-11-08): 설정 · 진행 · 결과 — 실행하면 진행, 끝나면 결과로 넘어감. 탭 없음 — 머리에 단계 표시만, 진행 기록은 결과 아래 접는 칸(2026-11-12)
   const hasRes = !!(st.result || st.lastResult || (st.undo && st.applied) || st.hist?.length), hasRun = !!st.running || !!A.optDash?.hasRun?.();
@@ -880,9 +886,9 @@ function renderAuto() {
   monitor?.setMode?.(mode, { set: true, run: hasRun, result: hasRes }); A.adMode = mode;
   monitor?.el?.classList.toggle('show-chart', !!st.showChart);
   const effects = (st.result ?? (st.undo ? st.applied : null))?.effects ?? null;   // 항목별 효과 — 실행이 끝날 때 결과에 붙임(적용 뒤에도 남음)
-  renderAutoPanel(el, { mode, hasResult: hasRes && mode === 'set' && !st.running, now: factorNow(), effects, hist: st.hist, locked: st.locked, flash: st.flash, caseView: adCaseView(), avail, sel, running: st.running && { ...st.running, paused: !!st.paused }, result: st.result ?? st.lastResult ?? null, viewOnly: !st.result && !!st.lastResult, resultOpen: !!st.resultOpen, names: partNames(M.parts), canRevert: !!st.undo, applied: st.undo ? st.applied ?? null : null, noLine: !A.store.session.line, noLed: A.store.session.line ? adBlock() : '', milkyPart: mp, housingMat: hm ? { name: hm.name, max: hm.max } : null, catalog: reflCat() }, {
+  renderAutoPanel(el, { mode, hasResult: hasRes && mode === 'set' && !st.running, now: factorNow(), effects, hist: st.hist, locked: st.locked, flash: st.flash, caseView: adCaseView(), avail, sel, running: st.running && { ...st.running, paused: !!st.paused }, result: withChecks(st.result ?? st.lastResult), viewOnly: !st.result && !!st.lastResult, resultOpen: !!st.resultOpen, names: partNames(M.parts), canRevert: !!st.undo, applied: st.undo ? st.applied ?? null : null, noLine: !A.store.session.line, noLed: A.store.session.line ? adBlock() : '', milkyPart: mp, housingMat: hm ? { name: hm.name, max: hm.max } : null, catalog: reflCat() }, {
     onSel: (k, v) => adSel(k, v),
-    onAction: (k, v) => ({ caseSort: () => adCaseSort(v), casePick: () => adCasePick(v), caseRun: adCaseRun, applyBlocked: () => { st.flash = `LED ${st.result?.clash ?? ''}개가 부품과 겹치거나 PCB 밖에 놓여 적용할 수 없음 — 다른 후보(오른쪽 '지난 최적화 후보' 표)를 고르거나 [취소] 후 LED 배치·개수를 바꿔 다시 실행하세요`; renderAuto(); }, shapeDeep: adShapeDeep, continue: adContinue, applyMilky: () => adApplyMilky(+v), hpick: () => adPickHist(+v), chart: () => { st.showChart = !st.showChart; renderAuto(); }, toSet: () => { st.view = 'set'; renderAuto(); }, toResult: () => { st.view = 'result'; renderAuto(); }, close: () => monitor?.close(), apply: adApply, applyAlt: adApplyAlt, twoRow: adTwoRow, cancel: adCancel, revert: adRevert, step: adStep, view: () => { st.resultOpen = true; renderAuto(); }, hide: () => { st.resultOpen = false; renderAuto(); }, cmp3d: () => openCompare(), pvSwap: () => { const r = st.result; if (!r) return; r.pvBefore = !r.pvBefore; A.meshShown = null; renderView(); renderAuto(); } })[k]?.(),
+    onAction: (k, v) => ({ scope: () => { const p = scopePresets(avail, st.sel).find((x) => x.k === v); if (p) for (const [q, on] of Object.entries(p.sel)) adSel(q, on); }, caseSort: () => adCaseSort(v), casePick: () => adCasePick(v), caseRun: adCaseRun, applyBlocked: () => { st.flash = `LED ${st.result?.clash ?? ''}개가 부품과 겹치거나 PCB 밖에 놓여 적용할 수 없음 — 다른 후보(오른쪽 '지난 최적화 후보' 표)를 고르거나 [취소] 후 LED 배치·개수를 바꿔 다시 실행하세요`; renderAuto(); }, shapeDeep: adShapeDeep, continue: adContinue, applyMilky: () => adApplyMilky(+v), hpick: () => adPickHist(+v), chart: () => { st.showChart = !st.showChart; renderAuto(); }, toSet: () => { st.view = 'set'; renderAuto(); }, toResult: () => { st.view = 'result'; renderAuto(); }, close: () => monitor?.close(), apply: adApply, applyAlt: adApplyAlt, twoRow: adTwoRow, cancel: adCancel, revert: adRevert, step: adStep, view: () => { st.resultOpen = true; renderAuto(); }, hide: () => { st.resultOpen = false; renderAuto(); }, cmp3d: () => openCompare(), pvSwap: () => { const r = st.result; if (!r) return; r.pvBefore = !r.pvBefore; A.meshShown = null; renderView(); renderAuto(); } })[k]?.(),
   });
 }
 // 접은 창에 보일 현재 결과 — 실행 중 = 진행률, 결과 있음 = 후보 값, 그 밖 = 지금 값(길이·폭 균일도)
@@ -1046,7 +1052,7 @@ let ledChgCache = null;
 function ledOriginOf(M, line) {
   const Lt = M.light;
   if (Lt.kind === 'step' && Lt.step?.emitters?.length) return L.currentEmitters({ ...M, light: { ...Lt, ledAdjust: null, step: { ...Lt.step, virtual: null, excluded: [] } } }, line);
-  if (Lt.kind === 'manual' && Lt.originManual) return L.currentEmitters({ ...M, light: { ...Lt, ledAdjust: null, manual: { ...Lt.manual, ...Lt.originManual } } }, line);
+  if (Lt.kind === 'manual' && (Lt.originManual || Lt.ledAdjust)) return L.currentEmitters({ ...M, light: { ...Lt, ledAdjust: null, manual: { ...Lt.manual, ...Lt.originManual } } }, line);
   return null;
 }
 function ledChangeNow(M = A.store.mspec, line = A.store.session.line) {
@@ -1502,7 +1508,7 @@ async function adRun(opt = {}) {
       finish: stages.housing ? (() => { const c = { ...M0.parts[hp].finish, ...(M0.parts[hp].coating ? { coating: M0.parts[hp].coating } : {}) }; return { cur: c, best: res.best.finish ?? c }; })() : null, height: stages.height && hInfo ? { dz: res.best.dz ?? 0, gap: hInfo.gap } : null,
       cur: { ...cur, shape: sm ? { dt: sm.dt, h: sm.h, R: sm.R, e: sm.e ?? 0, c: sm.c ?? 0, kF: sm.kF ?? null } : null, Ulen: C?.stats?.Ulen, Uwid: C?.stats?.Uwid, eff: C?.eff ?? NaN, profile: C?.stats?.profile ?? null, thumb: thumbMap(C?.stats?.map, C?.stats?.profile?.length ?? 0) },
       best: { ...res.best, ...(stp ? { stepOrig: !res.best.stepVirt } : {}), Ulen: res.verified.stats.Ulen, Uwid: res.verified.stats.Uwid, eff: res.verified.eff, profile: res.verified.stats.profile ?? null, thumb: thumbMap(res.verified.stats.map, res.verified.stats.profile?.length ?? 0) },
-      review: reviewFlow(res.steps ?? [], { cur, nMax: nMaxL, stages: resultStageFlags(stages) }), run: A.optDash?.summary?.() ?? null };   // 결과 화면 시안 4(2026-11-25): 빛 분포 그림 · 검토 흐름 · 후보 수/시간
+      review: reviewFlow(res.steps ?? [], { cur, nMax: nMaxL, stages: resultStageFlags(stages) }), run: A.optDash?.summary?.() ?? null, lum0: M0.light.spec?.fluxLm > 0 ? A.prog?.snapshot?.()?.photometry?.lum ?? null : null };   // 결과 화면 시안 4(2026-11-25): 빛 분포 그림 · 검토 흐름 · 후보 수/시간
     const gd = res.unchanged ? res.steps?.find((x) => x.stage === 'guard') : null;   // 찾은 후보가 현재안보다 노이즈 수준만큼만 나음 — 원하면 적용
     if (gd?.tried && gd.triedVerified?.stats) st.result.alt = { design: gd.tried, Ulen: gd.triedVerified.stats.Ulen, Uwid: gd.triedVerified.stats.Uwid, eff: gd.triedVerified.eff, milky: gd.tried.milky };
     if (stages.shape) adSaveCases({ opt, res, M0, sp, stages, caseLog });
@@ -1634,6 +1640,12 @@ function adApply() {
   for (const k of lockK) { if (k === 'position') { st.sel.leds = false; st.sel.height = false; } else st.sel[k] = false; }
   if (undo.milky || undo.manual || undo.stepVirt || undo.shape || undo.shapeMilky || undo.finish || undo.dz) st.undo = undo;
   if (milkyCh) A.store.update('material', (m) => { m.parts[mp] = setPartMaterialParam(m.parts[mp], 'milky', d.milky); });
+  if (dzCh && M.light.kind === 'manual' && Lm.pcb?.kind === 'depth') {
+    A.store.update('light', (m) => {
+      m.light.originManual ??= adClone(Lm);
+      m.light.originManual.pcb ??= adClone(Lm.pcb);
+    });
+  }
   if (lightCh) A.store.update('light', (m) => { m.light.originManual ??= adClone({ count: Lm.count, pitch: Lm.pitch, rows: Lm.rows ?? 1, rowGap: Lm.rowGap ?? 0, positions: Lm.positions ?? null }); Object.assign(m.light.manual, { count: d.count, pitch: d.pitch }, rw); if (d.positions) m.light.manual.positions = adClone(d.positions); else delete m.light.manual.positions; });
   if (stepCh) A.store.update('light', (m, x) => { m.light.step.virtual = stepVirtOf(d, rw); if (x.pick === 'led' || x.pick === 'ledx') x.pick = null; });   // 가상 중엔 발광면·제외 클릭 끔
   if (gmCh) A.store.update('material', (m) => { m.parts[d.shape.part] = setPartMaterialParam(m.parts[d.shape.part], 'milky', d.shape.gm); });
@@ -2195,7 +2207,9 @@ function cadChangeNow() {
   const M = A.store.mspec, rt = getMech3d();
   const size0 = M.parts.map((_, i) => { const P = rt?.raw?.parts[i]?.positions; if (!P) return null; const b = bounds(P); return [0, 1, 2].map((k) => b[k + 3] - b[k]); });
   let led = null; try { led = ledChangeNow(); } catch { led = null; }
-  return cadChangeRows({ parts: M.parts.map((p, i) => ({ ...p, name: partName(M.parts, i) })), size0, led });
+  const ranks = new Map(ledRows(ledsNow()).map((r) => [r.n, r.rank]));
+  const stepOffset = M.light.kind === 'step' ? M.light.step?.offset : null;
+  return cadChangeRows({ ranks, stepOffset, parts: M.parts.map((p, i) => ({ ...p, name: partName(M.parts, i) })), size0, led });
 }
 const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function openCadChange() {
@@ -2206,7 +2220,7 @@ function openCadChange() {
   dlg.className = 'zoom-modal m3-fitdlg m3-cadchg';
   dlg.innerHTML = `<div class="zoom-modal-inner" role="dialog" aria-modal="true" aria-label="CAD 변경표">
     <div class="zoom-modal-hd"><span>CAD 변경표 <span class="mut" title="소재 = 처음 지정한 값 대비 · 형상 변경은 STEP 내보내기로 확인">원래 도면 대비 — 원본 CAD 에 옮겨 반영</span></span><span><button data-cc-txt${rows.length ? '' : ' disabled'} title="탭 구분 TXT — 엑셀: 데이터 › 텍스트/CSV · UTF-8 · 탭">TXT 저장</button> <button data-cc-close>✕ 닫기</button></span></div>
-    <div class="m3-fitdlg-body">${rows.length ? `<table class="m3-cctab"><thead><tr><th>부품</th><th>항목</th><th>원래</th><th>지금</th><th>변경량</th></tr></thead><tbody>${rows.map((r) => `<tr>${[r.part, r.item, r.orig, r.cur, r.delta].map((v) => `<td>${escH(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="mut">원래 도면 대비 바뀐 것이 없습니다.</div>'}</div></div>`;
+    <div class="m3-fitdlg-body">${rows.length ? `${rows.some((row) => row.item === '발광점 XYZ (mm)') ? '<div class="mut">현재 LED 번호 기준 · 원래 위치는 근접 매칭 추정 · STEP 전체 이동은 별도 표시</div>' : ''}<table class="m3-cctab"><thead><tr><th>부품</th><th>항목</th><th>원래</th><th>지금</th><th>변경량</th></tr></thead><tbody>${rows.map((r) => `<tr>${[r.part, r.item, r.orig, r.cur, r.delta].map((v) => `<td>${escH(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="mut">원래 도면 대비 바뀐 것이 없습니다.</div>'}</div></div>`;
   document.body.appendChild(dlg);
   const onKey = (ev) => { if (ev.key === 'Escape') close(); };
   const close = () => { dlg.remove(); document.removeEventListener('keydown', onKey); };
@@ -2407,7 +2421,12 @@ function ledDist(g) {
   let dz = gap - g, note = '';
   if (M.light.kind === 'manual') { const dp = M.light.manual.pcb.depth; if (dp - dz < 0.1) { dz = dp - 0.1; note = ' — 관측면 아래 깊이 0.1 mm 까지만'; } }
   if (Math.abs(dz) < 1e-6) return;
-  st.update('light', (m, x) => { applyDz(m, dz, S.line.frame.d); x.status = `모든 LED 를 커버 쪽으로 ${dz > 0 ? '+' : ''}${dz.toFixed(2)} mm 옮김${note}`; });
+  st.update('light', (m, x) => {
+    if (m.light.kind === 'manual' && m.light.manual.pcb?.kind === 'depth') {
+      m.light.originManual ??= adClone(m.light.manual);
+      m.light.originManual.pcb ??= adClone(m.light.manual.pcb);
+    }
+    applyDz(m, dz, S.line.frame.d); x.status = `모든 LED 를 커버 쪽으로 ${dz > 0 ? '+' : ''}${dz.toFixed(2)} mm 옮김${note}`; });
 }
 
 // ---- 그리기 ----
@@ -2418,6 +2437,38 @@ function lineInfo() {
 }
 // 자동 격자 값(표시용 — tally.js 규칙과 같음. w 칸은 최대 국소 폭 대신 라인 폭으로 근사) (main.js:376)
 function autoGrid() { const l = A.store.session.line, O = A.store.mspec.observe; return l ? { ...autoCells(l.length, l.width, O.quality), cellW: autoWidthCell(l, O), edge: edgeOf(l, O), winS: Math.max(5, l.length / 10) } : null; }   // 폭 칸 = 실제 쓰는 값(좁은 면은 띠 ÷ 4)
+function renderMaterialReview(store) {
+  const box = $('#m3-material-review');
+  const parts = store.mspec.parts;
+  const pending = parts.flatMap((part, i) => part.matAuto ? [i] : []);
+  box.hidden = pending.length === 0;
+  if (box.hidden) return;
+
+  const select = box.querySelector('select');
+  const current = Number(select.value);
+  const options = pending.map((i) => new Option(
+    `자동 소재 ${pending.length}개 · ${partName(parts, i)} · Milky ${parts[i].material.milky}`, String(i)));
+  select.replaceChildren(...options);
+  if (pending.includes(current)) select.value = String(current);
+  box.querySelector('button').onclick = () => {
+    const i = Number(select.value);
+    if (!store.mspec.parts[i]?.matAuto) return;
+    setPartTab('basic');
+    store.update('session', (_, session) => {
+      session.node = `part:${i}`;
+      session.sel = { part: i, face: null };
+      session.multi = [];
+      session.pick = null;
+      session.ledSel = null;
+      session.status = '실제 소재와 다르면 왼쪽 부품 속성에서 소재를 변경하세요.';
+    });
+    const material = store.mspec.parts[i].material;
+    if (confirm(`${partName(parts, i)} · ${material.resin} Milky ${material.milky}\n실제 소재와 일치합니까? 취소하면 부품 속성에서 수정할 수 있습니다.`)) {
+      store.update('material', (m) => { m.parts[i] = userMaterialPart(m.parts[i]); });
+    }
+  };
+}
+
 function renderAll(tag = 'all') {
   const st = A.store, M = st.mspec, S = st.session;
   const LS = ledsNow();
@@ -2426,6 +2477,7 @@ function renderAll(tag = 'all') {
   if (S.ledSel != null && !(S.ledSel < LS.list.length)) S.ledSel = null;   // 배치가 바뀌어 번호가 없어짐
   renderView();
   const lay = M.light.kind === 'step' ? L.stepLayout(M, S.line) : undefined;   // LED STEP 실제 배치(가상 실패 표시용)
+  renderMaterialReview(st);
   S.ledChange = ledChangeNow();   // 트리 LED 노드 표시용
   renderFeatureTree($('#m3-tree'), M, S, {
     onNode: (id, o = {}) => st.update('session', (_, x) => {

@@ -1,0 +1,72 @@
+// 2026-12-16 기구설계자 검토 §3·§4 — 바꿀 범위 고르기 · 탐색 예상/정밀 검증 구분 · 항목별 판정 · 후보 수 기준 · 같은 밝기 눈금 · 안내 문구: node test/m3-review-ux.mjs
+import { readFileSync } from 'node:fs';
+import * as AP from '../src/ui/m3/autodesign-panel.js';
+import { seqCounts } from '../src/ui/m3/opt-dash.js';
+import { guideOf } from '../src/ui/m3/guide.js';
+import { stepState } from '../src/ui/m3/command-bar.js';
+import { nextAction } from '../src/ui/m3/results-panel.js';
+import { ok, done } from './mech3d-util.mjs';
+const avail = { milky: { ok: true }, leds: { ok: true }, shape: { ok: true, parts: [1] }, housing: { ok: false }, height: { ok: false } };
+
+{ // 바꿀 범위 — 단추 하나로 체크 상자를 맞춤(고르기 전에는 지금 선택 그대로)
+  const P = AP.scopePresets(avail, { milky: true });
+  ok(P.map((p) => p.label).join('|') === '소재만|소재 + 형상|소재 + 형상 + LED 배치' && P[0].on && !P[1].on && P[1].rec, `범위 3가지 · 지금 = 소재만 · 추천 = 형상까지: ${JSON.stringify(P)}`);
+  ok(JSON.stringify(P[2].sel) === '{"milky":true,"shape":true,"position":true}', '범위 → 체크할 항목');
+  ok(AP.scopePresets(avail, { shape: true }).every((p) => !p.on), '직접 고른 조합이면 아무 단추도 켜지지 않음');
+  const Q = AP.scopePresets({ ...avail, shape: { ok: false } }, { milky: true });
+  ok(Q.map((p) => p.k).join() === 'milky,all' && Q[1].label === '소재 + LED 배치' && Q[1].rec, `형상을 못 바꾸는 도면: ${Q.map((p) => p.label)}`);
+  const h = AP.autoCardHtml({ avail, sel: { milky: true }, running: null });
+  ok((h.match(/data-ad="scope"/g) ?? []).length === 3 && /aria-pressed="true"[^>]*>소재만/.test(h) && /추천/.test(h), '설정 화면에 범위 단추');
+  ok(!AP.autoCardHtml({ avail, sel: { milky: true }, running: {} }).includes('scope'), '실행 중에는 없음');
+}
+{ // 후보 수 = 한 기준: 탐색에서 실제로 계산한 것. 실패·어림값·정밀 검증은 따로
+  const c = seqCounts([{ ok: true, Ulen: 1 }, { ok: true, est: true }, { ok: false }, { ok: true, vf: true }, { ok: true }]);
+  ok(c.n === 2 && c.failed === 1 && c.est === 1 && c.verified === 1, `후보 수: ${JSON.stringify(c)}`);
+  const od = readFileSync(new URL('../src/ui/m3/opt-dash.js', import.meta.url), 'utf8');
+  ok((od.match(/seqCounts\(S\.seq/g) ?? []).length === 2, '진행 창과 결과 창이 같은 함수를 씀');
+  ok(AP.runText({ n: 101, sec: 317, exp: { Ulen: 0.876, Uwid: 0.985 } }) === '탐색 후보 101개 · 정밀 검증 ✓ · 5분', AP.runText({ n: 101, sec: 317 }));
+}
+const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok' } }, stages: { shape: true, milky: true }, review: { items: [{ k: 'shape', t: '형상', v: '후보 18개' }], off: [] }, run: { n: 101, sec: 317, exp: { Ulen: 0.876, Uwid: 0.985 } },
+  cur: { count: 4, milky: 2, eff: 0.065, Ulen: 0.55, Uwid: 0.96, thumb: { w: 2, h: 1, v: [1, 0.5] } }, best: { count: 4, milky: 2.75, eff: 0.086, Ulen: 0.823, Uwid: 0.962, thumb: { w: 2, h: 1, v: [1, 0.9] }, shape: { part: 1, dt: 0, h: 0, e: -2, c: 0 } } };
+{ // 탐색 예상값과 최종 검증값 · 목표 여유
+  const h = AP.resultViewHtml(base);
+  ok(/예상 ≈87\.6\/98\.5%/.test(h) && /정밀 검증 82\.3\/96\.2%/.test(h), '검토 흐름 끝 = 예상 → 정밀 검증');
+  ok(/여유 길이 \+2\.3%p · 폭 \+16\.2%p/.test(h), '통과 = 목표 여유');
+  ok(!/여유/.test(AP.resultViewHtml({ ...base, feasible: false, best: { ...base.best, Ulen: 0.72 } })), '미달이면 여유 없음(부족량만)');
+}
+{ // 항목별 판정 — 균일도 · 밝기 · 소재 · 기구
+  const ck = (o) => Object.fromEntries(AP.resultChecks({ ...base, ...o }).map((x) => [x.k, `${x.cls}:${x.text}`]));
+  let c = ck({}); ok(c.uni === 'ok:균일도 통과' && /^todo:밝기 미확인/.test(c.lum) && !c.mat && c.mech === 'ok:부품 겹침 없음', JSON.stringify(c));
+  c = ck({ lum0: 1000, targetLum: 1200, matPending: 3, clash: 2 });
+  ok(/^ok:밝기 예상 1,?323 cd/.test(c.lum) && c.mat === 'todo:자동 소재 3개 확인 필요' && c.mech === 'bad:LED 2개 겹침', JSON.stringify(c));
+  ok(/^bad:밝기 예상/.test(ck({ lum0: 1000, targetLum: 1500 }).lum) && /^:밝기 예상/.test(ck({ lum0: 1000 }).lum), '목표 휘도 미달 · 목표 없음');
+  ok(ck({ targets: { ...base.targets, judge: { all: 'near' } } }).uni === 'near:균일도 목표 근처', '위 판정이 목표 근처면 여기도 근처');
+  ok(/class="rs-ck"/.test(AP.resultViewHtml(base)), '결과 화면에 항목별 판정 줄');
+}
+{ // 빛 분포 이전/이후 = 같은 밝기 눈금(밝기 비로 맞춤)
+  const [a, b] = AP.sameScaleThumbs(base.cur, base.best), m = (t) => t.v.reduce((x, y) => x + y, 0);
+  ok(Math.abs(m(b) / m(a) - 0.086 / 0.065) < 0.01 && Math.max(...a.v, ...b.v) === 1, `평균 밝기 비 = 효율 비 (${(m(b) / m(a)).toFixed(3)})`);
+  const [p, q] = AP.sameScaleThumbs({ thumb: base.cur.thumb }, base.best); ok(p === base.cur.thumb && q === base.best.thumb, '밝기를 모르면 각자 눈금 그대로');
+  ok(/같은 밝기 눈금/.test(AP.resultViewHtml(base)) && !/같은 밝기 눈금/.test(AP.resultViewHtml({ ...base, cur: { ...base.cur, eff: NaN } })), '눈금 기준을 적음');
+}
+{ // 적용 직전 부품 영향에 형상 치수도
+  const t = AP.partImpactText(base.cur, base.best); ok(/형상 .*2\.00/.test(t) && /Milky 2\.00 → 2\.75/.test(t), `부품 영향: ${t}`);
+  ok(!/형상/.test(AP.partImpactText({ ...base.cur, shape: { dt: 0, h: 0, e: -2, c: 0 } }, base.best)), '이미 적용된 같은 형상이면 안 적음');
+}
+{ // 하단 안내 — 통과는 균일도 기준임을 밝히고 휘도 목표 미달이면 저장을 권하지 않음
+  const M = { parts: [{}], light: { kind: 'step', step: { emitters: [{}] }, spec: { fluxLm: 5 } }, observe: { faces: [{}], targetLen: 0.8, targetWid: 0.8, targetLum: 1000 } };
+  const g = (lum, o = {}) => guideOf({ M: { ...M, ...o }, S: { line: {} }, calc: { state: 'done', stats: { Ulen: 0.9, Uwid: 0.9, relNoise: 0.01 }, photometry: { lum } }, ad: {}, flux: true });
+  ok(/균일도 목표 통과/.test(g(1200).now) && /저장/.test(g(1200).next), `휘도도 통과: ${g(1200).now}`);
+  ok(g(800).cls === 'near' && /밝기 목표 미달/.test(g(800).now) && !/저장/.test(g(800).next), `휘도 미달: ${g(800).now} › ${g(800).next}`);
+  ok(/저장/.test(g(800, { observe: { ...M.observe, targetLum: null } }).next), '휘도 목표가 없으면 그대로');
+}
+{ // 기본 목표와 바꾼 목표 구분 · 계산 중에는 '최적화로 개선' 을 누르게 하지 않음
+  const T = (a, b) => stepState({ light: { kind: 'none' }, observe: { targetLen: a, targetWid: b } });
+  ok(T(0.8, 0.8).tgt === '80% / 80% (기본값)' && T(0.85, 0.8).tgt === '85% / 80%', T(0.8, 0.8).tgt);
+  ok(nextAction('bad', null, true) === null && nextAction('bad', 0.5, true)?.k === 'opt' && nextAction('bad')?.k === 'opt', '계산 중 = 단추 없음(최적화 진행률은 그대로)');
+}
+{ // 시작 화면
+  const ix = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), st = ix.slice(ix.indexOf('id="m3-start"'), ix.indexOf('id="mech3d-wrap"'));
+  ok(['기구 도면으로 시작', '저장한 설계 이어하기', '예제로 연습하기', '빈 화면에서 시작'].every((t) => st.includes(t)) && /id="file-mech3d-start" accept="\.stp,\.step"/.test(st) && /id="file-project-start" accept="\.uds,\.json"/.test(st) && st.includes('id="btn-blank-project"'), '시작 화면 = 목적별 선택(빈 화면도 남김)');
+}
+done();

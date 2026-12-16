@@ -339,7 +339,7 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
   const r2 = ring(2, 'low'), want2 = (1 + 0.4 / 2) / (1 + 1.6 / 2);   // 가장자리 제외 0.2 mm(폭 10%) → 남은 띠 [0.2, 1.8] mm 를 0.4 mm 4칸 → 칸 중심 0.4 · 1.6
   ok(r2.cols.length >= 4 && r2.S.Uwid != null && Math.abs(r2.S.rawUwid - want2) < 0.03, `2 mm 링: 폭 칸 ${r2.G.cell.toFixed(2)} mm · 유효 열 ${r2.cols.length} · 폭 균일도 ${r2.S.Uwid == null ? '판정 불가' : (r2.S.rawUwid * 100).toFixed(1) + '%'} (칸 평균 참값 ${(want2 * 100).toFixed(1)}%)`);
   const r20 = ring(20, 'low');
-  ok(Math.abs(r20.G.cell - 1.5) < 1e-9, `넓은 링(20 mm)은 칸 그대로 ${r20.G.cell} mm`);
+  ok(Math.abs(r20.G.cell - 19 / 13) < 0.01, `넓은 링(20 mm)은 자동 칸(1.5 mm)에 가까운 값으로 띠 19 mm 를 나눔: ${r20.G.cell.toFixed(3)} mm`);
   const L2 = recognizeLine([topFaceMesh(annulusTris(0, 0, 39, 41), 2)], [{ part: 0, face: 1 }], [0, 0, 1]);
   ok(Math.abs(autoWidthCell(L2, { edgeExcl: 0.5, quality: 'low' }) - r2.G.cell) < 1e-12, '화면의 자동 폭 칸 안내 = 실제 쓰는 칸');
 }
@@ -351,5 +351,32 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
   const G = tallyGeometry(L23, { edgeExcl: 0.5, quality: 'low' }); let wmin = 1e9, wmax = -1e9;
   for (let j = 0; j < G.nw; j++) { let c = 0; for (let i = 0; i < G.ns; i++) if (G.valid[i * G.nw + j]) c++; if (c > G.ns * 0.9) { wmin = Math.min(wmin, G.w0 + j * G.cell); wmax = Math.max(wmax, G.w0 + (j + 1) * G.cell); } }
   ok(wmax - wmin > 1.7 && wmax - wmin < 1.95, `2.3 mm 링 판정 폭 ${(wmax - wmin).toFixed(2)} mm (2.3 − 2×0.23 = 1.84)`);
+}
+// 2026-12-16 사용자: 화질에 따라 균일도가 급격하게 변하면 안 됨 — 넓은 면도 폭 칸 경계를 판정 띠(가장자리 제외 뒤 남은 폭) 가장자리에 맞춤.
+// 전에는 면 폭에 따라 가장자리 칸이 들어가기도 빠지기도 해 화질 사이 13%p 까지 뛰고 순서(저 ≥ 중 ≥ 고)도 뒤집혔음
+{ const O = { faces: [{ part: 0, face: 1 }], dir: [0, 0, 1], cone: 30, edgeExcl: 0.5, targetLen: 0.8, targetWid: 0.8, smooth: 'tri3' };
+  let rev = 0, jump = 0, out = 0, badCell = 0, asym = 0; const prev = {}; let widthJump = 0;
+  for (let h = 6; h <= 14.01; h += 0.5) {
+    const L2 = recognizeLine([topFaceMesh(rectTris(0, 0, 60, h), 2)], [{ part: 0, face: 1 }], [0, 0, 1]), u = {};
+    for (const quality of ['low', 'mid', 'high']) {
+      const ob = { ...O, quality }, g = tallyGeometry(L2, ob), P = g.pix, a = new Float64Array(g.ns * g.nw), mid = g.ns >> 1;
+      for (let j = 0; j < P.ny; j++) for (let i = 0; i < P.nx; i++) {   // 가장자리로 갈수록 어두운 면(노이즈 없음)
+        if (!g.pixOk[j * P.nx + i]) continue;
+        const [s, w] = L2.toSW(P.x0 + (i + 0.5) * P.cell, P.y0 + (j + 0.5) * P.cell), e = Math.max(0, h / 2 - Math.abs(w)), si = Math.floor(s / g.ds), wj = Math.floor((w - g.w0) / g.cell);
+        if (si >= 0 && si < g.ns && wj >= 0 && wj < g.nw) a[si * g.nw + wj] += P.cell * P.cell * (1 - 0.4 * Math.exp(-e / 1.5));
+      }
+      let used = 0; for (let j = 0; j < g.nw; j++) { if (g.valid[mid * g.nw + j]) used += g.cell; if (g.valid[mid * g.nw + j] !== g.valid[mid * g.nw + g.nw - 1 - j]) asym++; }
+      out = Math.max(out, Math.abs(used - (h - 1)));   // 판정하는 폭 = 면 폭 − 가장자리 제외 양쪽
+      if (Math.abs(autoWidthCell(L2, ob) - g.cell) > 1e-12) badCell++;
+      u[quality] = tallyStats(g, [a], ob).rawUwid;
+      if (prev[quality]) widthJump = Math.max(widthJump, Math.abs(u[quality] - prev[quality])); prev[quality] = u[quality];
+    }
+    if (u.low < u.mid - 0.002 || u.mid < u.high - 0.002) rev++;
+    jump = Math.max(jump, u.low - u.mid, u.mid - u.high);
+  }
+  ok(out < 0.15 && asym === 0, `넓은 면 판정 폭 = 면 폭 − 1 mm(최대 차이 ${out.toFixed(2)} mm), 좌우 대칭`);
+  ok(rev === 0 && jump < 0.09, `화질 저 ≥ 중 ≥ 고(뒤집힘 ${rev}), 이웃 화질 차이 최대 ${(jump * 100).toFixed(1)}%p`);
+  ok(widthJump < 0.05, `면 폭 0.5 mm 차이에 폭 균일도가 뛰지 않음: 최대 ${(widthJump * 100).toFixed(1)}%p`);
+  ok(badCell === 0, '화면의 자동 폭 칸 안내 = 실제 쓰는 칸(넓은 면)');
 }
 done();

@@ -33,7 +33,7 @@ t(g({ calc: calc('done', 0.5, 0.9, { preview: true, stats: { Ulen: 0.5, Uwid: 0.
 // 2026-12-15 사용자: 길이 88.2% · 폭 81.4% 로 목표 80% 를 넘었는데 '최적화 적용' 을 안내했음 — 두 값이 목표 이상이면 오차 범위 안이어도 통과로
 const near = calc('done', 0.882, 0.814, { stats: { Ulen: 0.882, Uwid: 0.814, relNoise: 0.01, seLen: 0.01, seWid: 0.01 } });
 t(g({ calc: near }), '목표 통과 — 오차 범위 안이라 여유 적음', '저장', null, '두 값이 목표 이상(오차 범위 안)');
-t(g({ calc: near, ad: { undo: {} } }), '적용 후 목표 통과', '저장', null, '적용 뒤 두 값이 목표 이상');
+t(g({ calc: near, ad: { undo: {} } }), '적용 후 균일도 목표 통과', '저장', null, '적용 뒤 두 값이 목표 이상');
 t(g({ calc: near, ad: { result: { feasible: false } } }), '목표 통과', '저장', null, '지금 설계가 이미 통과 — 미달 결과를 적용하라고 안내하지 않음');
 t(g({ calc: near, ad: { result: { feasible: true, unchanged: true } } }), '목표 통과', '저장', null, '통과한 현재안 유지');
 t(g({ calc: calc('done', 0.882, 0.794, { stats: { Ulen: 0.882, Uwid: 0.794, relNoise: 0.01, seLen: 0.01, seWid: 0.01 } }) }), '목표 근처', '기구 최적화', 'opt', '한 값이 목표 아래 = 근처 그대로');

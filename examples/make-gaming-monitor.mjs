@@ -1,6 +1,6 @@
 // 게이밍 모니터 조명 예제 STEP 만들기(2026-12-15) — 도면 안 LED(기구 STEP 하나), 소재·관측면은 project.json.
 //  monitor-sidelit-bar : 하단 베젤 앞면 라이트바 — 양 끝 측면 입광(사이드뷰 LED 2개씩, 세운 PCB) · 도광 바 192×9×3(사방 공기 틈 0.5) · 덮개 확산판 172×10×2(입광부 10 mm 는 베젤이 가림)
-//  monitor-stand-logo  : 스탠드 로고 조명 — 하우징 60×40×12 · 흑색 앞판(로고 따냄) · 로고 확산 인서트(Λ) · LED 4개 뒤에서 비춤
+//  monitor-stand-logo  : 스탠드 로고 조명 — 하우징 60×40×12 · 흑색 앞판(로고 따냄) · 로고 확산 인서트(Λ, 두께 3) · LED 12개 뒤에서 비춤(2026-12-16 최적화 결과를 기본 설계로)
 // 직접 실행: node examples/make-gaming-monitor.mjs  → 이어서 node examples/make-uds.mjs <폴더>
 import { box, translate, fuseAll, shapesToStepText } from '../src/export/oc-build.js';
 const { default: init } = await import('opencascade.js/dist/node.js');
@@ -42,12 +42,13 @@ const out = (id, shapes) => { const d = new URL(`./${id}/`, import.meta.url); mk
 {
   const LOGO = [[10, 10], [15, 10], [30, 26.5], [45, 10], [50, 10], [30, 32]];   // Λ — 획 폭 약 3.7 mm(관측면 = 한 면이어야 라인 인식)
   const housing = cut(B(0, 0, 0, 60, 40, 12), B(2, 2, 2, 58, 38, 12.5));          // 백색 하우징(앞이 열림)
-  const logo = prism(LOGO, 12, 1.5);                                              // 로고 확산 인서트 — 앞면이 관측면
-  const plate = cut(B(0, 0, 12, 60, 40, 13.5), logo);                             // 흑색 앞판(로고 따냄)
+  const hole = prism(LOGO, 12, 1.5);
+  const logo = prism(LOGO, 10.5, 3);                                              // 로고 확산 인서트 — 앞면(z 13.5)이 관측면. 두께 1.5 → 3: 늘어난 1.5 mm 는 하우징 안쪽(LED 쪽)
+  const plate = cut(B(0, 0, 12, 60, 40, 13.5), hole);                             // 흑색 앞판(로고 따냄)
   const pcb = B(4, 4, 2, 56, 36, 2.8);
-  // LED 4개 = Λ 중심선(길이 약 52 mm)을 따라 같은 간격 13 mm(s = 6.5·19.5·32.5·45.5)
+  // LED 12개 = Λ 중심선을 따라 같은 피치 4.7 mm · 폭 위치 −1 mm(최적화 결과). 오른쪽 획 6개 + 좌우 대칭 6개
   const led = (x, y) => fuseAll(oc, [B(x - 1.5, y - 1.5, 2.8, x + 1.5, y + 1.5, 4.2), B(x - 0.5, y - 0.5, 4.2, x + 0.5, y + 0.5, 4.5)]);
-  const P0 = [12.5, 10], P1 = [30, 29.25], at = (f) => [P0[0] + (P1[0] - P0[0]) * f, P0[1] + (P1[1] - P0[1]) * f];
-  const pts = [at(0.25), at(0.75)].flatMap(([x, y]) => [[x, y], [60 - x, y]]);
+  const half = [[48.73, 11.66], [45.27, 13.95], [42.11, 17.42], [38.97, 20.88], [35.82, 24.35], [32.64, 27.85]];
+  const pts = half.flatMap(([x, y]) => [[x, y], [60 - x, y]]);
   out('monitor-stand-logo', [housing, plate, logo, pcb, ...pts.map(([x, y]) => led(+x.toFixed(2), +y.toFixed(2)))]);
 }

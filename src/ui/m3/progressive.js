@@ -4,7 +4,7 @@
 // 적응형에서는 청크 c ≥ bins 를 보낸 광자가 가장 적은 배치에 넣는다(크기가 제각각이어도 배치 무게가 고르게).
 // 청크 크기: 기본은 적응형 — 포트마다 minChunk 로 시작해 잰 속도로 다음 청크를 ≈chunkMs 분량으로(minChunk~maxChunk).
 //   fixedChunk: true 면 chunkN 고정(runJob 과 비트 일치 시험용).
-import { judgeNoise, LUM_CONE, JUDGE_MS, smoothAccs } from '../../engine/mech3d/tally.js';
+import { judgeNoise, LUM_CONE, JUDGE_MS, smoothAccs, gridTag, sameGrid } from '../../engine/mech3d/tally.js';
 import { symStats, symMapAll } from '../../engine/mech3d/symmetry.js';
 
 export const MAIN_TIGHT = 0.01;   // 메인 계산 목표 경계 조임 하한(2026-11-22 사용자)
@@ -85,7 +85,7 @@ export function trimPaths(paths, keep = PATH_KEEP) {
   out['~'] = rest; return out;
 }
 export const seedToJson = (sd) => sd && { ...sd, batches: sd.batches.map((b) => ({ n: b.n, photons: b.photons, acc: b64(b.acc), accAll: b64(b.accAll), cnt: b64(b.cnt) })) };
-export const seedFromJson = (j) => (j?.batches?.length ? { ...j, origin: 'file', batches: j.batches.map((b) => ({ n: b.n, photons: b.photons, acc: unb64(b.acc), accAll: unb64(b.accAll), cnt: unb64(b.cnt) })) } : null);
+export const seedFromJson = (j) => (j?.batches?.length ? { ...j, origin: 'file', ...(j.grid ? {} : { noGrid: true }), batches: j.batches.map((b) => ({ n: b.n, photons: b.photons, acc: unb64(b.acc), accAll: unb64(b.accAll), cnt: unb64(b.cnt) })) } : null);
 // onSlow({ k, gpu, N, ms, t0, t1, last }) = 청크 제한 시간에 걸려 이번 계산에서 뺀 포트(last = 남은 포트 없음 → 곧 실패)
 export function createProgressive({ ports, timers = globalThis, onUpdate = () => {}, onSlow = null, opts = {} }) {
   let prog = null;   // 표시 진행률(nextProgress)
@@ -133,7 +133,7 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
   async function begin(g) {
     let j;
     try { j = typeof pendingJob === 'function' ? pendingJob() : pendingJob; } catch (e) { fail(g, e); return; }
-    const sd = pendingSeed?.() ?? null, seed = j && sd?.nCell === j.G.ns * j.G.nw ? sd : null;
+    const sd = pendingSeed?.() ?? null, seed = j && sameGrid(sd, j.G) ? sd : null;
     pendingJob = null; pendingSeed = null;
     if (!j) { state = 'idle'; reason = 'notReady'; emit(); return; }
     job = j; state = 'starting'; emit();
@@ -257,7 +257,7 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
     const filled = bins.filter(Boolean);
     if (state !== 'done' || !job || job.preview || filled.length < 2) return null;
     const c0 = o.chunkN, x = (a) => Float64Array.from(a, (v) => v * c0), obj = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v * c0]));
-    return { nCell: job.G.ns * job.G.nw, batches: filled.map((B) => ({ acc: x(B.acc), accAll: x(B.accAll), cnt: Float64Array.from(B.cnt), n: B.n, photons: B.photons })), ledger: obj(ledger), leak: obj(leak), paths: obj(paths), photons, fold: !seeded, reason };
+    return { nCell: job.G.ns * job.G.nw, grid: gridTag(job.G), batches: filled.map((B) => ({ acc: x(B.acc), accAll: x(B.accAll), cnt: Float64Array.from(B.cnt), n: B.n, photons: B.photons })), ledger: obj(ledger), leak: obj(leak), paths: obj(paths), photons, fold: !seeded, reason };
   }
   function compute() {
     const filled = bins.filter(Boolean);

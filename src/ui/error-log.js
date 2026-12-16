@@ -8,9 +8,13 @@ const SLEEP_MS = 600000, BEAT_MS = 2000, DEAD_MS = 6000;   // 절전에서 깨�
 // 알림으로 띄울 필요 없는 것(브라우저 무해 경고·사용자가 멈춘 작업)
 export const isNoise = (m) => /ResizeObserver loop|기구 최적화 중지|AbortError/.test(String(m ?? ''));
 // 오류 문구 → 기구설계자가 읽을 설명(순수). level warn = 계산은 계속됨 · error = 그 작업이 멈춤
+const GPU_TODO = '계산은 CPU 로 계속됩니다(느려짐). GPU 는 자동으로 다시 켭니다 — 지금 상태는 제목 줄의 계산 장치 표시에 나옵니다.';
 const RULES = [
   [/Worker 늦어 뺌/, 'warn', '계산 Worker 하나가 늦어 빼고 계속함', '그 Worker 가 제한 시간 안에 답하지 않음(3D 화면 조작 중 GPU 가 느려지는 경우 등)', '계산은 나머지 Worker 로 계속됩니다(조금 느려질 수 있음). 자주 나오면 아래 내용을 전달해 주세요.'],
-  [/GPU|DEVICE_HUNG|DXGI/i, 'warn', 'GPU 드라이버가 멈춰 GPU 를 끔', '그래픽 드라이버가 오래 걸리는 계산을 끊은 것으로 보임', '계산은 CPU 로 계속됩니다(느려짐). 몇 초 뒤 GPU 를 자동으로 다시 켭니다(최대 3번).'],
+  [/줄여 GPU 로 계속/, 'warn', 'GPU 메모리에 맞게 계산 묶음을 줄여 계속함', '한 번에 보낸 광선이 그래픽 메모리에 다 들어가지 않음', '하실 일은 없습니다. 실패한 묶음은 다시 계산해 결과에 빠지거나 겹치지 않습니다.'],
+  [/GPU 버퍼|GPUBuffer|Invalid Buffer/i, 'warn', 'GPU 버퍼를 만들지 못해 GPU 를 끔', '계산 자료가 그래픽 메모리나 장치 한도에 들어가지 않음', GPU_TODO],
+  [/GPU 장치를 잃음|GPU 응답 없음|DEVICE_HUNG|DXGI/i, 'warn', 'GPU 드라이버가 멈춰 GPU 를 끔', '그래픽 드라이버가 오래 걸리는 계산을 끊은 것으로 보임', GPU_TODO],
+  [/GPU/, 'warn', 'GPU 계산 오류로 GPU 를 끔', '원인은 아래 최초 오류에 기록됨', GPU_TODO],
   [/out of memory|allocation failed|Array buffer allocation|Invalid (typed )?array length/i, 'error', '메모리 부족', '도면·계산 자료가 메모리에 다 들어가지 않음', '다른 탭·프로그램을 닫고 새로고침하거나, 화질을 낮추세요.'],
   [/Worker 응답 없음|시간 초과/, 'error', '계산이 제한 시간 안에 끝나지 않음', '계산 Worker 가 답하지 않음(계산이 아주 오래 걸리거나 멈춤)', '다시 실행하세요. 반복되면 Milky·화질을 낮추거나 아래 내용을 전달해 주세요.'],
   [/Worker 오류|Worker 초기화|Worker 다시 띄움|모듈을 불러오지|파일을 불러오지|Failed to fetch|Importing a module/i, 'error', '프로그램 파일을 받지 못함', '서버 창이 닫혔거나 응답이 없음', '서버 창(run.bat)이 켜져 있는지 확인하고 Ctrl+F5 를 누르세요.'],
@@ -43,6 +47,8 @@ export function createErrorLog({ storage = null, now = () => Date.now(), context
       list.unshift(e); list.length = Math.min(list.length, MAX); save();
       return e;
     },
+    // 그 종류의 가장 최근 기록에 뒤에 일어난 일(GPU 복구 등)을 덧붙임
+    note(source, text) { const e = list.find((x) => x.source === source); if (!e) return false; (e.after ??= []).push({ t: now(), text: String(text) }); e.after = e.after.slice(-6); save(); return true; },
     list: () => list.slice(),
     clear() { list = []; save(); },
     text() { return list.map(entryText).join('\n\n'); },
@@ -52,7 +58,7 @@ export function createErrorLog({ storage = null, now = () => Date.now(), context
 const stamp = (t) => { const d = new Date(t), p = (v) => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 export function entryText(e) {
   const x = explainError(e.msg);
-  return [`[${stamp(e.t)}] ${x.title}${e.n > 1 ? ` (${e.n}번)` : ''}`, `오류: ${e.msg}`, e.ctx ? `상황: ${e.ctx}` : '', e.stack ? `위치: ${e.stack}` : ''].filter(Boolean).join('\n');
+  return [`[${stamp(e.t)}] ${x.title}${e.n > 1 ? ` (${e.n}번)` : ''}`, `오류: ${e.msg}`, ...(e.after ?? []).map((a) => `이후: [${stamp(a.t)}] ${a.text}`), e.ctx ? `상황: ${e.ctx}` : '', e.stack ? `위치: ${e.stack}` : ''].filter(Boolean).join('\n');
 }
 
 // 화면 멈춤 감지(순수) — tick(지금, 숨김)을 1초마다. 멈췄다 풀리면 멈춘 초를 돌려줌, 아니면 0. 숨긴 탭(타이머 느려짐)·절전 복귀는 뺌
@@ -91,6 +97,12 @@ export function reportError(source, msg, stack = '') {
   if (e) { try { onNew?.(e); } catch { /* 알림 실패가 다른 오류를 만들지 않게 */ } }
   return e;
 }
+// 알림 없이 기록만 / 기록에 뒷일 덧붙이기(resolved = 풀렸으니 떠 있는 그 종류 알림을 닫음)
+export const logQuiet = (source, msg) => theLog().report(source, msg);
+export function noteError(source, text, resolved = false) {
+  theLog().note(source, text);
+  if (resolved) document.querySelector(`.err-toast[data-src="${source}"]`)?.remove();
+}
 export function openErrorLog() {
   document.querySelector('.err-dlg')?.remove();
   const log = theLog(), d = document.createElement('div');
@@ -110,7 +122,7 @@ function toast(e) {
   const x = explainError(e.msg);
   document.querySelector('.err-toast')?.remove();
   const el = document.createElement('div');
-  el.className = `err-toast ${x.level}`; el.setAttribute('role', 'alert');
+  el.className = `err-toast ${x.level}`; el.dataset.src = e.source; el.setAttribute('role', 'alert');
   el.innerHTML = `<b>${x.level === 'warn' ? '⚠' : '✕'} ${esc(x.title)}</b><div>${esc(x.cause)}</div><div>${esc(x.todo)}</div><code>${esc(e.msg.slice(0, 160))}</code><p><button type="button" data-t="more">자세히</button><button type="button" data-t="close">닫기</button></p>`;
   el.addEventListener('click', (ev) => { const k = ev.target.dataset?.t; if (k === 'more') openErrorLog(); if (k) el.remove(); });
   document.body.appendChild(el);

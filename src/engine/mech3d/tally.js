@@ -58,10 +58,16 @@ const maxHalfOf = (line) => { const R = line.data.raster; let dtMax = 0; for (le
 export const EDGE_FRAC = 0.1;
 export const edgeOf = (line, obs) => { const e = obs.edgeExcl ?? 0.5, w = line?.width; return Number.isFinite(w) && w > 0 ? Math.min(e, EDGE_FRAC * w) : e; };
 export const narrowBand = (maxHalf, edge, cell) => { const band = 2 * (maxHalf - edge); return band > 0 && band / cell < 4 - 1e-9 ? band : 0; };
+// 넓은 면(2026-12-16 사용자: 화질에 따라 균일도가 급격하게 변하면 안 됨) = 판정 띠를 화질 칸에 가장 가까운 개수로 나눔 → 칸 경계가 늘 띠 가장자리에 맞음.
+// 전에는 면 폭에 따라 가장자리 칸이 들어가기도 빠지기도 해 이웃 화질 사이가 13%p 까지 뛰었음. 좁은 면은 예전 그대로(÷ 4, 최소 0.2 mm)
+const fitCell = (maxHalf, edge, cell) => { const band = 2 * (maxHalf - edge); return !(band > 0) ? cell : narrowBand(maxHalf, edge, cell) ? Math.max(band / 4, 0.2) : band / Math.round(band / cell); };
 export function autoWidthCell(line, obs) {
-  const mh = maxHalfOf(line), c = autoCells(line.length, 2 * mh, obs.quality).cellW, band = narrowBand(mh, edgeOf(line, obs), c);
-  return band ? Math.max(band / 4, 0.2) : c;
+  const mh = maxHalfOf(line);
+  return fitCell(mh, edgeOf(line, obs), autoCells(line.length, 2 * mh, obs.quality).cellW);
 }
+// 저장된 계산 결과(seed)를 이 격자에 그대로 쓸 수 있는지 — 칸 수가 같아도 칸 위치가 다르면 안 됨. 격자 기록이 없는 파일은 넓은 면 칸 맞춤 전 것
+export const gridTag = (G) => ({ nw: G.nw, cell: G.cell, w0: G.w0 });
+export const sameGrid = (seed, G) => !!seed && seed.nCell === G.ns * G.nw && (seed.grid ? seed.grid.nw === G.nw && Math.abs(seed.grid.cell - G.cell) < 1e-6 && Math.abs(seed.grid.w0 - G.w0) < 1e-6 : !(seed.noGrid && G.wideFit));
 export function tallyGeometry(line, obs) {
   const edge = edgeOf(line, obs), L = line.length, R = line.data.raster;
   const maxHalf = maxHalfOf(line);
@@ -70,10 +76,11 @@ export function tallyGeometry(line, obs) {
   const ns = Math.max(1, Math.round(L / cellS)), ds = L / ns;
   let nw = Math.ceil((2 * (maxHalf + 2 * cell)) / cell), w0 = -nw * cell / 2;
   // 좁은 면(2026-11-18 사용자: 2 mm 링의 폭 방향을 제대로 인식 못 함) — 가장자리 제외 뒤 남은 띠에 자동 칸이 4개 미만이면 띠를 4칸으로 나누고(최소 0.2 mm)
-  // 칸 경계를 띠 가장자리에 맞춤. 전에는 칸이 띠에 걸쳐 절반 넘게 들어간 열이 1~2개뿐이라 폭 판정이 안 되거나 틀렸음. 칸을 직접 지정했거나 넓은 면은 그대로
-  const band = narrowBand(maxHalf, edge, cell);
-  if (obs.cell == null && obs.cellW == null && band) {
-    cell = Math.max(band / 4, 0.2);
+  // 칸 경계를 띠 가장자리에 맞춤. 전에는 칸이 띠에 걸쳐 절반 넘게 들어간 열이 1~2개뿐이라 폭 판정이 안 되거나 틀렸음. 칸을 직접 지정한 면은 그대로
+  // 넓은 면도 같은 맞춤(2026-12-16, fitCell)
+  const band = 2 * (maxHalf - edge), fit = obs.cell == null && obs.cellW == null && band > 0, wideFit = fit && !narrowBand(maxHalf, edge, cell);
+  if (fit) {
+    cell = fitCell(maxHalf, edge, cell);
     const nb = Math.max(1, Math.round(band / cell)), k = Math.ceil((maxHalf + 2 * cell - band / 2) / cell);
     nw = nb + 2 * k; w0 = -band / 2 - k * cell;
   }
@@ -123,7 +130,8 @@ export function tallyGeometry(line, obs) {
   for (let k = 0; k < validAll.length; k++) if (areaAll[k] >= 0.1 * ds * cell) validAll[k] = 1;   // 면이 칸의 10% 이상 걸치면 값을 냄(더 작은 조각은 노이즈만 큼)
   if (dist) { areaAll.fill(ds * cell); validAll.fill(1); }   // 띄운 평면 = 빈 곳 없는 스크린(2D 표시 전용)
   // pixOk: 집계 가능한 래스터 픽셀(마스크 안, 경계에서 edgeExcl 이상, 열린 라인이면 끝 제외) — 집계기가 래스터 없이(Worker) 쓰도록 G 에 담음
-  return { ns, nw, ds, cell, w0, valid, area, validAll, areaAll, L, closed: line.closed, winS: obs.winS ?? Math.max(5, L / 10), pix: { x0: R.x0, y0: R.y0, cell: R.cell, nx: R.nx, ny: R.ny }, pixOk, pixAll: R.mask };
+  // wideFit = 넓은 면 칸 맞춤(2026-12-16) 격자 — 그 전에 저장된 결과와 칸 위치가 다름(sameGrid)
+  return { ns, nw, ds, cell, w0, wideFit, valid, area, validAll, areaAll, L, closed: line.closed, winS: obs.winS ?? Math.max(5, L / 10), pix: { x0: R.x0, y0: R.y0, cell: R.cell, nx: R.nx, ny: R.ny }, pixOk, pixAll: R.mask };
 }
 
 // 휘도(cd/m²)·필요 광속을 재는 각도(2026-11-11, 사용자 확정) — 판정·2D 외관의 보는 각도(obs.cone)와 따로 항상 ±10°
@@ -384,7 +392,7 @@ export function tallyStats(G, accs, obs, cnts = null) {
     wins.forEach(([s0, s1], wi) => {
       const col = [], all = [];
       for (let j = 0; j < nw; j++) {
-        let s = 0, ar = 0; for (let i = s0; i < s1; i++) { const ii = i % ns, k = ii * nw + j; s += a[k]; ar += area[k]; }
+        let s = 0, ar = 0; for (let i = s0; i < s1; i++) { const k = (i % ns) * nw + j; if (valid[k]) { s += a[k]; ar += area[k]; } }   // 쓰는 칸만(2026-12-16) — 안 쓰는 칸은 평활에서 빛이 0 이라 면적만 세면 폭이 낮게 나옴
         if (ar >= 0.5 * (s1 - s0) * ds * G.cell) { col.push(s / ar); all.push(s / ar); } else all.push(NaN);
       }
       cols.push(all);
@@ -424,13 +432,13 @@ export function tallyStats(G, accs, obs, cnts = null) {
   };
 }
 
-// 폭 방향 프로파일(창 평균) — tallyStats 의 폭 판정과 같은 규칙: s 칸 [s0, s1)(닫힌 경로는 순환) 의 w 칸별 Σ출사/Σ면적,
+// 폭 방향 프로파일(창 평균) — tallyStats 의 폭 판정과 같은 규칙: s 칸 [s0, s1)(닫힌 경로는 순환) 의 w 칸별 Σ출사/Σ면적(쓰는 칸만),
 // 창 안 면적이 가득 찬 값의 ≥ 50% 인 칸만(아니면 NaN). a: 합산 누적(Float64Array, ns·nw).
 export function windowProfile(G, a, s0, s1) {
-  const { ns, nw, ds, area } = G, out = new Float64Array(nw).fill(NaN);
+  const { ns, nw, ds, area, valid } = G, out = new Float64Array(nw).fill(NaN);
   for (let j = 0; j < nw; j++) {
     let s = 0, ar = 0;
-    for (let i = s0; i < s1; i++) { const k = (i % ns) * nw + j; s += a[k]; ar += area[k]; }
+    for (let i = s0; i < s1; i++) { const k = (i % ns) * nw + j; if (valid[k]) { s += a[k]; ar += area[k]; } }
     if (ar >= 0.5 * (s1 - s0) * ds * G.cell) out[j] = s / ar;
   }
   return out;

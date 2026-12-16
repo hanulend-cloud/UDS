@@ -52,6 +52,23 @@ try {
     const fg = g / eg, fc = c / ec;
     ok(Math.abs(fg - fc) < 0.03 * fc + 0.003, `${nm}: GPU ${(fg * 100).toFixed(2)}% ≈ CPU ${(fc * 100).toFixed(2)}%`);
   }
+  // 2026-12-16 검토 — 묶음 나누기 · 실제 버퍼 한도 초과에서 이어 가기(실제 WebGPU 오류를 일으킴)
+  {
+    const sum = (r) => r.acc.reduce((x, v) => x + v, 0), eq = (x, y) => x.acc.every((v, i) => Object.is(v, y.acc[i])) && x.cnt.every((v, i) => v === y.cnt[i]) && x.ledger.escaped === y.ledger.escaped && x.ledger.emitted === y.ledger.emitted;
+    const one = await runChunkGpu(gpu, { ...top, N, seed: 7 }), m0 = gpu.maxN; gpu.maxN = 6000;
+    const cut = await runChunkGpu(gpu, { ...top, N, seed: 7 }); gpu.maxN = m0;
+    ok(sum(one) > 0 && eq(one, cut), `6,000개씩 나눔 = 한 번에(비트 일치 · 누락·중복 없음) · 한 묶음 최대 ${m0.toLocaleString()}개`);
+    const cb = GPUDevice.prototype.createBuffer, notes = []; gpu.note = (t) => notes.push(t);
+    GPUDevice.prototype.createBuffer = function (d) { return cb.call(this, /되읽기/.test(d.label) && d.size > 6000 * REC * 4 ? { ...d, size: 2 ** 40 } : d); };
+    const hurt = await runChunkGpu(gpu, { ...top, N, seed: 7 }); GPUDevice.prototype.createBuffer = cb;
+    ok(eq(one, hurt) && notes.length > 0 && !gpu.lost, `버퍼 한도 초과 → 줄여서 GPU 로 계속, 결과 비트 일치 (${notes.length}번 줄임 → ${gpu.maxN})`);
+    lines.push(`PASS 기록: ${notes[0]}`); gpu.maxN = m0;
+    // 최적화처럼 장면을 계속 바꿔도 GPU 메모리가 쌓이지 않음
+    let live = 0, peak = 0; const de = GPUBuffer.prototype.destroy, dead = new WeakSet();
+    GPUDevice.prototype.createBuffer = function (d) { live++; peak = Math.max(peak, live); return cb.call(this, d); }; GPUBuffer.prototype.destroy = function () { if (!dead.has(this)) { dead.add(this); live--; } return de.call(this); };
+    for (let k = 0; k < 20; k++) await runChunkGpu(gpu, { ...top, S: { ...fx.S }, N: 1000, seed: k });
+    GPUDevice.prototype.createBuffer = cb; GPUBuffer.prototype.destroy = de; ok(live <= 2 && peak <= 11, `장면 20번 바꿈 → 남은 버퍼 ${live}개 · 동시에 최대 ${peak}개`);
+  }
   lines.push(lines.every((l) => l.startsWith('PASS')) ? 'all PASS' : 'FAIL');
 } catch (e) { lines.push(`ERROR ${e?.stack ?? e}`); }
 out.textContent = lines.join('\n');

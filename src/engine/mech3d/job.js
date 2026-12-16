@@ -9,7 +9,7 @@ import { runMC3D, coinFlags } from './mc3d.js';
 import { ledSource, combineSources } from './sources.js';
 import { makeAccumulator } from './tally.js';
 import { rng } from '../l2/mc-slab.js';
-import { REC, XR } from './gpu-trace.js';
+import { REC, XR, GPU_PART_MIN } from './gpu-trace.js';
 
 // ledParts 는 변환 전 원본이고 composeScene 이 st.offset/rot 로 변환한다. emitters 는 이미 변환된 좌표여야 한다(xform.transformEmitters).
 // rt: 기구 장면(getMech3d()), mspec: spec.mech3d, ledParts: LED STEP 원본 메쉬(없으면 null), line: 인식된 관측 라인(가상 PCB 용)
@@ -188,14 +188,30 @@ export function partsOnPath({ S, line, obs, G, emitters, ledSpec, nMech = Infini
 // 같은 집계기에 차례로 넣는다(마지막 출사 → 탈출). gpu = createGpuTracer() 결과
 export async function runChunkGpu(gpu, { S, line, obs, G, emitters, ledSpec, N, seed, rw = null }) {
   const src = ledSources(emitters, ledSpec), a = makeAccumulator(G, line, obs, rwWithWide(S, obs, line, rw), { virtual: obsVirtual(S, obs), wide: wideFaces(S, obs, line) }), rnd = rng(seed);
-  const starts = new Float32Array(N * 6);
-  for (let p = 0; p < N; p++) starts.set(src.sample(rnd), p * 6);
-  const w0 = src.flux / N, { rec, ms } = await gpu.trace(S, { starts, N, seed: (seed * 2654435761) >>> 0, track: rw ? rw.part : -1, w0, wMin: w0 * 1e-3, obsFaces: obs.faces });
+  const w0 = src.flux / N;
   const faces = new Set(obs.faces.map((f) => `${f.part}|${f.face}`)), leak = {}, paths = {};
   const ledger = { emitted: w0 * N, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 };
-  let escObs = 0;
-  for (let p = 0; p < N; p++) {
-    const o = p * REC, ep = rec[o + 1];
+  let escObs = 0, ms = 0;
+  // 버퍼 한도 안의 크기(gpu.maxN)로 나눠 추적 — 광자 번호·난수가 이어져 한 번에 한 것과 비트 일치. 버퍼를 못 만들면 반으로 줄여 같은 광자부터 다시(2026-12-16)
+  for (let first = 0; first < N;) {
+    const n = Math.min(Math.max(1, gpu.maxN ?? N), N - first);
+    const starts = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) starts.set(src.sample(rnd), i * 6);
+    for (let at = 0; at < n;) {
+      const k = Math.min(Math.max(1, gpu.maxN ?? n), n - at);
+      let t = null;
+      try { t = await gpu.trace(S, { starts: k === n ? starts : starts.subarray(at * 6, (at + k) * 6), N: k, first: first + at, seed: (seed * 2654435761) >>> 0, track: rw ? rw.part : -1, w0, wMin: w0 * 1e-3, obsFaces: obs.faces }); }
+      catch (e) {
+        if (!e?.gpuAlloc || k <= GPU_PART_MIN) throw e;
+        gpu.maxN = Math.max(GPU_PART_MIN, k >> 1); gpu.note?.(`${e.message} → 묶음을 ${gpu.maxN.toLocaleString('en-US')}개로 줄여 GPU 로 계속`);
+        continue;
+      }
+      ms += t.ms; tally(t.rec, k, first + at); at += k;
+    }
+    first += n;
+  }
+  function tally(rec, n, p0) { for (let i = 0; i < n; i++) {
+    const o = i * REC, p = p0 + i, ep = rec[o + 1];
     ledger.absSurf += rec[o + 18]; ledger.absVol += rec[o + 19]; ledger.lost += rec[o + 20]; ledger.rrLoss += rec[o + 21]; ledger.rrGain += rec[o + 22];
     // 관측면 통과 기록(2026-11-30 통합 규칙) — CPU 의 onCross 와 같은 집계(면 번호는 관측면 아무거나: 기록은 관측면 통과만)
     for (let j = 0; j < rec[o + 23]; j++) {
@@ -210,7 +226,7 @@ export async function runChunkGpu(gpu, { S, line, obs, G, emitters, ledSpec, N, 
     ledger.escaped += w;
     const k = ep >= 0 ? `${ep}|${rec[o + 2]}` : '-1|-1';
     if (faces.has(k)) escObs += w; else leak[k] = (leak[k] ?? 0) + w;
-  }
+  } }
   return { acc: a.acc, accAll: a.accAll, cnt: a.cnt, ledger: { ...ledger, lumEsc: a.lumEsc, obsIn: sumOf(a.accAll) }, leak, escObs, paths, ms, rw: a.rw, gpu: true };
 }
 

@@ -35,7 +35,9 @@ export function guideOf({ M, S, calc = {}, ad = {}, flux = true, checksBad = fal
   if (J === 'preview') return r('near', 'Quick 결과(대략 계산, 판정 안 함)', 'Final 계산으로 목표 통과 여부 확인', 'final');
   if (!J) return r('bad', '판정할 값이 없음', '관측면이 너무 좁은지 확인하고 다시 지정', 'obs');
   if (met) {
-    const now = `${ad.undo ? '적용 후 ' : ''}목표 통과${thin ? ' — 오차 범위 안이라 여유 적음' : ''}`;
+    const lum = calc.photometry?.lum, tL = O.targetLum;   // 균일도만 통과하고 휘도 목표에 못 미치면 저장을 권하지 않음(2026-12-16 검토)
+    if (flux && tL > 0 && Number.isFinite(lum) && lum < tL) return r('near', `${ad.undo ? '적용 후 ' : ''}균일도 통과 · 밝기 목표 미달(${Math.round(lum)} / ${Math.round(tL)} cd/m²)`, 'LED 광속·개수를 늘리거나 Milky 를 낮춤', 'flux');
+    const now = `${ad.undo ? '적용 후 ' : ''}균일도 목표 통과${thin ? ' — 오차 범위 안이라 여유 적음' : ''}`;
     if (checksBad) return r('near', now, '오른쪽 점검 경고를 눌러 위치 확인');
     return flux ? r('ok', now, '파일로 저장') : r('ok', now, 'LED 광속을 입력하면 밝기도 확인 가능', 'flux');
   }

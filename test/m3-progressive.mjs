@@ -429,6 +429,18 @@ const perPhoton = (s) => Array.from(s.sum, (v) => v / (s.photons / 25000));   //
     P.dispose(); Q.dispose();
   }
 }
+{ // 저장 결과는 칸 위치까지 같을 때만 씀(2026-12-16 넓은 면 칸 맞춤) — 칸 수만 같으면 예전 격자 값이 엉뚱한 칸에 들어감
+  const { seedToJson, seedFromJson } = await import('../src/ui/m3/progressive.js'), { adToFile, adFromFile } = await import('../src/ui/m3/autodesign-panel.js');
+  const T = fakeTimers(), P = createProgressive({ ports: [delayedPort(T)], timers: T, opts: { ...OPT, fixedChunk: false } }), GW = { ...G, cell: 0.9, w0: -0.9, wideFit: true };
+  P.restart({ ...job(40), G: GW }); await T.advance(4000); await settle();
+  const js = JSON.parse(JSON.stringify(seedToJson(P.exportSeed()))), { grid, ...old } = js; P.dispose();
+  ok(grid?.cell === 0.9 && grid.w0 === -0.9 && grid.nw === G.nw, '저장 결과에 격자 기록');
+  const open = async (seed, g) => { const t = fakeTimers(), q = delayedPort(t), Q = createProgressive({ ports: [q], timers: t, opts: { ...OPT, fixedChunk: false } }); Q.restart({ ...job(41), G: g }, () => seed); await t.advance(500); await settle(); const n = chunks(q).length; Q.dispose(); return n === 0; };
+  const viaAd = (j) => adFromFile(JSON.parse(JSON.stringify(adToFile({ result: { seed: seedFromJson(j) } }, seedToJson))), seedFromJson).result.seed;
+  ok(await open(seedFromJson(js), GW) && await open(viaAd(js), GW), '같은 격자 = 저장 값 그대로(계산·최적화 결과)');
+  ok(!(await open(seedFromJson(js), { ...GW, cell: 1, w0: -1 })), '칸 수는 같고 위치가 다르면 다시 계산');
+  ok(!(await open(seedFromJson(old), GW)) && !(await open(viaAd(old), GW)), '격자 기록 없는 예전 파일 + 새 맞춤 격자 = 다시 계산(계산·최적화 결과)');
+  ok(await open(seedFromJson(old), G), '예전 파일이라도 격자가 안 바뀐 면(좁은 면·직접 지정)은 저장 값 그대로'); }
 { // 중지 = 결과는 남고 이어서 못 함 · 다음 실행은 처음부터 계산(일시정지처럼 멈춰 있지 않음)
   const T = fakeTimers(), a = delayedPort(T), P = createProgressive({ ports: [a], timers: T, opts: OPT });
   P.restart(job(21)); await T.advance(1200); await settle();

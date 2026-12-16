@@ -149,7 +149,7 @@ function buildForm() {
   }
   $('#btn-sample-project').onclick = () => openSampleMenu();
   $('#btn-blank-project').onclick = () => openBlankProject();
-  $('#file-mech3d-start').onchange = (e) => { const f = e.target.files?.[0]; if (f && /\.(json|uds)$/i.test(f.name)) { importJson(e); return; } if (f) importMech3d(f); e.target.value = ''; };   // 시작 화면 = 프로젝트·STEP 모두
+  $('#file-project-start').onchange = $('#file-mech3d-start').onchange = (e) => { const f = e.target.files?.[0]; if (f && /\.(json|uds)$/i.test(f.name)) { importJson(e); return; } if (f) importMech3d(f); e.target.value = ''; };   // 시작 화면 = 프로젝트·STEP 모두
   $('#file-materials').onchange = (e) => { const f = e.target.files?.[0]; if (f) importMaterials(f); e.target.value = ''; };
   $('#file-mech3d').onchange = (e) => { const f = e.target.files?.[0], noSplit = nextNoSplit; nextNoSplit = false; if (f) importMech3d(f, null, { noSplit }); e.target.value = ''; };
   $('#file-led').onchange = (e) => { const f = e.target.files?.[0]; if (f) m3app.importLed(f); e.target.value = ''; };

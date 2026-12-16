@@ -4,7 +4,7 @@ import { treeNodes as treeNodes0, partBadge, renderFeatureTree as renderFeatureT
 const lightOpen = (S = {}) => ({ ...S, fold: { light: false, ...(S.fold ?? {}) } });
 const treeNodes = (M, S, ...r) => treeNodes0(M, lightOpen(S), ...r), treeHtml = (M, S, ...r) => treeHtml0(M, lightOpen(S), ...r);
 const renderFeatureTree = (el, M, S, ...r) => renderFeatureTree0(el, M, lightOpen(S), ...r);
-import { judgeText, lumCard, needText, fmtU, buildLut, NO_DATA_RGB, DEFAULT_GUIDE, smoothMap } from '../src/ui/m3/results-panel.js';
+import { judgeText, renderLumValue, lumCard, needText, fmtU, buildLut, NO_DATA_RGB, DEFAULT_GUIDE, smoothMap } from '../src/ui/m3/results-panel.js';
 import { checkLabels, statusWord, statusIcon, checkAria, isActivateKey, esc as escS } from '../src/ui/m3/status-bar.js';
 import { ramp, NO_DATA } from '../src/ui/m3/colormap.js';
 import { defaultLight, defaultObserve, defaultChecks } from '../src/engine/mech3d/defs.js';
@@ -74,6 +74,11 @@ ok(isActivateKey({ key: 'Enter' }) && isActivateKey({ key: ' ' }) && !isActivate
 ok(typeof DEFAULT_GUIDE === 'string' && DEFAULT_GUIDE.length > 0, '기본 안내 문구');
 ok(JSON.stringify(judgeText(0.85, 0.8)) === '{"cls":"ok","text":"목표 80% · 합격"}' && judgeText(0.7, 0.8).cls === 'bad' && judgeText(0.7, 0.8).text === '목표 80% · 미달 −10.0%p' && judgeText(NaN, 0.8).cls === '', '판정 문구(합격·미달·값 없음)');
 { const st = { profile: Float64Array.from([1, 0.5, NaN]) };
+  const value = {}, sub = {};
+  for (const [assumed, pass, cls] of [[true, null, 'assumed'], [false, true, 'ok'], [false, false, 'bad'], [true, null, 'assumed']]) {
+    renderLumValue(value, sub, { value: '10 cd/m²', sub: cls, assumed, pass });
+    ok(value.className.trim() === 'v ' + cls && sub.textContent === cls && value.innerHTML.includes('미확인') === assumed, '휘도 표시 전환 ' + cls);
+  }
   const rel = lumCard(st, { eff: 0.2, lum: null }, null), abs = lumCard(st, { eff: 0.2, lum: 1234.4 }, 1000), none = lumCard(st, { eff: 0.2, lum: 800 }, null);
   ok(rel.value === '75%' && rel.ratio === null && abs.value === '1234 cd/m²' && abs.pass === true && Math.abs(abs.ratio - 1.2344) < 1e-12 && none.pass === null && none.sub === '목표 없음',
     `평균 광량 카드: 상대 ${rel.value}, 절대 ${abs.value}(${abs.sub})`); }
@@ -1646,7 +1651,7 @@ done();
   const say = (c, t) => { console.log(`${c ? 'PASS' : 'FAIL'} ${t}`); if (!c) process.exitCode = 1; };
   const { readFileSync } = await import('node:fs'), rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const ix = rd('../index.html'), app = rd('../src/ui/m3/app.js'), rp = rd('../src/ui/m3/results-panel.js'), od = rd('../src/ui/m3/opt-dash.js'), css = rd('../styles.css');
-  say(/<div class="m3-right"><div id="m3-dash" class="m3-dash"><div id="m3-simdash"[^>]*><\/div><div id="m3-reshead"[^>]*><\/div><div id="m3-simplots"[^>]*><\/div><\/div><div id="m3-res"/.test(ix), '오른쪽: 보드(진행 · 판정·카드 · 추이) 다음 결과 그림');
+  say(/<div class="m3-right"><div id="m3-dash" class="m3-dash"><div id="m3-simdash"[^>]*><\/div><div id="m3-material-review" hidden>\s*<select[^>]*><\/select>\s*<button[^>]*>소재 확인<\/button>\s*<\/div><div id="m3-reshead"[^>]*><\/div><div id="m3-simplots"[^>]*><\/div><\/div><div id="m3-res"/.test(ix), '오른쪽: 보드(진행 · 판정·카드 · 추이) 다음 결과 그림');
   // 새는 빛·광경로 = 화면 맨 아래 줄 한 줄로(2026-11-22 사용자: 더 심플하게)
   say(/<div class="m3-foot"><div id="m3-guide"[^>]*><\/div><div id="m3-run"[^>]*><\/div><div id="m3-insight" class="m3-insight"><span id="m3-leakslot"><\/span><span id="m3-pathslot"><\/span><\/div><div id="m3-status"/.test(ix), '맨 아래 줄: 지금·다음 안내 | 실행 | 새는 빛 · 광경로 | 점검');
   say(/createResultsPanel\(\$\('#m3-res'\), \{[^}]*foot: \$\('#m3-leakslot'\)/.test(app) && /createSimDash\(\$\('#m3-simdash'\), \{[^}]*pathsEl: \$\('#m3-pathslot'\)/.test(app), '새는 빛·광경로를 맨 아래 칸에 그림');
@@ -1820,8 +1825,8 @@ done();
   const tiles = Object.fromEntries(OD.STAGES.map(([k]) => [k, { status: k === 'milky' ? 'run' : 'off', frac: 0.24, evals: [] }]));
   say(/진행 24\.0%/.test(OD.factorBoardHtml({ tgLen: 0.8, tgWid: 0.8, tiles }, { milky: 2 }, null)), '실행 중 카드 = 진행 % 는 그대로');
   const S = { tgLen: 0.8, tgWid: 0.8, before: {}, tiles: Object.fromEntries(OD.STAGES.map(([k]) => [k, { status: 'off', evals: [] }])), seq: [], symNote: '대칭 길이 ½ 합침 · 약 ×2 빠름(빠른 검토)', t0: 0 };
-  const mh = OD.monitorHtml(S, 13), st = mh.match(/<span class="mut od-simst"[^>]*>([^<]*)</);
-  say(st && !/대칭/.test(st[1]) && /후보 0개/.test(st[1]) && /title="[^"]*대칭 길이 ½ 합침/.test(mh), `진행 줄 = 시간 · 후보 수만, 대칭 안내는 툴팁: ${st?.[1]}`);
+  const mh = OD.monitorHtml(S, 13), st = mh.match(/<span class="mut od-simst"[^>]*>(.*?<\/span>)/);
+  say(st && !/대칭/.test(st[1]) && /탐색 후보 0개/.test(st[1]) && /title="[^"]*대칭 길이 ½ 합침/.test(mh), `진행 줄 = 시간 · 후보 수만, 대칭 안내는 툴팁: ${st?.[1]}`);
   say(!/class="od-legend/.test(OD.chartHtml()) && /title="[^"]*최고 갱신[^"]*최종 판정/.test(OD.chartHtml()), '그래프 범례 줄 → 그래프 툴팁');
   const r = { feasible: false, reason: '목표 미달', targets: { len: 0.8, wid: 0.8 }, stages: { shape: true, milky: true }, cur: { milky: 2, Ulen: 0.65, Uwid: 0.62, eff: 0.43 }, best: { milky: 3.6, Ulen: 0.75, Uwid: 0.77, eff: 0.55 }, shape: { dt: 2, h: 0, R: 0.9 } };
   const rv = AP.resultViewHtml(r, {}), more = rv.match(/<details class="rs-more"[^>]*>([\s\S]*?)<\/details>/)?.[1] ?? '';
@@ -1963,12 +1968,12 @@ done();
   say(AP.brightText(cur, best) === '밝기 ×3.9' && AP.brightText({ count: 72 }, best) === '', `밝기 비 = 효율 × LED 수: ${AP.brightText(cur, best)}`);
   const sec = AP.mechSectionSvg(cur, best);
   say(/class="rs-sec"/.test(sec) && (sec.match(/class="rs-led"/g) ?? []).length === 4 && /1열 × 72/.test(sec) && /3열 × 107/.test(sec) && /Milky 6\.50/.test(sec), `기구 단면: LED 1 + 3 · 라벨: ${(sec.match(/class="rs-led"/g) ?? []).length}`);
-  say(AP.runText({ n: 31, sec: 1080 }) === '후보 31개 시뮬레이션 · 정밀 재확인 ✓ · 18분' && AP.runText(null) === '정밀 재확인 ✓', `시뮬레이션 근거 줄: ${AP.runText({ n: 31, sec: 1080 })}`);
+  say(AP.runText({ n: 31, sec: 1080 }) === '탐색 후보 31개 · 정밀 검증 ✓ · 18분' && AP.runText(null) === '정밀 검증 ✓', `시뮬레이션 근거 줄: ${AP.runText({ n: 31, sec: 1080 })}`);
   const r = { feasible: false, reason: '목표 미달', targets: { len: 0.8, wid: 0.8 }, stages: { position: true, milky: true }, review: f, run: { n: 31, sec: 1080 },
     cur: { ...cur, Ulen: 0.505, Uwid: 0.126, thumb: t }, best: { ...best, Ulen: 0.802, Uwid: 0.496, thumb: t } };
   const h = AP.resultViewHtml(r, { hist: [{ label: 'x', Ulen: 0.8, Uwid: 0.49, eff: 0.17 }] });
   say(/class="rs-ba"/.test(h) && (h.match(/class="rs-map"/g) ?? []).length === 2 && /50\.5%/.test(h) && /80\.2%/.test(h) && /밝기 ×3\.9/.test(h), '결과 = 빛 분포 이전/이후 + 값 + 밝기');
-  say(/class="rs-sec"/.test(h) && /class="rs-impact"/.test(h) && /data-ad="pvSwap"/.test(h) && /class="rs-flow"/.test(h) && /후보 31개 시뮬레이션/.test(h), '결과 = 기구 단면 · 부품 영향 · 3D 이전↔이후 · 검토 흐름 · 근거 줄');
+  say(/class="rs-sec"/.test(h) && /class="rs-impact"/.test(h) && /data-ad="pvSwap"/.test(h) && /class="rs-flow"/.test(h) && /탐색 후보 31개/.test(h), '결과 = 기구 단면 · 부품 영향 · 3D 이전↔이후 · 검토 흐름 · 근거 줄');
   say(/폭 −30\.4%p/.test(h), '판정 옆 = 남은 차이');
   say(!/rs-fef|무엇을 바꿔서/.test(h), '결과 화면 긴 효과 표 없음');
 }

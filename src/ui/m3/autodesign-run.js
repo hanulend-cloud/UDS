@@ -3,6 +3,7 @@
 // 시간 제한(maxMs): N 에 닿거나 (경과 ≥ maxMs 이고 ≥ minN 광자·배치마다 청크 1개) 이면 새 청크를 멈추고 진행 중 청크만 마저 받음.
 //   이때 청크 크기는 Worker 마다 잰 속도로 ≈chunkMs 분량(Milky 가 높으면 광자당 비용이 ~10배 → 고정 청크면 제한이 안 먹음).
 import { essRatio } from '../../engine/mech3d/reweight.js';
+import { gridTag } from '../../engine/mech3d/tally.js';
 import { trimPaths, PATH_KEEP } from './progressive.js';
 
 const MIN_CHUNK = 1000;
@@ -95,7 +96,7 @@ export function createAdRunner({ ports, now: now0 = () => globalThis.performance
     const ledger = { emitted: 0, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 }, sf = rw ? new Float64Array(rw.milkies.length) : null, sf2 = rw ? new Float64Array(rw.milkies.length) : null;
     const bIss = new Float64Array(batches), bDone = new Float64Array(batches);
     // keepRaw = 점진 계산에 넘겨줄 원자료(광자 수를 곱한 합 · 면 전체 지도·칸 수·광경로 포함) — 화면이 최종 판정 값을 그대로 보여 주게
-    const K = keepRaw ? { batches: Array.from({ length: batches }, () => ({ acc: new Float64Array(nCell), accAll: new Float64Array(nCell), cnt: new Float64Array(nCell), n: 0, photons: 0 })), ledger: {}, leak: {}, paths: {}, nCell, photons: 0 } : null;
+    const K = keepRaw ? { batches: Array.from({ length: batches }, () => ({ acc: new Float64Array(nCell), accAll: new Float64Array(nCell), cnt: new Float64Array(nCell), n: 0, photons: 0 })), ledger: {}, leak: {}, paths: {}, nCell, grid: gridTag(job.scene.G), photons: 0 } : null;
     let n = 0, issued = 0, k = 0;
     // resume = 앞 계산의 keepRaw 원자료에 이어서: N 은 전체 광자 수, 모자란 만큼만 새로 추적. 청크 시드는 계속 늘어나 앞 광자와 겹치지 않음. 앞 결과는 복사해 그대로 둠
     if (resume && !rw && resume.nCell === nCell && resume.batches.length <= batches) {

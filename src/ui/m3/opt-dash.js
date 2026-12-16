@@ -66,6 +66,12 @@ const FB_COL = { milky: '#db2777', position: '#0d9488', shape: '#7c3aed', housin
 export function failRun(S, text, now) { closePhase(S, now); S.stopped = true; S.failed = text || '알 수 없는 오류'; S.pauseAt = null; stopTiles(S); }
 // 되돌리기·다시 실행으로 설계가 바뀌면 지난 후보 표의 '적용됨' 을 풂 — 그대로면 다시 적용할 수 없었음(2026-11-16 점검)
 export function histAfterRestore(hist, designChanged) { if (designChanged) for (const x of hist ?? []) x.applied = false; }
+// 후보 수 기준(순수, 2026-12-16 검토 — 진행 창과 결과 창이 1개씩 달랐음): n = 탐색에서 실제로 계산한 후보. 실패 · 어림값(계산 안 함) · 정밀 검증은 따로 셈
+export function seqCounts(seq) {
+  const c = { n: 0, failed: 0, est: 0, verified: 0 };
+  for (const e of seq ?? []) { if (e.vf) c.verified++; else if (e.ok === false) c.failed++; else if (e.est) c.est++; else c.n++; }
+  return c;
+}
 export function stopTiles(S) { for (const t of Object.values(S?.tiles ?? {})) if (t.status === 'run' || t.status === 'wait') t.status = 'stop'; }
 // 항목 카드 한 줄 설명 — 무엇을 어디까지 바꾸는지(2026-11-12 평가)
 export const FB_DESC = { position: 'LED 개수·간격·폭 위치·높이를 바꿈 — 부품과 겹치는 안은 뺌', shape: '광경로 위 부품의 입광면 모양을 바꿈 — 최소 살두께는 지킴', milky: '확산도(Milky)를 0~10 안에서 찾음 — 10 = 빛 50% 가림(최대) · 5 = 25% 가림' };   // 눈금 A(2026-11-20)
@@ -268,7 +274,7 @@ export function monitorParts(S, sec = 0, { chart = true } = {}) {
   const effD = Number.isFinite(effB) && Number.isFinite(eff0) && Math.abs(effB - eff0) >= 0.0005 ? ` → ${effB > eff0 ? '▲' : '▼'}${fmtDp(Math.abs(effB - eff0)).slice(1)}` : '';
   const effK = `<span class="om-ue" title="광 효율${Number.isFinite(effB) && Number.isFinite(eff0) ? ` · 시작 ${pc(eff0)}${effD}` : Number.isFinite(eff0) ? ' · 시작값(후보가 나오면 대략값)' : ''}">효율 ${Number.isFinite(effB) ? `${Number.isFinite(effR) ? '≈' : ''}${pc(effB)}` : Number.isFinite(eff0) ? pc(eff0) : '–'}</span>`;
   const mmss = (t) => `${String((t / 60) | 0).padStart(2, '0')}:${String(t % 60 | 0).padStart(2, '0')}`;
-  const nEval = (S.seq ?? []).filter((e) => !e.vf).length;
+  const nC = seqCounts(S.seq), nTip = `탐색 후보 ${nC.n}개${nC.failed ? ` · 계산 실패 ${nC.failed}` : ''}${nC.est ? ` · 어림값 ${nC.est}` : ''}${nC.verified ? ` · 정밀 검증 ${nC.verified}회` : ''}`;
   const fin = S.final, cur = fin ?? better, J = fin ? judgeStats(fin, { targetLen: tl, targetWid: tw }) : {}, uTxt = (l, v, t, j) => `${l} <b>${fmtJudge(v)}</b>${Number.isFinite(v) && Number.isFinite(t) ? ` (목표 ${fmtTg(t)} ${j === 'near' ? '<span class="od-near">근처</span>' : v + 1e-9 >= t ? '<span class="od-ok">통과</span>' : '<span class="od-bad">미달</span>'})` : ''}`;
   const uLine = cur ? `${uTxt('길이 균일도', cur.Ulen, tl, J.len)}, ${uTxt('폭 균일도', cur.Uwid, tw, J.wid)}` : '';
   const doing = S.note || (S.cur ? S.tiles[S.cur].text : '') || '준비하는 중';
@@ -281,7 +287,7 @@ export function monitorParts(S, sec = 0, { chart = true } = {}) {
   const est = busy && !fin0 && !!cur, kt = busy && !fin0 ? ' title="큰 숫자 = 지금까지 최고(빠른 계산 대략값 · 길이·폭 중 목표에 더 모자란 쪽 기준) — 끝나면 정밀 재계산 값으로 조금 바뀔 수 있음"' : '';
   // 균일도 = 그래프 아래(그래프를 읽고 바로 값 확인, 2026-11-13 사용자)
   const kpiH = `<div class="om-ct"><b>진행</b><span class="om-uh"${kt}>${kpi('길이 균일도', tl, cur?.Ulen ?? b0.Ulen, b0.Ulen, lastE?.Ulen, est, 'om-u1')}<i class="om-sl">/</i>${kpi('폭 균일도', tw, cur?.Uwid ?? b0.Uwid, b0.Uwid, lastE?.Uwid, est, 'om-u2')}${effK}</span></div>`;
-  return { main: `<div class="od-pct om-pct"><b>${pct}%</b><div class="od-bar od-bar-big" role="progressbar" aria-label="기구 최적화 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><span class="mut od-simst"${S.symNote ? ` title="${esc(S.symNote)}"` : ''}>${busy ? `${S.pauseAt ? '일시정지' : '진행'} ${mmss(sec)}` : S.failed ? '실패' : S.stopped ? '중지됨' : `끝남 ${mmss((S.endSec ?? sec))}`} · 후보 ${nEval}개</span></div>
+  return { main: `<div class="od-pct om-pct"><b>${pct}%</b><div class="od-bar od-bar-big" role="progressbar" aria-label="기구 최적화 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><span class="mut od-simst"${S.symNote ? ` title="${esc(S.symNote)}"` : ''}>${busy ? `${S.pauseAt ? '일시정지' : '진행'} ${mmss(sec)}` : S.failed ? '실패' : S.stopped ? '중지됨' : `끝남 ${mmss((S.endSec ?? sec))}`} · <span title="${nTip}">탐색 후보 ${nC.n}개</span>${busy && S.dev ? ` · ${esc(S.dev)}` : ''}</span></div>
     <div class="om-steps">${steps.join('<i class="om-ar">→</i>')}</div>
     <div class="om-say">${say}</div>
     ${chart ? kpiH + chartHtml() : ''}`, kpi: chart ? '' : kpiH };
@@ -429,6 +435,7 @@ export function createOptDash(el, h = {}) {
   render(); renderBoard();
   function stop() { if (S) { closePhase(S, S.pauseAt ?? performance.now()); S.stopped = true; S.pauseAt = null; stopTiles(S); draw(); } }
   function fail(text) { if (S && S.ended == null && !S.stopped) { failRun(S, text, S.pauseAt ?? performance.now()); draw(); } }
+  function setDev(t) { if (S && S.dev !== t) { S.dev = t; draw(); } }   // 지금 계산 장치(GPU · CPU)
   function setSym(t) { if (S) { S.symNote = t; draw(); } }   // 대칭 합치기 안내(빠른 검토)
   function setPartial(P) { if (S) { S.partial = P; draw(); } }   // 중지 뒤 끝난 항목까지 반영한 안(정밀 판정 단추)
   // 일시정지한 시간은 걸린 시간에서 뺌
@@ -439,8 +446,8 @@ export function createOptDash(el, h = {}) {
   // 단계별 최고(실제 계산값) — 결과 화면의 항목별 효과
   function stageBests() { if (!S) return null; const o = {}; for (const [k] of STAGES) { const t = S.tiles[k]; if (t.status !== 'off') { const e = stageBest(t, S.tgLen, S.tgWid); if (e && !e.est) o[k] = { Ulen: e.Ulen, Uwid: e.Uwid }; } } return o; }
   const hasRun = () => !!S;
-  function summary() { if (!S) return null; return { n: S.seq.filter((e) => e.ok !== false && !e.est).length, sec: Math.round(S.endSec ?? (performance.now() - S.t0) / 1000) }; }   // 결과 화면 근거 줄(후보 수 · 걸린 시간)
-  return { summary, setSym, stageBests, hasRun, reset, addStages, progress, evals, finish, stop, fail, setPartial, setPaused, refresh, clear };
+  function summary() { if (!S) return null; let b = null; for (const e of S.seq) if (!e.vf && !e.est && e.ok !== false && Number.isFinite(e.Ulen) && (!b || scoreOf(e, S.tgLen, S.tgWid) > scoreOf(b, S.tgLen, S.tgWid))) b = e; return { n: seqCounts(S.seq).n, exp: b && { Ulen: b.Ulen, Uwid: b.Uwid }, sec: Math.round(S.endSec ?? (performance.now() - S.t0) / 1000) }; }   // 결과 화면 근거 줄(후보 수 · 걸린 시간)
+  return { summary, setDev, setSym, stageBests, hasRun, reset, addStages, progress, evals, finish, stop, fail, setPartial, setPaused, refresh, clear };
 }
 
 // 광경로 순위(순수) — paths = { 'R:2>1': 가중 합 } → [{ parts:[번호], refl, share }] 비중 큰 순(기구 부품만, 같은 경로 합침)

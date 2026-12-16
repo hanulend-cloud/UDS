@@ -1,6 +1,6 @@
 {
- "version": "examples-2026-12-15",
- "about": "모니터 스탠드 로고 조명 — 하우징 백색 85% · 흑색 앞판(반사 5%) · 로고 Λ 확산 인서트 Milky 2 PC(획 폭 약 3.7 mm) · LED 4개 Λ 따라 같은 간격 · 목표 0.80/0.80",
+ "version": "examples-2026-12-16",
+ "about": "모니터 스탠드 로고 조명 — 하우징 백색 85% · 흑색 앞판(반사 5%) · 로고 Λ 확산 인서트 두께 3 mm · Milky 0.68 PC(획 폭 약 3.7 mm) · LED 12개 Λ 따라 같은 피치 4.7 mm · 목표 0.80/0.80 (2026-12-16 기구 최적화 결과를 기본 설계로)",
  "mech": "examples/monitor-stand-logo/monitor-stand-logo.stp",
  "led": null,
  "theme": "dark",
@@ -78,11 +78,11 @@
    {
     "id": 3,
     "name": "로고 인서트",
-    "volume": 288.75000000002797,
+    "volume": 577.5000000000559,
     "material": {
      "kind": "milky",
      "dbId": "",
-     "milky": 2,
+     "milky": 0.68,
      "resin": "PC"
     },
     "finish": {
@@ -92,12 +92,12 @@
     "size": [
      40,
      22,
-     1.5
+     3
     ],
     "matFirst": {
      "kind": "milky",
      "dbId": "",
-     "milky": 2,
+     "milky": 0.68,
      "resin": "PC"
     }
    },
@@ -144,7 +144,7 @@
    {
     "id": 6,
     "name": "LED 3",
-    "volume": 12.899999999999991,
+    "volume": 12.9,
     "material": {
      "kind": "opaque"
     },
@@ -155,7 +155,7 @@
     "faceFinish": {},
     "size": [
      3,
-     2.9999990463256836,
+     3,
      1.7000000476837158
     ],
     "role": "light",
@@ -164,7 +164,7 @@
    {
     "id": 7,
     "name": "LED 4",
-    "volume": 12.899999999999984,
+    "volume": 12.9,
     "material": {
      "kind": "opaque"
     },
@@ -174,12 +174,172 @@
     },
     "faceFinish": {},
     "size": [
-     2.9999990463256836,
-     2.9999990463256836,
+     3,
+     3,
      1.7000000476837158
     ],
     "role": "light",
     "nameOrig": "부품 8"
+   },
+   {
+    "id": 8,
+    "name": "LED 5",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 9"
+   },
+   {
+    "id": 9,
+    "name": "LED 6",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 10"
+   },
+   {
+    "id": 10,
+    "name": "LED 7",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 11"
+   },
+   {
+    "id": 11,
+    "name": "LED 8",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 12"
+   },
+   {
+    "id": 12,
+    "name": "LED 9",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 13"
+   },
+   {
+    "id": 13,
+    "name": "LED 10",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 14"
+   },
+   {
+    "id": 14,
+    "name": "LED 11",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 15"
+   },
+   {
+    "id": 15,
+    "name": "LED 12",
+    "volume": 12.9,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3,
+     3,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 16"
    }
   ],
   "contacts": [
@@ -220,7 +380,7 @@
     "faceA": 8,
     "b": 3,
     "faceB": 2,
-    "area": 33.44865468146665,
+    "area": 33.448654681466635,
     "mode": "contact"
    },
    {
@@ -268,7 +428,7 @@
     "faceA": 5,
     "b": 6,
     "faceB": 4,
-    "area": 8.99999713897705,
+    "area": 9,
     "mode": "contact"
    },
    {
@@ -276,7 +436,71 @@
     "faceA": 5,
     "b": 7,
     "faceB": 4,
-    "area": 8.999994277954997,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 8,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 9,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 10,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 11,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 12,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 13,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 14,
+    "faceB": 4,
+    "area": 9,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 5,
+    "b": 15,
+    "faceB": 4,
+    "area": 9,
     "mode": "contact"
    }
   ],
@@ -293,7 +517,7 @@
     "intensityCd": 0
    },
    "step": {
-    "name": "monitor-stand-logo · 도면 광원 4개",
+    "name": "monitor-stand-logo · 도면 광원 12개",
     "offset": [
      0,
      0,
@@ -312,7 +536,15 @@
      0,
      1,
      2,
-     3
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11
     ],
     "excluded": [],
     "pcb": -1,
@@ -321,8 +553,8 @@
       "part": 0,
       "face": 10,
       "pos": [
-       34.380001068115234,
-       24.440000534057617,
+       42.11,
+       17.42,
        4.5
       ],
       "axis": [
@@ -341,8 +573,8 @@
       "part": 1,
       "face": 10,
       "pos": [
-       25.6299991607666,
-       24.440000534057617,
+       17.89,
+       17.42,
        4.5
       ],
       "axis": [
@@ -361,8 +593,8 @@
       "part": 2,
       "face": 10,
       "pos": [
-       43.130001068115234,
-       14.8100004196167,
+       38.97,
+       20.88,
        4.5
       ],
       "axis": [
@@ -381,8 +613,168 @@
       "part": 3,
       "face": 10,
       "pos": [
-       16.8799991607666,
-       14.8100004196167,
+       35.82,
+       24.35,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 4,
+      "face": 10,
+      "pos": [
+       48.73,
+       11.66,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 5,
+      "face": 10,
+      "pos": [
+       11.27,
+       11.66,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 6,
+      "face": 10,
+      "pos": [
+       45.27,
+       13.95,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 7,
+      "face": 10,
+      "pos": [
+       14.73,
+       13.95,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 8,
+      "face": 10,
+      "pos": [
+       21.03,
+       20.88,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 9,
+      "face": 10,
+      "pos": [
+       24.18,
+       24.35,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 10,
+      "face": 10,
+      "pos": [
+       27.36,
+       27.85,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1,
+       1
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 11,
+      "face": 10,
+      "pos": [
+       32.64,
+       27.85,
        4.5
       ],
       "axis": [
@@ -402,7 +794,15 @@
      4,
      5,
      6,
-     7
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15
     ]
    },
    "manual": {

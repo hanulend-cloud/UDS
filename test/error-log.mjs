@@ -11,6 +11,10 @@ const mem = (init = {}) => { const d = { ...init }; return { getItem: (k) => d[k
   ok(t('계산 Worker 오류: 모듈을 불러오지 못함').title.includes('파일') && /run\.bat/.test(t('파일을 불러오지 못함: main.js').todo), '파일 못 받음 = 서버 확인 안내');
   ok(t('Array buffer allocation failed').title === '메모리 부족' && t('기구 최적화 실패: 장면이 바뀜').title === '기구 최적화 실패' && t('계산 실패: x').title === '광분포 계산 실패', '메모리 · 최적화 · 계산');
   ok(t('x is not a function').title === '프로그램 오류' && t('').level === 'error', '모르는 오류 = 프로그램 오류');
+  // 2026-12-16 검토 §2 — 버퍼·메모리 오류를 '드라이버가 멈춤' 으로 단정하지 않음
+  const bf = t("Failed to execute 'mapAsync' on 'GPUBuffer': [Invalid Buffer (unlabeled)] is invalid due to a previous error."), al = t('GPU 버퍼를 만들지 못함(GPU 메모리 부족) — 광선 묶음'), dv = t('GPU 장치를 잃음 (unknown: DXGI)'), et = t('GPU 계산 오류 — 최초 오류: x'), sh = t('GPU 버퍼를 만들지 못함(장치 오류) — x → 묶음을 1,024개로 줄여 GPU 로 계속');
+  ok(bf.title === al.title && /버퍼/.test(al.title) && al.title !== dv.title && /드라이버/.test(dv.title) && et.title !== dv.title && et.title !== al.title && [bf, al, dv, et, sh].every((x) => x.level === 'warn'), `GPU 오류 원인별 설명: ${al.title} / ${dv.title} / ${et.title}`);
+  ok(/줄여/.test(sh.title), `묶음 줄임 = GPU 로 계속: ${sh.title}`);
   ok(isNoise('ResizeObserver loop completed') && isNoise('기구 최적화 중지') && !isNoise('GPU 장치를 잃음'), '무해한 것은 알리지 않음');
 }
 { // 기록: 반복 묶기 · 새로고침 뒤 남음 · 상황 · 지우기
@@ -53,6 +57,12 @@ const mem = (init = {}) => { const d = { ...init }; return { getItem: (k) => d[k
   const g = stallCause([{ startTime: 0, duration: 9000, scripts: [{ duration: 400, invoker: 'FrameRequestCallback', sourceFunctionName: '', sourceURL: 'http://x/src/ui/m3/viewer.js', sourceCharPosition: 5 }] }]);
   ok(g.includes('스크립트 밖 8.6초') && g.includes('(이름 없음) (viewer.js:5)'), `스크립트가 아니면 그리기·GPU 대기로 표시: ${g}`);
   ok(stallCause([]) === '' && stallCause(null) === '' && stallCause([{ startTime: 0, duration: 300, scripts: [] }]) === '', '기록이 없거나 짧은 프레임뿐이면 빈 문구');
+}
+{ // 복구 상태를 그 오류 기록에 덧붙임(2026-12-16)
+  const L = createErrorLog({ now: () => 1e6, context: () => 'c' });
+  L.report('GPU', 'GPU 장치를 잃음'); L.report('저장', '저장 실패');
+  ok(L.note('GPU', 'GPU 다시 켜기 1/3 성공') === true && /이후: .*1\/3 성공/.test(L.text()) && L.list()[1].after.length === 1 && !L.list()[0].after, '복구 결과가 GPU 기록에만 남음');
+  ok(L.note('없음', 'x') === false, '해당 기록이 없으면 무시');
 }
 { // 늦은 Worker 하나만 뺌(2026-11-18) — 경고(계산은 계속). GPU 낱말이 있어도 'GPU 드라이버 멈춤' 이 아님
   const x = explainError('계산 Worker 늦어 뺌 — GPU Worker · 청크 9.0만 광선 · 30초 안에 답 없음 · 그동안 3D 화면 조작 12.3초');
