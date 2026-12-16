@@ -372,7 +372,7 @@ export function smoothAccs(G, accs, obs) {
 // 묶음이 3개 미만이면 보정하지 않음(그대로 값)
 export function tallyStats(G, accs, obs, cnts = null) {
   accs = smoothAccs(G, accs, obs);
-  const B = accs.length, nCell = G.ns * G.nw, { ns, nw, ds, area, valid } = G;
+  const B = accs.length, nCell = G.ns * G.nw, { ns, nw, ds, area, valid, full } = G;   // full = 칸이 가득 찼을 때 면적(대칭으로 접은 격자만, foldPlan) — 없으면 ds × cell
   let nValid = 0; for (let k = 0; k < nCell; k++) if (valid[k]) nValid++;
   const empty = { empty: true, profile: new Float64Array(ns).fill(NaN), map: new Float64Array(nCell), Ulen: 0, seLen: null, Uwid: null, seWid: null, sWorst: null, passLen: false, passWid: false, counted: 0, nbar: 0, relNoise: null, noiseWarn: true, win: null };
   if (nValid === 0) return empty;
@@ -392,8 +392,8 @@ export function tallyStats(G, accs, obs, cnts = null) {
     wins.forEach(([s0, s1], wi) => {
       const col = [], all = [];
       for (let j = 0; j < nw; j++) {
-        let s = 0, ar = 0; for (let i = s0; i < s1; i++) { const k = (i % ns) * nw + j; if (valid[k]) { s += a[k]; ar += area[k]; } }   // 쓰는 칸만(2026-12-16) — 안 쓰는 칸은 평활에서 빛이 0 이라 면적만 세면 폭이 낮게 나옴
-        if (ar >= 0.5 * (s1 - s0) * ds * G.cell) { col.push(s / ar); all.push(s / ar); } else all.push(NaN);
+        let s = 0, ar = 0, fu = 0; for (let i = s0; i < s1; i++) { const k = (i % ns) * nw + j; if (full) fu += full[k]; if (valid[k]) { s += a[k]; ar += area[k]; } }   // 쓰는 칸만(2026-12-16) — 안 쓰는 칸은 평활에서 빛이 0 이라 면적만 세면 폭이 낮게 나옴
+        if (ar >= 0.5 * (full ? fu : (s1 - s0) * ds * G.cell)) { col.push(s / ar); all.push(s / ar); } else all.push(NaN);
       }
       cols.push(all);
       if (col.length < 2) return;

@@ -51,6 +51,21 @@ const field = (G, f, B, noise) => Array.from({ length: B }, () => { const a = ne
   ok(st.sym?.factor === 4 && !st.sym.off, `결과에 대칭 표시: ${JSON.stringify(st.sym)}`);
   ok(asymCheck(foldPlan(G, sym), G, accs).ok, '대칭 도면은 결과 검사 통과');
 }
+{ // 폭 가장자리 칸 인정 기준 = 접기 전 칸 면적의 50%(2026-12-16 사용자) — 접으면 면적이 2~4배로 합쳐져 예전엔 25%·12.5% 만 걸친 칸도 폭 판정에 들어갔음
+  const dim = (nw) => (i, j) => (j === 0 || j === nw - 1 ? 0.5 : 1), part = (rows) => (i, j) => (j > 0 && j < 9) || rows.includes(i % 5);
+  for (const [name, sym] of [['길이 ½', { len: true, wid: false, rot: 0 }], ['폭 ½', { len: false, wid: true, rot: 0 }], ['길이·폭 ½', { len: true, wid: true, rot: 0 }]]) {
+    const G4 = grid(60, 10, { mask: part([1, 3]) }), G6 = grid(60, 10, { mask: part([1, 2, 3]) });   // 창(5줄) 안 40% · 60% 만 걸친 가장자리 열(어두움)
+    const r4 = [tallyStats(G4, field(G4, dim(10), 8, 0), obs).Uwid, symStats(G4, field(G4, dim(10), 8, 0), obs, null, { ...sym }).Uwid], r6 = [tallyStats(G6, field(G6, dim(10), 8, 0), obs).Uwid, symStats(G6, field(G6, dim(10), 8, 0), obs, null, { ...sym }).Uwid];
+    ok(r4.every((u) => Math.abs(u - 1) < 1e-9), `${name}: 40% 걸친 열은 접어도 뺌 — 전체 ${r4[0].toFixed(3)} · 접음 ${r4[1].toFixed(3)}`);
+    ok(r6.every((u) => Math.abs(u - 0.5) < 1e-9), `${name}: 60% 걸친 열은 접어도 넣음 — 전체 ${r6[0].toFixed(3)} · 접음 ${r6[1].toFixed(3)}`);
+  }
+  for (const [ns, rot] of [[60, 12], [151, 39]]) {   // 링: 줄이 나뉘는 경우 · 간격 안 위치로 묶는 경우(묶음마다 줄 수가 다름)
+    const G = grid(ns, 10, { closed: true, mask: part([1, 3]) }), u = symStats(G, field(G, dim(10), 8, 0), obs, null, { len: false, wid: false, rot }).Uwid;
+    ok(Math.abs(u - 1) < 1e-9, `회전 1/${rot}(칸 ${ns}): 40% 걸친 열은 뺌 — ${u.toFixed(3)}`);
+  }
+  const Go = grid(61, 5), mid = symStats(Go, field(Go, (i, j) => (j === 2 ? 0.5 : 1), 8, 0), obs, null, { len: true, wid: true, rot: 0 }).Uwid;
+  ok(Math.abs(mid - 0.5) < 1e-9, `짝 없는 가운데 열(칸 수 홀수)은 그대로 들어감 — ${mid.toFixed(3)}`);
+}
 { // 비대칭 결과 → 합치기 끔(이유 표시, 한번 끄면 그 작업 동안 유지)
   const G = grid(60, 10), f = (i) => 1 - 0.5 * Math.exp(-i / 5);   // 왼쪽 끝만 어두움
   const sym = { len: true, wid: false, rot: 0 }, accs = field(G, f, 8, 0.03), st = symStats(G, accs, obs, null, sym);

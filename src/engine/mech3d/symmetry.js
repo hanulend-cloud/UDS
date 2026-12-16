@@ -81,9 +81,9 @@ export function foldPlan(G, sym) {
   for (let i = 0; i < ns; i++) rowOf[i] = rot ? (exact ? i % nsF : Math.floor(((((i + 0.5) * ds) % Pr) / Pr) * nsF) % nsF) : len ? Math.min(i, ns - 1 - i) : i;
   for (let j = 0; j < nw; j++) colOf[j] = wid ? Math.min(j, nw - 1 - j) : j;
   const r = (i) => rowOf[i], c = (j) => colOf[j];
-  const idx = new Int32Array(ns * nw), valid = new Uint8Array(nsF * nwF), area = new Float64Array(nsF * nwF);
+  const idx = new Int32Array(ns * nw), valid = new Uint8Array(nsF * nwF), area = new Float64Array(nsF * nwF), full = new Float64Array(nsF * nwF);   // full = 합친 칸들이 가득 찼을 때 면적 — 폭 판정의 50% 기준을 접기 전과 같게(2026-12-16 사용자)
   for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) {
-    const k = i * nw + j, kf = rowOf[i] * nwF + colOf[j]; idx[k] = kf;
+    const k = i * nw + j, kf = rowOf[i] * nwF + colOf[j]; idx[k] = kf; full[kf] += ds * G.cell;
     if (G.valid[k]) { valid[kf] = 1; area[kf] += G.area[k]; }
   }
   const factor = (rot || (len ? 2 : 1)) * (wid ? 2 : 1);
@@ -91,7 +91,7 @@ export function foldPlan(G, sym) {
   // (실측 평판 1열: 길이·폭 거울 ×4 합침 → 광선 466만 → 219만, ×2.1). 회전 = 묶음 하나에 든 줄 수
   const rowF = rot ? Math.floor(ns / nsF) : len ? 2 : 1, speed = Math.min(rowF, factor);
   const label = rot ? `회전 1/${rot}${wid ? ' · 폭 ½' : ''}` : [len ? '길이 ½' : '', wid ? '폭 ½' : ''].filter(Boolean).join(' · ');
-  const g = { ...G, ns: nsF, nw: nwF, ds: rot ? Pr / nsF : ds, L: rot ? Pr : nsF * ds, valid, area, closed: rot ? true : len ? false : G.closed, validAll: undefined, areaAll: undefined };
+  const g = { ...G, ns: nsF, nw: nwF, ds: rot ? Pr / nsF : ds, L: rot ? Pr : nsF * ds, valid, area, full, closed: rot ? true : len ? false : G.closed, validAll: undefined, areaAll: undefined };
   return { G: g, r, c, rowOf, colOf, idx, factor, speed, label };
 }
 // 칸 값 합치기(유효 칸만) — 접은 격자 크기
