@@ -459,6 +459,45 @@ export function windowProfile(G, a, s0, s1) {
   }
   return out;
 }
+// 고화질(0.5 mm)에서 폭이 더 낮을지 어림(2026-12-16 사용자, 안내 전용 — 판정 값은 그대로) — 칸보다 좁은 밝은 띠·어두운 띠는 칸 평균과 평활에 묻혀
+// 저·중화질 폭이 높게 나옴(라이트바 실측: 가장자리 1 mm 띠 +40% → 저 87 / 중 82 / 고 76%).
+// 평활 전 폭 칸 값을 빛의 양을 지키는 2차식으로 0.5 mm 칸으로 나눈 뒤 같은 평활을 걸어 비교. 한 칸만 튄 노이즈와 가르려고 묶음 하나씩 빼고 잰 오차의 2배를 더 넘을 때만
+export const FINE_DROP = 0.03, FINE_SE = 2;
+// 칸 평균 → r 등분 칸 평균. 이웃 세 칸의 평균을 모두 맞추는 2차식(끝 칸은 안쪽 세 칸). cov = 칸이 면에 걸친 비율 — 끝 칸은 안쪽부터 걸친 만큼만(나머지 NaN)
+// 세 칸이 한 방향으로 밝아지거나 어두워질 때만 — 오목·볼록한 칸은 얼마나 깊은지 알 수 없어 칸 값 그대로(로고 4 mm 폭: 실제 88.9 를 77.8% 로 어림했음)
+export function widthFineOf(v, r, cov = null) {
+  const n = v.length, out = new Float64Array(n * r).fill(NaN);
+  for (let a = 0; a < n;) {
+    if (!Number.isFinite(v[a])) { a++; continue; }
+    let b = a; while (b < n && Number.isFinite(v[b])) b++;
+    const cv = (j) => Math.max(1, Math.round(Math.min(1, cov?.[j] ?? 1) * r)) / r, lo = (j) => (j === a && b - a > 1 ? j + 1 - cv(j) : j), hi = (j) => (j === b - 1 && j > a ? j + cv(j) : j + 1);
+    for (let j = a; j < b; j++) {
+      const m = Math.min(b - 2, Math.max(a + 1, j)), quad = b - a >= 3 && (v[m] - v[m - 1]) * (v[m + 1] - v[m]) > 0;
+      // 쌓은 빛 F(x)를 네 경계에서 맞춘 3차식 → 작은 칸 평균 = F 차이 ÷ 폭
+      const X = quad ? [lo(m - 1), m, m + 1, hi(m + 1)] : null, Y = quad ? [0, 0, 0, 0] : null; if (quad) for (let i = 0; i < 3; i++) Y[i + 1] = Y[i] + v[m - 1 + i] * (X[i + 1] - X[i]);
+      const F = (x) => { let s = 0; for (let i = 0; i < 4; i++) { let t = Y[i]; for (let q = 0; q < 4; q++) if (q !== i) t *= (x - X[q]) / (X[i] - X[q]); s += t; } return s; };
+      for (let q = 0; q < r; q++) { const x0 = j + q / r, x1 = j + (q + 1) / r; if (x0 < lo(j) - 1e-9 || x1 > hi(j) + 1e-9) continue; out[j * r + q] = quad ? (F(x1) - F(x0)) * r : v[j]; }
+    }
+    a = b;
+  }
+  return out;
+}
+const smoothCol = (v, K) => (!K ? v : Array.from(v, (x, j) => { if (!Number.isFinite(x)) return NaN; let s = 0, w = 0; for (let d = -1; d <= 1; d++) if (Number.isFinite(v[j + d])) { s += K[d + 1] * v[j + d]; w += K[d + 1]; } return s / w; }));
+// accs = 평활·대칭 합치기 전 묶음, st = 그 판정 결과. 반환 null(안내 없음) | { U 고화질 어림, drop 낮아지는 폭, se }
+export function fineWidth(G, accs, obs, st) {
+  const r = Math.round(G.cell / GRID_QUALITY.high.cell), B = accs.length;
+  if (r < 2 || B < 3 || !st || st.empty || st.preview || st.narrow || !Number.isFinite(st.Uwid) || !(st.relNoise <= 0.05) || uVerdict(st.Uwid, obs?.targetWid, st.seWid, st.relNoise) === 'bad') return null;   // 이미 뚜렷한 미달 = 화질과 무관하게 고칠 설계
+  const K = SMOOTH_K[obs?.smooth], wins = widthWindows(G), span = [{ a: wins[0].a, b: wins.at(-1).b }];
+  const covOf = (w) => { const rows = rowShare(w.a / G.ds, w.b / G.ds, G.ns), o = new Float64Array(G.nw); let fu = 0; for (const [, f] of rows) fu += f * G.ds * G.cell; for (let j = 0; j < G.nw; j++) { for (const [i, f] of rows) { const k = i * G.nw + j; if (G.valid[k]) o[j] += f * G.area[k]; } o[j] /= fu; } return o; };   // 폭 칸마다 면에 걸친 비율
+  const test = (ws) => {
+    const cov = ws.map(covOf), raw = accs.map((a) => ws.map((w) => windowProfile(G, a, w.a / G.ds, w.b / G.ds))), now = perWindowRel(raw.map((c) => c.map((v) => Array.from(smoothCol(v, K))))), fine = perWindowRel(raw.map((c) => c.map((v, wi) => Array.from(smoothCol(widthFineOf(v, r, cov[wi]), K)))));
+    const est = (skip) => { const f = (x) => widthEst(skip < 0 ? x : x.filter((_, b) => b !== skip))?.U; return f(now) - f(fine); };
+    const drop = est(-1); if (!(drop >= FINE_DROP)) return null;
+    const jk = accs.map((_, b) => est(b)), jm = jk.reduce((x, y) => x + y, 0) / B, se = Math.sqrt(((B - 1) / B) * jk.reduce((x, y) => x + (y - jm) ** 2, 0));
+    return drop >= FINE_DROP + FINE_SE * se ? { U: Math.max(0, st.Uwid - drop), drop, se } : null;
+  };
+  return test(span) ?? (wins.length > 1 ? test(wins) : null);   // 길이 전체 평균(노이즈 작음 — 띠가 길게 이어진 면)이 먼저, 없으면 구간별(한 곳만 튀는 면)
+}
 
 // ---- 빠른 검토의 목표 달성 가능성(2026-11-15 사용자: 유력 75% · 가능성 있음 30%) ----
 // 가능성 = 방향별 Φ((값 − 목표) ÷ 오차) 중 낮은 쪽. 오차(seLen·seWid = 묶음 간 편차)를 모르면 통과 1 · 미달 0

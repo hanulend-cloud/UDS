@@ -2,7 +2,7 @@
 // 도면을 자르지 않고, 대칭인 관측 칸의 값을 합친다(접기) — 칸마다 광선이 대칭 수만큼 늘어 같은 노이즈에 일찍 닿음.
 // 쓰는 곳 = 최적화 빠른 검토 · 광분포 시뮬레이션. 최종 판정(정밀 검증)은 쓰지 않음(판정 숫자 그대로).
 // 대칭 확인: 계산 전 = LED 위치·방향 · 관측면 칸(detectSym), 계산 중 = 짝 칸 차이가 노이즈보다 큰지(asymCheck) — 크면 끄고 이유 표시.
-import { tallyStats, smoothAccs, widthWindows, rowShare } from './tally.js';
+import { tallyStats, fineWidth, smoothAccs, widthWindows, rowShare } from './tally.js';
 
 export const SYM_TOL = { pos: 0.25, rotPos: 0.05, dir: 0.035, area: 0.05 };   // LED 위치 mm · 링 회전 LED 위치 mm(간격이 정확히 같을 때만 — 5.75/6.00 mm 섞인 링을 합치면 길이 +9%p, 2026-11-17) · 방향 성분(≈2°) · 칸 면적 비
 
@@ -148,6 +148,12 @@ export function symStats(G, accs, obs, cnts = null, sym = null) {
   for (let i = 0; i < G.ns; i++) profile[i] = st.profile[P.r(i)];
   for (let k = 0; k < map.length; k++) if (G.valid[k]) map[k] = st.map[P.idx[k]];
   return { ...st, profile, map, sym: { label: P.label, factor: P.factor, speed: P.speed, off: '' } };
+}
+// 저·중화질 폭 안내(2026-12-16, tally.js fineWidth) — 판정이 대칭 합치기였으면 짝 칸 평균을 펼친 묶음으로 봐서 노이즈를 같은 만큼 줄임. accs = 평활 전 원래 묶음
+export function symFineWidth(G, accs, obs, st, sym = null) {
+  if (!(st?.sym?.factor > 1) || !sym) return fineWidth(G, accs, obs, st);
+  const P = foldPlan(G, sym);
+  return fineWidth(G, accs.map((a) => { const f = foldArr(P, a, G), o = new Float64Array(a.length); for (let k = 0; k < o.length; k++) if (G.valid[k]) { const A = P.G.area[P.idx[k]]; o[k] = A > 0 ? (f[P.idx[k]] / A) * G.area[k] : 0; } return o; }), obs, st);
 }
 // 화면용 면 전체 지도(validAll·areaAll)도 짝 칸 평균으로 — sum = 묶음 합(칸별), B = 묶음 수. 반환 = 칸 밝기(합 ÷ B ÷ 면적), 짝 칸 같은 값
 export function symMapAll(G, sum, B, sym) {

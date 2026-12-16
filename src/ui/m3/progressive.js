@@ -5,7 +5,7 @@
 // 청크 크기: 기본은 적응형 — 포트마다 minChunk 로 시작해 잰 속도로 다음 청크를 ≈chunkMs 분량으로(minChunk~maxChunk).
 //   fixedChunk: true 면 chunkN 고정(runJob 과 비트 일치 시험용).
 import { judgeNoise, LUM_CONE, JUDGE_MS, smoothAccs, gridTag, sameGrid } from '../../engine/mech3d/tally.js';
-import { symStats, symMapAll } from '../../engine/mech3d/symmetry.js';
+import { symStats, symMapAll, symFineWidth } from '../../engine/mech3d/symmetry.js';
 
 export const MAIN_TIGHT = 0.01;   // 메인 계산 목표 경계 조임 하한(2026-11-22 사용자)
 export const PROG_DEFAULTS = { chunkN: 25000, fixedChunk: false, minChunk: 1000, maxChunk: 50000, chunkMs: 500, bins: 10, targetNoise: 0.02, maxPhotons: 1e8, debounceMs: 500, tickMs: 1000, seedBase: 1, maxIgnored: 16, sceneTimeoutMs: 60000, chunkTimeoutMs: 30000, judgeMs: JUDGE_MS };
@@ -269,6 +269,7 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
     const accs = filled.map((B) => norm(B, B.acc)), cnts = filled.map((B) => norm(B, B.cnt));
     const stats = symStats(job.G, accs, job.obs, cnts, seeded ? null : job.sym);
     if (stats && job.preview) stats.preview = true;   // 미리보기 = 판정 안 함(judgeStats)   // 대칭 칸 합치기(job.sym, 2026-11-17) — 없으면 tallyStats 그대로. 넘겨받은 최종 판정 값은 합치지 않음(전체 영역)
+    if (stats) stats.widFine = symFineWidth(job.G, accs, job.obs, stats, seeded ? null : job.sym);   // 저·중화질 폭 안내(2026-12-16) — 표시만, 판정·종료 규칙에는 안 씀
     // 2D 표시·TXT 용 면 전체 지도 — stats.map 과 같은 정규화(제외 구역이 없는 칸은 값이 같음)
     if (job.G.validAll) { const all = smoothAccs({ ...job.G, valid: job.G.validAll, area: job.G.areaAll }, filled.map((B) => norm(B, B.accAll)), job.obs), m = new Float64Array(job.G.ns * job.G.nw); for (let k = 0; k < m.length; k++) if (job.G.validAll[k]) { let v = 0; for (const a of all) v += a[k]; m[k] = v / all.length / job.G.areaAll[k]; } stats.mapAll = m; if (stats.sym?.factor > 1) { const sm = new Float64Array(m.length); for (const x of all) for (let k = 0; k < m.length; k++) sm[k] += x[k]; stats.mapAll = symMapAll(job.G, sm, all.length, job.sym); } }   // 대칭 합치기 중이면 화면 지도도 짝 칸 평균
     const sum = new Float64Array(job.G.ns * job.G.nw);

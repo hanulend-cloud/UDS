@@ -1879,3 +1879,7 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 .rs-ck .ok { color: var(--m3-ok); } .rs-ck .bad { color: var(--m3-bad); } .rs-ck .near, .rs-ck .todo { color: var(--m3-warn); }
 .m3-start-opt { word-break: keep-all; }
 .m3-start-card h2 { color: #1f2937; }   /* 카드는 늘 흰 바탕 — 어두운 화면에서도 읽히게 */
+/* 저·중화질 폭 안내(2026-12-16) — 폭 균일도 칸·폭 1D 제목 옆 짧은 표시, 설명은 툴팁 */
+.m3-wfine { display: inline-block; flex: none; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap; color: #3a2600; background: #ffd27a; text-shadow: none; cursor: help; }
+.m3-wfine[hidden] { display: none; }
+.m3-reshead .m3-sum-u > .m3-wfine { grid-column: 1 / -1; justify-self: end; }
