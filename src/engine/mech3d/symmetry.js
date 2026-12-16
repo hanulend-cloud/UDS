@@ -2,7 +2,7 @@
 // 도면을 자르지 않고, 대칭인 관측 칸의 값을 합친다(접기) — 칸마다 광선이 대칭 수만큼 늘어 같은 노이즈에 일찍 닿음.
 // 쓰는 곳 = 최적화 빠른 검토 · 광분포 시뮬레이션. 최종 판정(정밀 검증)은 쓰지 않음(판정 숫자 그대로).
 // 대칭 확인: 계산 전 = LED 위치·방향 · 관측면 칸(detectSym), 계산 중 = 짝 칸 차이가 노이즈보다 큰지(asymCheck) — 크면 끄고 이유 표시.
-import { tallyStats, smoothAccs } from './tally.js';
+import { tallyStats, smoothAccs, widthWindows, rowShare } from './tally.js';
 
 export const SYM_TOL = { pos: 0.25, rotPos: 0.05, dir: 0.035, area: 0.05 };   // LED 위치 mm · 링 회전 LED 위치 mm(간격이 정확히 같을 때만 — 5.75/6.00 mm 섞인 링을 합치면 길이 +9%p, 2026-11-17) · 방향 성분(≈2°) · 칸 면적 비
 
@@ -86,12 +86,21 @@ export function foldPlan(G, sym) {
     const k = i * nw + j, kf = rowOf[i] * nwF + colOf[j]; idx[k] = kf; full[kf] += ds * G.cell;
     if (G.valid[k]) { valid[kf] = 1; area[kf] += G.area[k]; }
   }
+  // 폭 판정 구간도 접음(2026-12-16) — 원래 면의 같은 mm 구간을 그대로 쓰고, 접은 줄에는 원래 줄이 든 비율만큼. 접은 뒤 같아지는 구간(거울 짝)은 하나만
+  const mult = new Float64Array(nsF); for (let i = 0; i < ns; i++) mult[rowOf[i]]++;
+  const wins = [], seen = new Set();
+  for (const { a, b } of widthWindows(G)) {
+    if (len && (a + b) / 2 > (ns * ds) / 2 + 0.25 * ds) continue;
+    const w = new Float64Array(nsF); for (const [i, f] of rowShare(a / ds, b / ds, ns)) w[rowOf[i]] += f / mult[rowOf[i]];
+    const key = Array.from(w, (v) => v.toFixed(6)).join(); if (seen.has(key)) continue; seen.add(key);
+    wins.push({ win: [a / ds, b / ds], mid: (a + b) / 2, rows: [...w.entries()].filter((e) => e[1] > 1e-9) });
+  }
   const factor = (rot || (len ? 2 : 1)) * (wid ? 2 : 1);
   // 실제 빨라지는 정도 — 계산은 길이 줄·폭 열 노이즈 중 큰 쪽이 목표에 닿을 때 끝남. 길이 줄은 폭을 이미 다 더한 값이라 폭 거울로는 안 줄어듦
   // (실측 평판 1열: 길이·폭 거울 ×4 합침 → 광선 466만 → 219만, ×2.1). 회전 = 묶음 하나에 든 줄 수
   const rowF = rot ? Math.floor(ns / nsF) : len ? 2 : 1, speed = Math.min(rowF, factor);
   const label = rot ? `회전 1/${rot}${wid ? ' · 폭 ½' : ''}` : [len ? '길이 ½' : '', wid ? '폭 ½' : ''].filter(Boolean).join(' · ');
-  const g = { ...G, ns: nsF, nw: nwF, ds: rot ? Pr / nsF : ds, L: rot ? Pr : nsF * ds, valid, area, full, closed: rot ? true : len ? false : G.closed, validAll: undefined, areaAll: undefined };
+  const g = { ...G, ns: nsF, nw: nwF, ds: rot ? Pr / nsF : ds, L: rot ? Pr : nsF * ds, valid, area, full, wins, span: null, closed: rot ? true : len ? false : G.closed, validAll: undefined, areaAll: undefined };
   return { G: g, r, c, rowOf, colOf, idx, factor, speed, label };
 }
 // 칸 값 합치기(유효 칸만) — 접은 격자 크기

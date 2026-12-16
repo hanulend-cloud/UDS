@@ -66,11 +66,11 @@ function fakeNavigator(o = {}) {
     lost: new Promise((r) => { D.lose = r; }), destroy: () => { D.destroyed++; },
     addEventListener: (t, f) => { if (t === 'uncapturederror') D.onErr = f; },
     pushErrorScope: (kind) => D.scopes.push({ kind, err: null }), popErrorScope: async () => D.scopes.pop().err,
-    createShaderModule: () => ({}), createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }), createBindGroup: () => ({}),
+    createShaderModule: () => ({}), createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }), createBindGroup: (d) => ({ bufs: d.entries.map((e) => e.resource.buffer) }),
     createBuffer: ({ size, usage }) => { const b = { size, usage, dead: false, bad: !!o.bad?.(size, usage) }; if (b.bad) raise(o.kind ?? 'validation', `Buffer size (${size}) exceeds the max buffer size limit`);
       b.destroy = () => { b.dead = true; }; b.mapAsync = async () => { if (b.bad) throw new Error("Failed to execute 'mapAsync' on 'GPUBuffer': [Invalid Buffer (unlabeled)] is invalid due to a previous error."); }; b.getMappedRange = () => new ArrayBuffer(size); b.unmap = () => {}; bufs.push(b); return b; },
-    createCommandEncoder: () => ({ beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), copyBufferToBuffer() {}, finish: () => ({}) }),
-    queue: { writeBuffer() {}, submit() { if (o.late) D.onErr?.({ error: { message: 'late validation' } }); }, onSubmittedWorkDone: async () => {} },
+    createCommandEncoder: () => { const used = []; return { beginComputePass: () => ({ setPipeline() {}, setBindGroup(_, g) { used.push(...g.bufs); }, dispatchWorkgroups() {}, end() {} }), copyBufferToBuffer() {}, finish: () => ({ used }) }; },
+    queue: { writeBuffer() {}, submit(c) { D.submits = (D.submits ?? 0) + 1; if (c.some((x) => x.used.some((b) => b.dead))) D.onErr?.({ error: { message: '[Buffer "uds 도면 번호"] used in submit while destroyed.' } }); if (o.late) D.onErr?.({ error: { message: 'late validation' } }); }, onSubmittedWorkDone: async () => { await o.hold?.(D); } },
   };
   const gpu = { requestAdapter: async () => ({ limits: { maxBufferSize: 2 ** 31, maxStorageBufferBindingSize: 2 ** 31 - 4 }, info: { vendor: 'fake' }, requestDevice: async () => device }) };
   Object.defineProperty(globalThis, 'navigator', { value: { gpu }, configurable: true, writable: true });
@@ -90,6 +90,15 @@ const tr = (n) => ({ starts: new Float32Array(n * 6), N: n, seed: 1, w0: 1, wMin
   await g.trace(fx.S, tr(100)); ok(D.bufs.filter((b) => !b.dead).length === 2, '되돌아온 장면은 다시 올림');
   const big = D.bufs.length; await g.trace(fx.S, tr(200000)); ok(D.bufs.slice(big).filter((b) => b.usage & 4 && b.size > 16).every((b) => b.size <= 65536 * REC * 4), '결과 버퍼 = 슬라이스 크기만');
   g.destroy(); ok(D.destroyed === 1 && g.lost, '끈 장치는 해제'); }
+{ // 계산 중에 새 도면이 와도(설계 변경) 먼저 하던 계산의 버퍼는 끝날 때까지 남김(2026-12-16) — 바로 해제하면 'used in submit while destroyed' 로 GPU 가 꺼졌음
+  const S2 = plateFixture(table).S, hold = () => new Promise((r) => setTimeout(r, 2)), D = fakeNavigator({ hold }), g = await createGpuTracer();
+  const res = await Promise.allSettled([g.trace(fx.S, tr(5000)), new Promise((r) => setTimeout(r, 3)).then(() => g.trace(S2, tr(5000)))]), live = () => D.bufs.filter((b) => !b.dead).length;
+  ok(res.every((r) => r.status === 'fulfilled'), `겹친 두 도면 계산이 모두 끝남: ${res.map((r) => r.reason?.message ?? '정상').join(' / ')}`);
+  ok(live() === 2, `둘 다 끝나면 지금 도면 버퍼만 남음 (${live()}개)`);
+  const S3 = plateFixture(table).S, n0 = D.bufs.length; await Promise.all([g.trace(S3, tr(100)), g.trace(S3, tr(100))]);
+  ok(live() === 2 && D.bufs.length - n0 === 2 + 2 * 7, `같은 도면을 동시에 불러도 한 번만 올림 (남은 ${live()}개)`);
+  const r3 = await Promise.allSettled([g.trace(fx.S, tr(5000)), g.trace(S2, tr(5000)), g.trace(fx.S, tr(5000))]); ok(r3.every((r) => r.status === 'fulfilled') && live() === 2, `도면을 오가며 겹쳐도 정상 (남은 ${live()}개)`);
+}
 { fakeNavigator({ late: true }); const g = await createGpuTracer(); let e = null; try { await g.trace(fx.S, tr(100)); } catch (x) { e = x; }
   ok(/late validation/.test(e?.message), `실행 중 오류를 0 값 결과로 넘기지 않음: ${e?.message}`); }
 { const D = fakeNavigator(); const g = await createGpuTracer(); D.lose({ reason: 'unknown', message: 'DXGI hung' }); await new Promise((r) => setTimeout(r, 0));

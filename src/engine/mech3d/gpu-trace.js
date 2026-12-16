@@ -432,8 +432,8 @@ export async function createGpuTracer() {
   const errs = ci?.messages?.filter((m) => m.type === 'error') ?? [];
   if (errs.length) throw new Error(`GPU 셰이더 오류: ${errs.map((m) => `${m.lineNum}:${m.message}`).join(' / ')}`);
   const pipe = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: mod, entryPoint: 'main' } });
-  const scenes = new WeakMap();
-  let slice0 = 1024, lastSc = null, lastS = null, interactive = false, iSlice = 256;   // interactive: 3D 화면을 돌리는 중 — 실행을 짧게(≈INTERACTIVE_MS) 나누고 사이에 화면 그릴 틈을 줌(결과는 같음)   // 슬라이스 크기 — 청크 사이에 기억(매 청크 4096 부터 다시 키우면 느림)
+  const scenes = new Map();
+  let slice0 = 1024, lastSc = null, interactive = false, iSlice = 256;   // interactive: 3D 화면을 돌리는 중 — 실행을 짧게(≈INTERACTIVE_MS) 나누고 사이에 화면 그릴 틈을 줌(결과는 같음)   // 슬라이스 크기 — 청크 사이에 기억(매 청크 4096 부터 다시 키우면 느림)
   const name = [info.vendor, info.architecture, info.description].filter(Boolean).join(' ').trim() || 'GPU';
 
   // 버퍼 만들기를 오류 범위로 감싸 실패를 그 자리에서 앎 — 용도·크기·장치 한도·광선 수·최초 오류를 메시지에. gpuAlloc = 묶음을 줄이면 될 수 있음
@@ -447,12 +447,21 @@ export async function createGpuTracer() {
     if (!val && !oom && !made.length) throw thrown;
     throw Object.assign(new Error(`GPU 버퍼를 만들지 못함(${oom ? 'GPU 메모리 부족' : '장치 오류'}) — ${what}: ${made.map(([u, b]) => `${u} ${MB(b)}`).join(' · ')}${N ? ` · 광선 ${N.toLocaleString('en-US')}개` : ''} · 장치 한도 버퍼 ${MB(lim.maxBufferSize)} / 연결 ${MB(lim.maxStorageBufferBindingSize)} · ${name} · 최초 오류: ${String((oom ?? val ?? thrown).message ?? thrown).trim().slice(0, 300)}`), { gpuAlloc: !!N });
   }
-  const dropScene = (S) => { const sc = scenes.get(S); if (!sc) return; sc.F.destroy(); sc.U.destroy(); scenes.delete(S); };
+  // 도면 버퍼 = 쓰는 계산 수(busy)를 셈 — 계산 중에 새 도면이 오면(설계 변경) 앞 도면은 old 로 표시만 하고, 쓰던 계산이 끝날 때 해제(2026-12-16).
+  // 바로 해제하면 하던 계산이 'used in submit while destroyed' 로 실패해 GPU 가 꺼졌음
+  const freeScene = (S, e) => { if (scenes.get(S) === e) scenes.delete(S); e.sc?.F.destroy(); e.sc?.U.destroy(); e.sc = null; };
+  async function takeScene(S) {
+    for (const [K, e] of [...scenes]) if (K !== S) { if (e.busy) e.old = true; else freeScene(K, e); }   // 앞 장면 버퍼 해제 — 최적화는 후보마다 새 장면이라 쓰레기 수거를 기다리면 GPU 메모리에 쌓임
+    let e = scenes.get(S);
+    if (!e) { e = { busy: 0, old: false, sc: null, p: null }; scenes.set(S, e); e.p = upload(S); }
+    e.old = false; e.busy++;
+    try { e.sc = await e.p; } catch (x) { e.busy--; if (scenes.get(S) === e) scenes.delete(S); throw x; }
+    return e;
+  }
+  const leaveScene = (S, e) => { if (--e.busy === 0 && e.old) freeScene(S, e); };
 
   // 장면 → GPU 버퍼(장면마다 한 번). 좌표는 장면 중심 기준(f32 정밀도)
   async function upload(S) {
-    if (scenes.has(S)) return scenes.get(S);
-    if (lastS) { dropScene(lastS); lastS = null; }   // 앞 장면 버퍼를 바로 해제 — 최적화는 후보마다 새 장면이라 쓰레기 수거를 기다리면 GPU 메모리에 쌓임
     const { P, T, normals: NM, partOf, faceOf, finOf, fins, optics, bvh } = S, nT = partOf.length, flag = coinFlags(S);
     let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[i + k]); hi[k] = Math.max(hi[k], P[i + k]); }
@@ -486,7 +495,6 @@ export async function createGpuTracer() {
       off: { oP: fo[0], oNM: fo[1], oBOX: fo[2], oPH: phs.length ? fo[3] : 0, oOPT: fo[3 + phs.length], oFIN: fo[4 + phs.length], oT: uo[0], oTI: uo[1], oMETA: uo[2], oORD: uo[3], oCON: uo[4] },
       nCon: con.length / 4, nOrd: bvh.order.length, TI, oTIbytes: uo[1] * 4, obsKey: '',
     };
-    scenes.set(S, sc); lastS = S;
     return sc;
   }
 
@@ -500,9 +508,13 @@ export async function createGpuTracer() {
   }
   // starts: Float32Array(N·6) 광원 표본(원래 좌표). 슬라이스마다 ≈ targetMs 가 되게 나눠 보냄(GPU 감시 시간 초과 방지)
   async function trace(S, { starts, N, seed, first = 0, track = -1, w0, wMin, maxEvents = 100000, targetMs = 120, evBudget = EV_BUDGET, obsFaces = null }) {
-    let maxMs = 0;
     if (dead) throw new Error(lostWhy ?? 'GPU 장치를 잃음');
-    const t0 = performance.now(), sc = await upload(S); setObs(S, sc, obsFaces);
+    const held = await takeScene(S);
+    try { return await run(S, held.sc, { starts, N, seed, first, track, w0, wMin, maxEvents, targetMs, evBudget, obsFaces }); } finally { leaveScene(S, held); }
+  }
+  async function run(S, sc, { starts, N, seed, first, track, w0, wMin, maxEvents, targetMs, evBudget, obsFaces }) {
+    let maxMs = 0;
+    const t0 = performance.now(); setObs(S, sc, obsFaces);
     if (sc !== lastSc) { lastSc = sc; slice0 = 1024; }   // 새 장면은 작은 슬라이스부터(이전 장면보다 훨씬 느릴 수 있음 — 한 번의 dispatch 가 길면 GPU 감시 시간 초과)
     const st = new Float32Array(N * 6); for (let i = 0; i < N * 6; i++) st[i] = starts[i] - (i % 6 < 3 ? sc.c[i % 6] : 0);
     const outBytes = N * REC * 4, nS = Math.min(N, SLICE_MAX), bufs = [];   // 셰이더는 슬라이스 안 번호로 씀 → 결과 버퍼는 슬라이스 크기만, 되읽기 버퍼만 전체

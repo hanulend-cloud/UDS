@@ -1,5 +1,5 @@
 // 관측 집계: node test/mech3d-tally.mjs
-import { edgeOf, autoWidthCell, LUM_CONE, fmtJudge, nearTarget, judgeNoise, JUDGE_NOISE, sharpNoise, PASS_SE, tallyGeometry, makeAccumulator, tallyStats, windowProfile, autoCells } from '../src/engine/mech3d/tally.js';
+import { widthWindows, edgeOf, autoWidthCell, LUM_CONE, fmtJudge, nearTarget, judgeNoise, JUDGE_NOISE, sharpNoise, PASS_SE, tallyGeometry, makeAccumulator, tallyStats, windowProfile, autoCells } from '../src/engine/mech3d/tally.js';
 import { recognizeLine, lightData, lineFromData } from '../src/engine/mech3d/line.js';
 import { rng } from '../src/engine/l2/mc-slab.js';
 import { runMC3D } from '../src/engine/mech3d/mc3d.js';
@@ -177,9 +177,11 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
 {   // 폭 판정 창 프로파일: 최저 창의 min/max = tallyStats 의 폭 균일도
   const sum = new Float64Array(G.ns * G.nw); for (const a of accs) for (let k = 0; k < sum.length; k++) sum[k] += a[k];
   const wp = windowProfile(G, sum, S.win[0], S.win[1]), f = Array.from(wp).filter(Number.isFinite);
+  const lo = Math.min(...widthWindows(G).map(({ a, b }) => { const v = [...windowProfile(G, sum, a / G.ds, b / G.ds)].filter(Number.isFinite); return Math.min(...v) / Math.max(...v); }));
+  // S.win = 보정 뒤 최저 구간이라, 거의 균일한 면에서는 보정 전 최저 구간과 다를 수 있음 → 모든 구간 중 최저와 비교(2026-12-16)
   // 판정값 Uwid 는 노이즈 보정값(2026-11-15) — 그래프(windowProfile)의 최저÷최고는 보정 전 값(rawUwid)과 같아야 함
-  ok(Array.isArray(S.win) && wp.length === G.nw && f.length >= 2 && Math.abs(Math.min(...f) / Math.max(...f) - S.rawUwid) < 1e-12,
-    `windowProfile: 창 [${S.win}] 유효 ${f.length}칸, min/max = 보정 전 폭 균일도 ${S.rawUwid.toFixed(4)}`);
+  ok(Array.isArray(S.win) && wp.length === G.nw && f.length >= 2 && Math.abs(lo - S.rawUwid) < 1e-12,
+    `windowProfile: 창 [${S.win.map((v) => v.toFixed(1))}] 유효 ${f.length}칸, min/max = 보정 전 폭 균일도 ${S.rawUwid.toFixed(4)}`);
 }
 { // 노이즈 = U 를 만드는 줄·열 기준 — 2D 칸 하나보다 작다(폭 방향 칸 수만큼 합쳐짐). 같은 광자 수면 √nw 쯤
   const r = rng(7), B = 10, accs3 = Array.from({ length: B }, () => { const a = new Float64Array(G.ns * G.nw); for (let k = 0; k < a.length; k++) if (G.valid[k]) { let s = 0; for (let n = 0; n < 50; n++) s += r() < 0.5 ? 1 : 0; a[k] = (s / 50) * G.area[k]; } return a; });

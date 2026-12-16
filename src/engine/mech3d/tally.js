@@ -93,6 +93,7 @@ export function tallyGeometry(line, obs) {
   const ext = dist ? Math.floor(Math.min(want, room) / cell) : 0;
   nw += 2 * ext; w0 -= ext * cell;
   const area = new Float64Array(ns * nw), areaAll = new Float64Array(ns * nw), pa = R.cell * R.cell, pixOk = new Uint8Array(R.nx * R.ny);
+  let sMin = Infinity, sMax = -Infinity;   // 판정하는 픽셀의 길이 범위 mm — 폭 판정 구간의 바탕(래스터 기준이라 화질과 무관)
   // areaAll·validAll = 면 전체(가장자리 제외 없음, 2026-11-02) — 2D 표시·TXT 용. 판정(area·valid·acc)은 그대로
   for (let j = 0; j < R.ny; j++) for (let i = 0; i < R.nx; i++) {
     const k = j * R.nx + i;
@@ -106,7 +107,7 @@ export function tallyGeometry(line, obs) {
     if ((R.dt[k] - 0.5) * R.cell < edge - 1e-9) continue;
     const [s, w] = line.toSW(R.x0 + (i + 0.5) * R.cell, R.y0 + (j + 0.5) * R.cell);
     if (!line.closed && (s < edge || s > L - edge)) continue;
-    pixOk[k] = 1;
+    pixOk[k] = 1; sMin = Math.min(sMin, s); sMax = Math.max(sMax, s);
     let si = Math.floor(s / ds);
     if (line.closed) si = ((si % ns) + ns) % ns; else if (si < 0 || si >= ns) continue;
     const wj = Math.floor((w - w0) / cell);
@@ -131,7 +132,7 @@ export function tallyGeometry(line, obs) {
   if (dist) { areaAll.fill(ds * cell); validAll.fill(1); }   // 띄운 평면 = 빈 곳 없는 스크린(2D 표시 전용)
   // pixOk: 집계 가능한 래스터 픽셀(마스크 안, 경계에서 edgeExcl 이상, 열린 라인이면 끝 제외) — 집계기가 래스터 없이(Worker) 쓰도록 G 에 담음
   // wideFit = 넓은 면 칸 맞춤(2026-12-16) 격자 — 그 전에 저장된 결과와 칸 위치가 다름(sameGrid)
-  return { ns, nw, ds, cell, w0, wideFit, valid, area, validAll, areaAll, L, closed: line.closed, winS: obs.winS ?? Math.max(5, L / 10), pix: { x0: R.x0, y0: R.y0, cell: R.cell, nx: R.nx, ny: R.ny }, pixOk, pixAll: R.mask };
+  return { ns, nw, ds, cell, w0, wideFit, valid, area, validAll, areaAll, L, closed: line.closed, span: !line.closed && sMax > sMin ? [Math.max(0, sMin - R.cell / 2), Math.min(L, sMax + R.cell / 2)] : null, winS: obs.winS ?? Math.max(5, L / 10), pix: { x0: R.x0, y0: R.y0, cell: R.cell, nx: R.nx, ny: R.ny }, pixOk, pixAll: R.mask };
 }
 
 // 휘도(cd/m²)·필요 광속을 재는 각도(2026-11-11, 사용자 확정) — 판정·2D 외관의 보는 각도(obs.cone)와 따로 항상 ±10°
@@ -243,7 +244,7 @@ export function regionStats(G, accs, obs, rect) {
   if (j1 <= j0) { j1 = Math.min(G.nw, j0 + 1); j0 = j1 - 1; }
   const ns = i1 - i0, nw = j1 - j0;
   const crop = (a) => { const o = new a.constructor(ns * nw); for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) o[i * nw + j] = a[(i0 + i) * G.nw + j0 + j]; return o; };
-  const g = { ...G, ns, nw, valid: crop(G.valid), area: crop(G.area), w0: G.w0 + j0 * G.cell, L: ns * G.ds, closed: false, validAll: undefined, areaAll: undefined };
+  const g = { ...G, ns, nw, valid: crop(G.valid), area: crop(G.area), w0: G.w0 + j0 * G.cell, L: ns * G.ds, closed: false, validAll: undefined, areaAll: undefined, span: null };
   if (obs?.smooth) { accs = smoothAccs(G, accs, obs); obs = { ...obs, smooth: '' }; }   // 평활은 자르기 전 전체 격자에서(판정 지도와 같은 값)
   const sub = accs.map(crop), st = tallyStats(g, sub, obs);
   const avg = (gg, as) => { let s = 0, ar = 0; for (const a of as) for (let k = 0; k < a.length; k++) if (gg.valid[k]) { s += a[k]; ar += gg.area[k]; } return ar > 0 ? s / ar : NaN; };
@@ -370,18 +371,32 @@ export function smoothAccs(G, accs, obs) {
 }
 // 판정 값 Ulen·Uwid = 노이즈 보정값(2026-11-15 사용자: 정밀 판정에도 보정값) · seLen·seWid = 그 오차. 그대로 값(최저÷최고)은 rawUlen·rawUwid.
 // 묶음이 3개 미만이면 보정하지 않음(그대로 값)
+// 폭 판정 구간(2026-12-16 사용자: 모든 화질에서 같은 mm 구간) — 판정하는 길이 범위를 winS 가까운 길이로 똑같이 나눔. 반환 [{ a, b }] mm(원래 면 기준)
+// 전에는 길이 칸 수로 반올림해 저·중화질 8개 · 고화질 9개로 갈렸고, 어두운 곳이 한 구간에 들어가는지 둘로 나뉘는지에 따라 폭이 6%p 달랐음(로고 예제)
+export function widthWindows(G) {
+  const { ns, nw, ds, valid } = G, win = Math.max(G.winS ?? 5, ds);
+  let a = 0, b = ns * ds;
+  if (!G.closed) {
+    if (G.span) [a, b] = G.span;
+    else { const has = (i) => { for (let j = 0; j < nw; j++) if (valid[i * nw + j]) return true; return false; }; let i0 = 0, i1 = ns - 1; while (i0 < ns && !has(i0)) i0++; while (i1 > i0 && !has(i1)) i1--; a = i0 * ds; b = (i1 + 1) * ds; }
+  }
+  const len = b - a, n = Math.max(1, G.closed ? Math.round(len / win) : Math.floor(len / win + 1e-6));
+  return Array.from({ length: n }, (_, k) => ({ a: a + (k * len) / n, b: a + ((k + 1) * len) / n }));
+}
+// 구간 [s0, s1)(칸 단위, 소수 가능)에 든 길이 줄과 그 비율 — 경계에 걸친 줄은 걸친 만큼. 닫힌 경로는 순환
+export function rowShare(s0, s1, ns) {
+  const o = [];
+  for (let i = Math.floor(s0 + 1e-9); i < s1 - 1e-9; i++) { const f = Math.min(s1, i + 1) - Math.max(s0, i); if (f > 1e-9) o.push([((i % ns) + ns) % ns, f > 1 - 1e-9 ? 1 : f]); }
+  return o;
+}
 export function tallyStats(G, accs, obs, cnts = null) {
   accs = smoothAccs(G, accs, obs);
   const B = accs.length, nCell = G.ns * G.nw, { ns, nw, ds, area, valid, full } = G;   // full = 칸이 가득 찼을 때 면적(대칭으로 접은 격자만, foldPlan) — 없으면 ds × cell
   let nValid = 0; for (let k = 0; k < nCell; k++) if (valid[k]) nValid++;
   const empty = { empty: true, profile: new Float64Array(ns).fill(NaN), map: new Float64Array(nCell), Ulen: 0, seLen: null, Uwid: null, seWid: null, sWorst: null, passLen: false, passWid: false, counted: 0, nbar: 0, relNoise: null, noiseWarn: true, win: null };
   if (nValid === 0) return empty;
-  // s 창 분할
-  let i0 = 0, i1 = ns - 1;
-  if (!G.closed) { while (i0 < ns && !rowHas(i0)) i0++; while (i1 > i0 && !rowHas(i1)) i1--; }
-  function rowHas(i) { for (let j = 0; j < nw; j++) if (valid[i * nw + j]) return true; return false; }
-  const span = G.closed ? ns : i1 - i0 + 1, wb = Math.max(1, Math.round((G.winS ?? 5) / ds)), nWin = Math.max(1, G.closed ? Math.round(ns / wb) : Math.floor(span / wb));
-  const wins = Array.from({ length: nWin }, (_, k) => [i0 + Math.round((k * span) / nWin), i0 + Math.round(((k + 1) * span) / nWin)]);
+  // s 창 분할 — 대칭으로 접은 격자(foldPlan)는 원래 면의 구간을 접어 넘김(G.wins). win = 원래 면의 줄 단위 [시작, 끝]
+  const wins = G.wins ?? widthWindows(G).map(({ a, b }) => ({ win: [a / ds, b / ds], mid: (a + b) / 2, rows: rowShare(a / ds, b / ds, ns) }));
   const analyze = (a) => {   // a: 합산 또는 배치 누적(Float64Array)
     const p = new Float64Array(ns).fill(NaN);
     for (let i = 0; i < ns; i++) { let s = 0, ar = 0; for (let j = 0; j < nw; j++) if (valid[i * nw + j]) { s += a[i * nw + j]; ar += area[i * nw + j]; } if (ar > 0) p[i] = s / ar; }
@@ -389,11 +404,11 @@ export function tallyStats(G, accs, obs, cnts = null) {
     const Ulen = mx > 0 ? mn / mx : 0;
     let Uwid = Infinity, iWin = -1;
     const cols = [];   // 창별 w 칸 값(쓰지 않는 칸 = NaN — 배치끼리 같은 자리)
-    wins.forEach(([s0, s1], wi) => {
+    wins.forEach(({ rows }, wi) => {
       const col = [], all = [];
       for (let j = 0; j < nw; j++) {
-        let s = 0, ar = 0, fu = 0; for (let i = s0; i < s1; i++) { const k = (i % ns) * nw + j; if (full) fu += full[k]; if (valid[k]) { s += a[k]; ar += area[k]; } }   // 쓰는 칸만(2026-12-16) — 안 쓰는 칸은 평활에서 빛이 0 이라 면적만 세면 폭이 낮게 나옴
-        if (ar >= 0.5 * (full ? fu : (s1 - s0) * ds * G.cell)) { col.push(s / ar); all.push(s / ar); } else all.push(NaN);
+        let s = 0, ar = 0, fu = 0; for (const [i, f] of rows) { const k = i * nw + j; fu += f * (full ? full[k] : ds * G.cell); if (valid[k]) { s += f * a[k]; ar += f * area[k]; } }   // 쓰는 칸만(2026-12-16) — 안 쓰는 칸은 평활에서 빛이 0 이라 면적만 세면 폭이 낮게 나옴
+        if (ar >= 0.5 * fu) { col.push(s / ar); all.push(s / ar); } else all.push(NaN);
       }
       cols.push(all);
       if (col.length < 2) return;
@@ -426,20 +441,21 @@ export function tallyStats(G, accs, obs, cnts = null) {
   const E = B >= 3 ? estOf(per, narrow) : null, eW = !narrow && E?.Uwid != null;
   const Ulen = E ? E.Ulen : main.Ulen, Uwid = eW ? E.Uwid : main.Uwid, iWin = eW ? E.iWin : main.iWin;
   return {
-    profile: main.p, map: mean, Ulen, seLen: E ? E.seLen : seLen, Uwid, seWid: eW ? E.seWid : seWid, rawUlen: main.Ulen, rawUwid: main.Uwid, sWorst: narrow ? null : ((wins[iWin][0] + wins[iWin][1]) / 2) * ds, win: narrow ? null : wins[iWin], narrow, nbar, relNoise, relNoiseCell,
+    profile: main.p, map: mean, Ulen, seLen: E ? E.seLen : seLen, Uwid, seWid: eW ? E.seWid : seWid, rawUlen: main.Ulen, rawUwid: main.Uwid, sWorst: narrow ? null : wins[iWin].mid, win: narrow ? null : wins[iWin].win, narrow, nbar, relNoise, relNoiseCell,
     passLen: Ulen >= obs.targetLen, passWid: narrow ? null : Uwid >= obs.targetWid, counted,
     noiseWarn: counted === 0 || B < 2 || relNoise === null || 3 * relNoise > tol,
   };
 }
 
-// 폭 방향 프로파일(창 평균) — tallyStats 의 폭 판정과 같은 규칙: s 칸 [s0, s1)(닫힌 경로는 순환) 의 w 칸별 Σ출사/Σ면적(쓰는 칸만),
+// 폭 방향 프로파일(창 평균) — tallyStats 의 폭 판정과 같은 규칙: s 칸 [s0, s1)(소수 = 줄의 일부 · 닫힌 경로는 순환) 의 w 칸별 Σ출사/Σ면적(쓰는 칸만),
 // 창 안 면적이 가득 찬 값의 ≥ 50% 인 칸만(아니면 NaN). a: 합산 누적(Float64Array, ns·nw).
 export function windowProfile(G, a, s0, s1) {
   const { ns, nw, ds, area, valid } = G, out = new Float64Array(nw).fill(NaN);
+  const rows = rowShare(s0, s1, ns);
   for (let j = 0; j < nw; j++) {
-    let s = 0, ar = 0;
-    for (let i = s0; i < s1; i++) { const k = (i % ns) * nw + j; if (valid[k]) { s += a[k]; ar += area[k]; } }
-    if (ar >= 0.5 * (s1 - s0) * ds * G.cell) out[j] = s / ar;
+    let s = 0, ar = 0, fu = 0;
+    for (const [i, f] of rows) { const k = i * nw + j; fu += f * ds * G.cell; if (valid[k]) { s += f * a[k]; ar += f * area[k]; } }
+    if (ar >= 0.5 * fu) out[j] = s / ar;
   }
   return out;
 }

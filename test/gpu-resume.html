@@ -69,6 +69,10 @@ try {
     for (let k = 0; k < 20; k++) await runChunkGpu(gpu, { ...top, S: { ...fx.S }, N: 1000, seed: k });
     GPUDevice.prototype.createBuffer = cb; GPUBuffer.prototype.destroy = de; ok(live <= 2 && peak <= 11, `장면 20번 바꿈 → 남은 버퍼 ${live}개 · 동시에 최대 ${peak}개`);
   }
+  {   // 계산 중에 도면이 바뀌어도 두 계산 모두 정상(2026-12-16) — 실제 WebGPU
+    const A = { ...top, N, seed: 7 }, base = await runChunkGpu(gpu, A), S2 = { ...fx.S }, r = await Promise.allSettled([runChunkGpu(gpu, A), new Promise((q) => setTimeout(q, 5)).then(() => runChunkGpu(gpu, { ...A, S: S2 })), new Promise((q) => setTimeout(q, 10)).then(() => runChunkGpu(gpu, { ...A, S: { ...fx.S } }))]);
+    ok(r.every((x) => x.status === 'fulfilled' && x.value.acc.every((v, i) => Object.is(v, base.acc[i]))) && !gpu.lost, `계산 중 도면 2번 바뀜 → 세 계산 모두 비트 일치: ${r.map((x) => x.reason?.message ?? '정상').join(' / ')}`);
+  }
   lines.push(lines.every((l) => l.startsWith('PASS')) ? 'all PASS' : 'FAIL');
 } catch (e) { lines.push(`ERROR ${e?.stack ?? e}`); }
 out.textContent = lines.join('\n');
