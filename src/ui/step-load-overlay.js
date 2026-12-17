@@ -10,10 +10,11 @@ export function showStepLoad(file, { onCancel }) {
     el = doc.createElement('div'); el.id = 'step-load'; el.setAttribute('role', 'status');
     el.innerHTML = `<canvas class="sl-cv"></canvas><div class="sl-empty">형상을 읽는 중 — 끝나면 저해상도 도면이 여기에 나타납니다</div>
       <div class="sl-bar"><div class="sl-top"><b class="sl-name"></b><span class="sl-pct"></span><span class="sl-sp"></span><span class="sl-time"></span><button type="button" class="sl-cancel">취소</button></div>
-      <div class="sl-track"><div class="sl-fill"></div></div><div class="sl-text"></div></div>`;
+      <div class="sl-track"><div class="sl-fill"></div></div><div class="sl-text"></div><details class="sl-info"><summary>불러오기 상세</summary><div class="sl-note"></div></details></div>`;
     doc.body.appendChild(el);
   }
   const $ = (s) => el.querySelector(s), t0 = Date.now();
+  $('.sl-info').open = false;
   el.hidden = false; $('.sl-name').textContent = file.name; $('.sl-empty').hidden = false;
   let key = 'oc', frac = 0, since = Date.now(), note = '', list = [], closed = false, last = 0, realT = false;
   const estimated = (k) => k === 'read' || (k === 'transfer' && !realT);   // 부품(루트)별 진행이 오면 변환도 실제 값
@@ -24,7 +25,9 @@ export function showStepLoad(file, { onCancel }) {
     $('.sl-pct').textContent = `${estimated(key) ? '약 ' : ''}${last}%`;
     $('.sl-fill').style.width = `${last}%`;
     const s = Math.floor((Date.now() - t0) / 1000); $('.sl-time').textContent = `경과 ${s >= 60 ? `${Math.floor(s / 60)}분 ` : ''}${s % 60}초`;
-    $('.sl-text').textContent = `${LOAD_LABEL[key] ?? ''}${note ? ` — ${note}` : ''}${estimated(key) ? ' (도면 안에서 멈춰 있는 단계라 진행률은 어림값)' : ''}`;
+    $('.sl-text').textContent = `${LOAD_LABEL[key] ?? ''}`;
+    $('.sl-note').textContent = [note, estimated(key) ? '이 단계의 진행률은 예상값입니다.' : ''].filter(Boolean).join(' · ');
+    $('.sl-info').hidden = !$('.sl-note').textContent;
   };
   const tick = setInterval(paint, 500); paint();
   const view = () => (viewP ??= import('./mech3d-view.js').then(({ createMech3dView }) => createMech3dView($('.sl-cv'), { onPick: () => {}, onLost: () => {} })));

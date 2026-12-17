@@ -5,6 +5,7 @@ import { loadOc } from '../shape/oc-loader.js';
 import { readStepParts, stepProfile, BIG_MESH, mergeMeshes } from '../shape/step-import.js';
 import { splitTransfer, planSplit, splitRough, splitFine } from '../shape/step-split.js';
 import { stepRootEstimate, stepRootProfile } from '../shape/step-roots.js';
+import { compactTranslations } from '../shape/step-repeat.js';
 import { cutStep, cutStepUnits } from '../shape/step-cut.js';
 import { readStepPartsFast, shouldUseFastStep, FAST_BIG_MESH, fastWorkers, mergeFastPieces } from '../shape/fast-step-import.js';
 import { prepScene, prepTransfer } from './scene-prep.js';
@@ -48,13 +49,21 @@ export function splitWorkers(profile, nav = self.navigator ?? {}) {
 // 108 MB 타공 그릴 도면: 한 번에 읽으면 해석 4분 30초 + 그릴 8장 메시 = 15분. 무거운 부품이 서로 독립이라 조각마다 작업자 하나가 맡으면 가장 느린 조각 시간으로 끝남
 // 보조 작업자: { fastPiece: 글자 } → { h: 'stage' | 'part' } … → { h: 'fast', parts(읽은 순서, c = 무게중심) }
 async function fastPiece(d) {
-  const parts = await readStepPartsFast(d.fastPiece, { sorted: false, onStage: (key) => self.postMessage({ h: 'stage', key }), onPart: (i, n) => self.postMessage({ h: 'part', i, n }) });
+  const translations = d.waitForCopies ? new Promise((resolve) => {
+    self.onmessage = ({ data }) => resolve(data.translations);
+  }) : d.translations;
+  const parts = await readStepPartsFast(d.fastPiece, { sorted: false, translations, onStage: (key) => self.postMessage({ h: 'stage', key }), onPart: (i, n) => self.postMessage({ h: 'part', i, n }) });
   self.postMessage({ h: 'fast', parts }, parts.flatMap(meshBufs));
 }
-function fastSplitLoad(texts, units, go, post) {
+function fastSplitLoad(texts, units, go, post, repeat, early) {
+  const template = repeat ? units.findIndex((ids) => ids.length === 1 && ids[0] === repeat.unit) : -1;
+  if (repeat) {
+    if (template < 0) throw new Error('반복 부품을 따로 읽을 수 없음');
+    units[template].push(...repeat.copies.keys());
+  }
   const K = texts.length;
   return new Promise((resolve, reject) => {
-    const ws = texts.map(() => new Worker(new URL('./mech3d-worker.js', import.meta.url), { type: 'module' }));
+    const ws = texts.map((_, h) => h === template && early ? early : new Worker(new URL('./mech3d-worker.js', import.meta.url), { type: 'module' }));
     const kill = () => ws.forEach((w) => w.terminate());
     const lists = new Array(K), frac = new Array(K).fill(0);
     let fin = 0, meshing = false, tP = 0;
@@ -71,7 +80,9 @@ function fastSplitLoad(texts, units, go, post) {
           if (fin === K) { try { resolve(mergeFastPieces(lists, units)); } catch (e) { reject(e); } }
         }
       };
-      w.postMessage({ fastPiece: texts[h] });
+      const translations = h === template ? [...repeat.copies.values()] : null;
+      if (w === early) w.postMessage({ translations });
+      else w.postMessage({ fastPiece: texts[h], translations });
     });
   });
 }
@@ -147,15 +158,40 @@ self.onmessage = async (ev) => {
       // 부품 단위로 잘라 작업자 여럿이 동시에(2026-11-13) — 자를 수 없거나(부품 하나) 작업자를 못 쓰면 아래에서 한 번에 읽음
       const KF = ev.data.noSplit ? 1 : fastWorkers(self.navigator ?? {});
       if (KF >= 2) {
+        let early = null, earlyUnit, repeat;
         try {
           go('read'); self.postMessage({ key: 'read', text: '부품 단위로 자르는 중' });
-          const cut = cutStepUnits(text, KF);
+          repeat = compactTranslations(text, (fastPiece, unit) => {
+            early = new Worker(new URL('./mech3d-worker.js', import.meta.url), { type: 'module' });
+            earlyUnit = unit;
+            early.postMessage({ fastPiece, waitForCopies: true });
+          });
+          if (early && earlyUnit !== repeat?.unit) { early.terminate(); early = null; }
+          const cut = cutStepUnits(repeat?.reduced ?? text, KF);
           if (cut?.texts.length >= 2) {
             self.postMessage({ key: 'read', text: `조각 ${cut.texts.length}개 동시 해석 · 작업자 ${cut.texts.length}개 · 고속 엔진` });
-            parts = await fastSplitLoad(cut.texts, cut.units, go, post);
-            info = { workers: cut.texts.length, fast: true, cut: true, roots: rootsEst || null, noSplit: false };
+            parts = await fastSplitLoad(cut.texts, cut.units, go, post, repeat, early);
+            info = { repeated: repeat?.copies.size ?? 0, workers: cut.texts.length, fast: true, cut: true, roots: rootsEst || null, noSplit: false };
           }
-        } catch (e) { console.warn('[불러오기] 고속 조각 읽기 실패 — 한 번에 읽기로', e); parts = null; self.postMessage({ key: 'read', text: '조각 읽기 실패 — 한 번에 읽는 중' }); }
+        } catch (e) {
+          parts = null;
+          early?.terminate();
+          // An unsupported repeat must still get the normal parallel import.
+          if (repeat) {
+            post({ key: 'read', text: '반복 부품을 원본에서 개별 변환 중' });
+            try {
+              const cut = cutStepUnits(text, KF);
+              if (cut?.texts.length >= 2) {
+                parts = await fastSplitLoad(cut.texts, cut.units, go, post);
+                info = { workers: cut.texts.length, fast: true, cut: true, roots: rootsEst || null, noSplit: false };
+              }
+            } catch (err) { console.warn('[불러오기] 개별 변환 실패', err); }
+          }
+          if (!parts) {
+            console.warn('[불러오기] 고속 조각 읽기 실패 — 한 번에 읽기로', e);
+            post({ key: 'read', text: '조각 읽기 실패 — 한 번에 읽는 중' });
+          }
+        } finally { early?.terminate(); }
       }
       if (!parts) try {
         parts = await readStepPartsFast(text, { onStage: go, onPart: (i, n) => self.postMessage({ key: 'mesh', frac: i / n, text: `부품 ${i}/${n} · 고속 엔진` }) });

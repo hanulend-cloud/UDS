@@ -1,5 +1,6 @@
 // 30 MB 이상 STEP 전용 고속 경로. OCCT 8 SIMD 빌드가 파일 전체를 한 번에 변환한 뒤
 // 부품별 메시를 만든다. 구 OCCT 7.6의 TransferEntity 병렬 경로보다 실제 92 MB 도면에서 훨씬 빠르다.
+import { precisePlate } from './step-repeat.js';
 import { meshVolume } from '../mech3d/mesh.js';
 
 export const FAST_BIG_MESH = { linDefl: 0.08, angDefl: 0.3 };
@@ -37,7 +38,7 @@ export function fastMeshPart(m) {
 }
 
 // sorted = false: 읽은 순서 그대로 + 무게중심 c(조각 동시 읽기 — 합치는 쪽이 mergeFastPieces 로 정렬)
-export async function readStepPartsFast(data, { onStage = null, onPart = null, sorted = true } = {}) {
+export async function readStepPartsFast(data, { onStage = null, onPart = null, sorted = true, translations = null } = {}) {
   // 작은 STEP Worker가 21MB WASM을 받지 않도록 대용량 경로에 들어왔을 때만 OCCT 8을 불러온다.
   const { OcctKernel } = await import('../../../node_modules/occt-wasm/dist/index.js');
   const kernel = await OcctKernel.init();
@@ -55,6 +56,21 @@ export async function readStepPartsFast(data, { onStage = null, onPart = null, s
       part.volume = Math.abs(kernel.getVolume(solids[i]));   // 정렬·복원 비교는 메시 근사가 아니라 B-rep 실제 체적 기준
       if (!sorted) { const c = kernel.getCenterOfMass(solids[i]); part.c = [c.x, c.y, c.z].map((v) => Math.round(v * 1e6) / 1e6); }
       parts.push(part);
+      if (translations) {
+        if (solids.length !== 1) throw new Error('반복 형상 분리 실패');
+        const precise = precisePlate(data, part);
+        for (const delta of await translations) {
+          const moved = kernel.translate(solids[i], ...delta);
+          try {
+            const positions = part.positions.slice();
+            for (let j = 0; j < positions.length; j++) positions[j] = precise[j] + delta[j % 3];
+            const copy = { ...part, positions, triangles: part.triangles.slice(), faceIds: part.faceIds.slice() };
+            copy.volume = Math.abs(kernel.getVolume(moved));
+            if (!sorted) copy.c = part.c.map((v, j) => v + delta[j]);
+            parts.push(copy);
+          } finally { kernel.release(moved); }
+        }
+      }
       onPart?.(i + 1, solids.length);
     }
     if (sorted) parts.sort((a, b) => b.volume - a.volume);

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { compactTranslations, precisePlate } from '../src/engine/shape/step-repeat.js';
+
+const bundle = readFileSync(new URL('../examples/monitor-ring-72led/monitor-ring-72led.uds', import.meta.url));
+const text = gunzipSync(bundle.subarray(8 + bundle.readUInt32LE(4))).toString();
+const plan = compactTranslations(text);
+assert.equal(plan.copies.size, 7);
+assert.equal(plan.reduced.match(/MANIFOLD_SOLID_BREP/g).length, 80);
+assert.deepEqual([...plan.copies.values()][0], [155, 0, 0]);
+assert.equal(compactTranslations(text + 'NEXT_ASSEMBLY_USAGE_OCCURRENCE'), null);
+const end = [...text.matchAll(/^#\d+ = SHAPE_DEFINITION_REPRESENTATION/gm)][3].index;
+const subset = text.slice(0, end) + text.slice(end, end + 120);
+assert.equal(compactTranslations(subset)?.copies.size, 1);
+const last = subset.lastIndexOf('CYLINDRICAL_SURFACE');
+assert(last > 0);
+assert.equal(compactTranslations(subset.slice(0, last) + subset.slice(last).replace('CYLINDRICAL_SURFACE', 'CONICAL_SURFACE')), null);
+const sample = "#1 = CARTESIAN_POINT('',(-294.75,113.,0.)); #2 = AXIS2_PLACEMENT_3D('',#1,#3,#4); #5 = CYLINDRICAL_SURFACE('',#2,0.5);";
+const x = -294.75 + Math.cos(Math.PI / 8) / 2;
+const part = { positions: new Float32Array([x,113,0]), faceIds: new Uint32Array(32).fill(6), faceCount: 7 };
+assert.equal(precisePlate(sample, part)[0], x);
+assert.throws(() => precisePlate(sample, { ...part, positions: [123] }));
+console.log('PASS repeated mesh, altered solid, assembly, coordinate precision and fallback');

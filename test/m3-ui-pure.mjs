@@ -1024,7 +1024,9 @@ done();
   ok(h.includes('목표 미달') && !/rs-card/.test(h), '판정 · 카드 없음(값은 진행 그래프 제목 줄, 2026-11-17 사용자)');
   { const { factorResult } = await import('../src/ui/m3/autodesign-panel.js'), F = (k) => factorResult(r, eff, {}, k);
     ok(!h.includes('class="rs-fb ') && F('shape').chg && F('milky').chg && F('milky').body.includes('3.60') && /길이 \+\d+\.\d%p/.test(F('milky').eff) && !F('position').chg && F('position').chip === '안 돌림', '결과 = 설계 인자 상자 자리에(이전 → 이후 · 효과 · 상태)'); }
-  ok(h.includes('data-ad="apply"') && h.includes('data-ad="hpick" data-v="0"') && h.includes('지난 후보') && !/<details(?! class="rs-more")/.test(h), '적용 · 지난 후보(접지 않음 — 접는 것은 [더 보기] 단추만)');
+  ok(h.includes('data-ad="apply"') && h.includes('data-ad="hpick" data-v="0"') && h.includes('<details class="rs-hist" data-keep="history">') && h.indexOf('data-ad="apply"') < h.indexOf('class="rs-hist"'), '적용 버튼 뒤 지난 후보 기본 접기');
+  const closeResult = resultViewHtml({ ...r, feasible: true, best: { ...r.best, Ulen: 0.805, Uwid: 0.92 }, targets: { len: 0.8, wid: 0.8, judge: { all: 'near', len: 'near', wid: 'ok' } } });
+  ok(closeResult.includes('목표 근처') && closeResult.includes('80.5% ≈') && !closeResult.includes('80.5% ✓'), '오차 범위 안 후보는 길이도 근처 표시');
   { const many = Array.from({ length: 6 }, (_, i) => ({ label: `M${i}`, Ulen: 0.7 + i * 0.01, Uwid: 0.7, eff: 0.5 })), hm = resultViewHtml(r, { hist: many }), h1 = resultViewHtml(r, { hist: many.slice(0, 1) });
     ok((hm.match(/data-ad="hpick"/g) ?? []).length === 6 && hm.includes('6개') && !hm.includes('data-ad="histAll"') && hm.includes('rs-histt') && h1.includes('rs-histt') && hm.includes('<colgroup>'), '지난 후보: 같은 크기 표(고정 높이 · 넘치면 스크롤 · 열 폭 고정)'); }
   { const { clip } = await import('../src/ui/m3/autodesign-panel.js'); ok(clip('가'.repeat(30), 10).includes('…') && clip('가'.repeat(30), 10).includes('title=') && clip('짧음', 10) === '짧음', '긴 글 = … + 전체는 마우스'); }
@@ -1237,7 +1239,7 @@ done();
   okB(/시험한 후보 72개/.test(g) && /Milky 60개 중 \d+개 표시/.test(g), '그래프 아래 글 = 전체 수 + 줄여 보인 인자');
   const { readFileSync } = await import('node:fs'), rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const css = rd('../styles.css'), rp = rd('../src/ui/m3/results-panel.js');
-  okB(/\.m3-mon\[data-mode="result"\] \.om-hist/.test(css) && !/\.rs-histt \{ height: 113px/.test(css), '지난 후보 = 결과 화면에 한 번 · 높이 고정(스크롤) 없앰');
+  okB(/\.m3-mon\[data-mode="result"\] #m3-dock/.test(css) && !/\.rs-histt \{ height: 113px/.test(css), '지난 후보 = 결과 화면에 한 번 · 높이 고정(스크롤) 없앰');
   const { regionOutline } = await import('../src/ui/m3/results-panel.js');
   const pts = regionOutline({ s0: 10, s1: 0, w0: -1, w1: 2 }, (s, w) => [s, w], 4);
   okB(pts.length === 10 && pts[0][0] === 0 && pts[0][1] === 2 && pts.some(([s, w]) => s === 10 && w === -1), `영역 테두리 점(링·실제 모양 그림용): ${pts.length}개`);
@@ -1769,7 +1771,7 @@ done();
   say(short(e) && e.includes('정면') && !e.includes('원뿔'), `효율 뜻 — 쉬운 말 (${e})`);
   say(R.ASSUMED_TIP.length <= 80, `가정 휘도 툴팁 짧게 (${R.ASSUMED_TIP.length}자)`);
 }
-{ // 부품 표시 이름(2026-11-24 사용성 5번): 기본 이름 '부품 N' = 재질로, 같은 재질이 여럿일 때만 번호 · 사용자가 바꾼 이름은 그대로
+{ // 부품 표시 이름은 소재와 무관하게 유지
   const say = (c, t) => { console.log(`${c ? 'PASS' : 'FAIL'} ${t}`); if (!c) process.exitCode = 1; };
   const M = await import('../src/engine/mech3d/materials.js');
   const P = [
@@ -1782,8 +1784,8 @@ done();
     { name: '부품 7', material: { kind: 'opaque' }, finish: { kind: 'black', R: 0.05 } },
   ];
   const n = M.partNames?.(P) ?? [];
-  say(n.join('|') === '불투명 백색 1|Milky|불투명 백색 2|PCB|윗 커버|투명 PMMA|불투명 흑색', `재질 이름 (${n.join('|')})`);
-  say(M.partName?.(P, 1) === 'Milky' && M.partName?.(P, 9) === '부품 10', '한 개 · 없는 번호');
+  say(n.join('|') === '부품 1|부품 2|부품 3|부품 4|윗 커버|부품 6|부품 7', `도면 이름 (${n.join('|')})`);
+  say(M.partName?.(P, 1) === '부품 2' && M.partName?.(P, 9) === '부품 10', '한 개 · 없는 번호');
 }
 { // 계산 중 판정 = '예상'(2026-11-24 사용성): 판정 규칙·숫자는 그대로, 글만 '미달 예상'·'합격 예상' · 끝나면 '미달'·'합격'
   const say = (c, t) => { console.log(`${c ? 'PASS' : 'FAIL'} ${t}`); if (!c) process.exitCode = 1; };
@@ -1803,7 +1805,7 @@ done();
   const T = await import('../src/ui/m3/feature-tree.js'), MT = await import('../src/engine/mech3d/materials.js');
   const parts = [MT.setPartMaterialParam(MT.setPartMaterial(MT.defaultPart(0, '부품 1', 1), 'milky'), 'milky', 2), MT.setPartMaterial(MT.defaultPart(1, '부품 2', 1), 'clear'), MT.setPartMaterial(MT.defaultPart(2, '하우징', 1), 'clear')];
   const N = T.treeNodes({ ...M, parts }, { node: null, line: null }), b = (id) => N.find((n) => n.id === id);
-  say(b('part:0').label === 'Milky' && b('part:0').badge === '2.0' && b('part:1').label === '투명 PC' && b('part:1').badge === '89%' && b('part:2').badge === '투명 89%', `부품 줄 = 재질 이름 + 값만(바꾼 이름은 그대로): ${N.map((n) => `${n.label}/${n.badge}`).join(' | ')}`);
+  say(b('part:0').label === '부품 1' && b('part:0').badge === 'Milky 2.0' && b('part:1').label === '부품 2' && b('part:1').badge === '투명 PC 89%' && b('part:2').badge === '투명 89%', `부품 줄 = 도면 이름 + 소재 배지(바꾼 이름은 그대로): ${N.map((n) => `${n.label}/${n.badge}`).join(' | ')}`);
   const h = T.treeHtml({ ...M, parts }, { node: null, line: null });
   say(!/m3-tree-tip/.test(h) && /우클릭 = 그룹/.test(h), '트리 머리 안내 = 툴팁만');
   const { readFileSync } = await import('node:fs'), rd = (q) => readFileSync(new URL(q, import.meta.url), 'utf8'), mp = rd('../src/ui/mech3d-panel.js'), lp = rd('../src/ui/mech3d-light-panel.js');
