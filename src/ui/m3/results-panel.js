@@ -304,8 +304,18 @@ function drawPlot(cv, curves, tg, { x0, x1, xl, leds = [], ledsOrig = [], rev = 
   if (im >= 0) {   // 최저점 = 원자료(판정과 같은 값)
     x.fillStyle = '#d9473a'; x.beginPath(); x.arc(Xm(im), Y(mys[im]), 3.5 * dpr, 0, 2 * Math.PI); x.fill();
     const t = `최저 ${(mys[im] * 100).toFixed(1)}% @ ${at(im).toFixed(1)} mm`, right = Xm(im) > pl + PW * 0.6;
-    x.textAlign = right ? 'right' : 'left'; x.textBaseline = 'top';
-    x.fillText(t, Xm(im) + (right ? -6 : 6) * dpr, Math.min(Y(mys[im]) + 4 * dpr, pt + PH - 13 * dpr));
+    const width = Math.min(PW, x.measureText(t).width);
+    const left = Xm(im) + (right ? -6 * dpr - width : 6 * dpr);
+    x.textAlign = 'left'; x.textBaseline = 'top';
+    const bottom = pt + PH - 13 * dpr;
+    let top = Math.min(Y(mys[im]) + 4 * dpr, bottom);
+    if (Number.isFinite(tg)) {
+      const line = Y(tg);
+      if (top < line + 3 * dpr && top + 13 * dpr > line - 16 * dpr) {
+        top = line + 3 * dpr <= bottom ? line + 3 * dpr : Math.max(pt, line - 29 * dpr);
+      }
+    }
+    x.fillText(t, Math.max(pl, Math.min(left, pl + PW - width)), top, PW);
   }
   // 범례(곡선 2개 이상)
   if (curves.length > 1) {
@@ -361,11 +371,11 @@ export function fineLengthHint(st, tg) {
   return { text: '⚠ 고화질 확인', tip: `고화질(0.5 mm)에서는 길이 균일도가 약 ${Math.round(h.U * 100)}%로 더 낮을 수 있음(어림)${turn ? ' — 목표 미달이 될 수 있음' : ''}. LED 간격의 밝고 어두운 무늬가 지금 칸에서 평균에 묻힘 · 확정 전에 화질을 고화질로 바꿔 확인` };
 }
 const fineTag = (h) => (h ? ` <span class="m3-wfine" title="${h.tip}">${h.text}</span>` : '');
-export function uniTagHtml(kind, st, tg) {
+export function uniTagHtml(kind, st, tg, showFine = true) {
   const L = kind === '길이', v = L ? st?.Ulen : st?.Uwid, se = L ? st?.seLen : st?.seWid;
   if (!st || st.empty || !Number.isFinite(v) || !(st.relNoise <= 0.05)) return '';
   const c = st.preview ? 'preview' : uVerdict(v, tg, se, st.relNoise);   // 미리보기 = 판정 색 없음
-  return `<span class="m3-uni ${c}" title="${kind} 균일도 · 목표 ${fmtTg(tg)}"><b>${fmtJudge(v)}</b> <small>목표 ${fmtTg(tg)}</small></span>${fineTag(L ? fineLengthHint(st, tg) : fineWidthHint(st, tg))}`;   // '길이/폭 균일도' 글씨는 뺌(2026-11-22 사용자 — 제목이 이미 길이 1D·폭 1D) · 숫자·목표는 그대로
+  return `<span class="m3-uni ${c}" title="${kind} 균일도 · 목표 ${fmtTg(tg)}"><b>${fmtJudge(v)}</b> <small>목표 ${fmtTg(tg)}</small></span>${showFine ? fineTag(L ? fineLengthHint(st, tg) : fineWidthHint(st, tg)) : ''}`;   // '길이/폭 균일도' 글씨는 뺌(2026-11-22 사용자 — 제목이 이미 길이 1D·폭 1D) · 숫자·목표는 그대로
 }
 export const MIN_COLOR = '#e5484d';
 // 최고점 = 빨간 고리(속 빔, 최저점과 같은 색·크기 — 2026-11-17 사용자) · 계산 초반(노이즈 5% 넘음)은 여기저기 옮겨 다녀서 숨김
@@ -1116,7 +1126,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     const { snap, observe, message } = args, st = snap?.stats, G = snap?.G;
     if (observe) syncQ(q('quality'), q('resbox'), observe);
     el.querySelectorAll('.m3-blk').forEach((b) => b.classList.toggle('dim', !st || !!st.empty));
-    { const ul = uniTagHtml('길이', st, observe?.targetLen), uw = uniTagHtml('폭', st, observe?.targetWid);   // 1D 제목 옆 균일도(2026-11-17)
+    { const ul = uniTagHtml('길이', st, observe?.targetLen, false), uw = uniTagHtml('폭', st, observe?.targetWid, false);   // 1D 제목 옆 균일도(2026-11-17)
       if (q('uprof').innerHTML !== ul) q('uprof').innerHTML = ul; if (q('uwprof').innerHTML !== uw) q('uwprof').innerHTML = uw; }
     if (!st || st.empty || !G) { resInputs(q('resS'), q('resW'), observe, null); clear(message); syncBig(); return; }
     q('msg').hidden = !message; q('msg').textContent = message || '';

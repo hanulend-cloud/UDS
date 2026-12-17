@@ -1083,7 +1083,7 @@ function ledSW(M, line) {
 }
 // 3D 광경로 화살표 — 주광경로 1개(실제 광자 경로, 굵기·숫자 = 비중)만. 이름표 = 지나는 부품 이름만(관측면 글씨는 관측면 화살표 하나). 보기 메뉴로 켜고 끔(uds.m3.paths)
 let pathKey = '';
-export const pathsOn = () => { try { return localStorage.getItem('uds.m3.paths') !== '0'; } catch { return true; } };
+export const pathsOn = () => { try { return localStorage.getItem('uds.m3.paths') === '1'; } catch { return false; } };
 export function setPathsOn(v) { try { localStorage.setItem('uds.m3.paths', v ? '1' : '0'); } catch {} pathKey = ''; drawLightPaths(); syncViewBtns(); }
 // 투시 보기(전체 반투명) — 보는 사람별 설정(uds.m3.xray)
 // 대칭 영역 검토(2026-11-17 사용자 확인: 기본 켜짐) — 대칭 칸을 합쳐 빠르게. 최종 판정에는 쓰지 않음. 보는 사람별(uds.m3.sym)

@@ -123,7 +123,7 @@ export function createMonitor({ host, items, onChange = () => {}, onTab = () => 
   el.querySelector('[data-mon-tabs]').addEventListener('click', (e) => { const b = e.target.closest('[data-mon-tab]'); if (b && !b.disabled) onTab(b.dataset.monTab); });
   // 화면 = 설정(설계 인자 고르기) · 진행(진행률·그래프) · 결과(판정·변화·적용). ok = 고를 수 있는 탭
   function setMode(mode, ok = {}) {
-    if (el.dataset.mode !== mode) { el.dataset.mode = mode; kick(); }
+    if (el.dataset.mode !== mode) { el.dataset.mode = mode; el.querySelector('.m3-mon-body').scrollTop = 0; kick(); }
     const q = el.querySelector('[data-mon-tabs]'), h = monTabsHtml(mode, ok); if (q._h !== h) { q._h = h; q.innerHTML = h; }
   }
   function setMin(v) {

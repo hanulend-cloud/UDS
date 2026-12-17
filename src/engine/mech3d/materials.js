@@ -83,10 +83,10 @@ export const FINISH_KINDS = {
 };
 
 // 빛이 들어가는 부품(Milky·투명·반투과)의 'gloss' = Fresnel 표면: 코팅 없이 양쪽 굴절률로 반사·투과 비율이 정해짐(mc3d·gpu-trace 의 fresnel 분기). 불투명 부품은 투과가 없어 '광택' 그대로
-// 부품 표시 이름(순수, 2026-11-24 사용성 5번) — 기본 이름 '부품 N' 은 재질로(같은 재질이 여럿이면 1·2… 번호), 사용자가 바꾼 이름은 그대로. 저장된 이름은 바꾸지 않음(표시 전용)
+// 부품명은 소재나 표면 변경과 무관하게 도면의 이름과 번호를 유지한다.
 const OPAQUE_FIN = { whiteDiffuse: '불투명 백색', metal: '불투명 금속', black: '불투명 흑색' };
 export const isDefaultPartName = (nm) => nm == null || /^부품 \d+$/.test(String(nm).trim());
-function matLabel(p) {
+export function matLabel(p) {
   if (p?.role === 'pcb') return 'PCB';
   const m = p?.material, k = m?.kind;
   if (k === 'milky') return 'Milky';
@@ -96,9 +96,7 @@ function matLabel(p) {
   return null;
 }
 export function partNames(parts = []) {
-  const lab = parts.map((p) => (p && isDefaultPartName(p.name) ? matLabel(p) : null)), cnt = {}, seen = {};
-  for (const l of lab) if (l) cnt[l] = (cnt[l] ?? 0) + 1;
-  return parts.map((p, i) => { const l = lab[i]; if (!l) return p?.name ?? `부품 ${i + 1}`; if (cnt[l] < 2) return l; seen[l] = (seen[l] ?? 0) + 1; return `${l} ${seen[l]}`; });
+  return parts.map((p, i) => p?.name?.trim() || `부품 ${i + 1}`);
 }
 export const partName = (parts, i) => (i >= 0 && i < (parts?.length ?? 0) ? partNames(parts)[i] : `부품 ${i + 1}`);
 export const finishKindsFor = (material) => (material?.kind === 'opaque' ? FINISH_KINDS : { ...FINISH_KINDS, gloss: { ...FINISH_KINDS.gloss, label: 'Fresnel (굴절률)' } });

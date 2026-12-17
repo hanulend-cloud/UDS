@@ -168,13 +168,13 @@ export function scopePresets(avail = {}, sel = {}) {
   const r = out.find((x) => x.k === 'shape') ?? out.find((x) => x.k === 'all'); if (r && out.length > 1) r.rec = true;
   return out;
 }
-const scopeHtml = (avail, sel) => { const P = scopePresets(avail, sel); return P.length < 2 ? '' : `<div class="m3-ad-scope"><span class="mut" title="누르면 위 설계 인자의 체크가 맞춰짐 · 세부는 직접 체크">바꿀 수 있는 범위</span>${P.map((p) => `<button type="button" data-ad="scope" data-v="${p.k}" aria-pressed="${p.on}" title="${p.rec ? '추천 — 확산도만으로는 목표에 못 미칠 때가 많음. ' : ''}${esc(p.label)} 안에서 후보를 찾음">${p.label}${p.rec ? ' <i>추천</i>' : ''}</button>`).join('')}</div>`; };
+const scopeHtml = (avail, sel) => { const P = scopePresets(avail, sel); return P.length < 2 ? '' : `<div class="m3-ad-scope"><span class="mut" title="누르면 설계 인자의 체크가 맞춰짐 · 세부는 직접 체크">바꿀 수 있는 범위</span>${P.map((p) => `<button type="button" data-ad="scope" data-v="${p.k}" aria-pressed="${p.on}" title="${p.rec ? '추천 — 확산도만으로는 목표에 못 미칠 때가 많음. ' : ''}${esc(p.label)} 안에서 후보를 찾음">${p.label}${p.rec ? ' <i>추천</i>' : ''}</button>`).join('')}</div>`; };
 export function autoCardHtml({ avail, sel, running, canRevert = false, noLine = false, noLed = '', applied = null }) {
   const on = AD_ITEMS.filter(([, , ks]) => ks.some((k) => sel[k] && avail[k]?.ok)).map(([, l]) => l);
   if (running) return '';   // 실행 단추·진행은 창 오른쪽 위
   const why = noLine ? '관측 라인이 없음' : noLed;
   // '켠 항목 … → 위 ▶ 실행' 줄은 뺌(2026-11-24 사용자: 단순하게 — 켠 항목은 카드 체크로 보임). 아무것도 안 켰을 때 안내 · 이유 · 되돌리기만
-  const msg = `${why ? `<span class="warn">${esc(why)}</span> ` : ''}${on.length ? '' : '<span class="mut">위 설계 인자에서 최적화할 항목을 체크하세요</span>'}`;
+  const msg = `${why ? `<span class="warn">${esc(why)}</span> ` : ''}${on.length ? '' : '<span class="mut">설계 인자에서 최적화할 항목을 체크하세요</span>'}`;
   return `${scopeHtml(avail, sel)}${msg || canRevert ? `<div class="m3-ad-bar"><span class="m3-ad-on">${msg}</span>${canRevert ? '<span class="m3-ad-sp"></span><button type="button" data-ad="revert" title="마지막 적용 전 값으로">↶ 되돌리기</button>' : ''}</div>` : ''}${appliedHtml(applied)}`;
 }
 // 형상 문구 — 0 인 항 생략. e = 끝단 두께, c = 폭 가장자리 두께(+ 가장자리 두껍게 · − 얇게), h < 0 = 돌출
@@ -573,11 +573,13 @@ const CK = { ok: '✓', bad: '✕', near: '≈', todo: '!' };
 const checksHtml = (r) => `<div class="rs-ck">${resultChecks(r).map((x) => `<span class="${x.cls}" title="${esc(x.tip)}">${CK[x.cls] ? `${CK[x.cls]} ` : ''}${esc(x.text)}</span>`).join('')}</div>`;
 function baHtml(r) {
   const tg = r.targets ?? {}, c = r.cur ?? {}, b = r.best ?? {}, pc = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '–');
-  const val = (v, t) => (Number.isFinite(t) ? `<b class="${passOf(v, t) ? 'ok' : 'bad'}">${fmtJudge(v)} ${passOf(v, t) ? '✓' : '✕'}</b>` : `<b>${fmtJudge(v)}</b>`);
+  const val = (v, t, judge) => judge === 'near'
+    ? `<b class="near" title="목표 근처 · 고화질로 재확인">${fmtJudge(v)} ≈</b>`
+    : (Number.isFinite(t) ? `<b class="${passOf(v, t) ? 'ok' : 'bad'}">${fmtJudge(v)} ${passOf(v, t) ? '✓' : '✕'}</b>` : `<b>${fmtJudge(v)}</b>`);
   const bt = brightText(c, b), [ta, tb] = sameScaleThumbs(c, b), same = ta !== c.thumb;
   return `<div class="rs-ba"><div class="rs-h">빛 분포 <span class="mut">관측면 휘도${same ? ' · 같은 밝기 눈금' : ''}</span></div>
-    <div class="rs-bal mut">이전</div>${mapThumbSvg(ta)}<div class="rs-bav mut">길이 ${fmtJudge(c.Ulen)} · 폭 ${fmtJudge(c.Uwid)} · 효율 ${pc(c.eff)}</div>
-    <div class="rs-bal">이후</div>${mapThumbSvg(tb)}<div class="rs-bav">길이 ${val(b.Ulen, tg.len)} · 폭 ${val(b.Uwid, tg.wid)}${bt ? ` · ${bt}` : ''} · 효율 ${pc(b.eff)}</div></div>`;
+    <div class="rs-bal mut">이전 · 최적화 시작 시점</div>${mapThumbSvg(ta)}<div class="rs-bav mut">길이 ${fmtJudge(c.Ulen)} · 폭 ${fmtJudge(c.Uwid)} · 효율 ${pc(c.eff)}</div>
+    <div class="rs-bal">이후 · 정밀 검증</div>${mapThumbSvg(tb)}<div class="rs-bav">길이 ${val(b.Ulen, tg.len, tg.judge?.len)} · 폭 ${val(b.Uwid, tg.wid, tg.judge?.wid)}${bt ? ` · ${bt}` : ''} · 효율 ${pc(b.eff)}</div></div>`;
 }
 // 3D 화면을 위(이전)·아래(이후)로 나눠 바뀐 부위를 크게(2026-12-15 사용자)
 const cmpBtn = '<button type="button" data-ad="cmp3d" title="3D 화면을 위(이전)·아래(이후)로 나눠 바뀐 부위를 크게 비교">3D로 전후 비교</button>';
@@ -594,7 +596,7 @@ function flowHtml(f, run = null, best = null) {
 // 결과 화면 — 판정 · 균일도 카드 · 최적화 인자 상자 · 참고 · 단추 · 지난 후보(위 3개, 나머지는 [전체 보기])
 export function resultViewHtml(r, { applied = null, effects = null, hist = null, busy = false, catalog = null, locked = {}, viewOnly = false } = {}) {   // viewOnly = [적용 안 함] 뒤 다시 보기(2026-11-25) — 결정 단추 없음
   const x = r ?? applied, tg = x?.targets ?? {};
-  const histBox = hist?.length ? `<div class="rs-hist"><div class="rs-h" title="균일도 순 · 골라서 [적용]">지난 후보 <span class="rs-hn mut">${hist.length}개</span></div>${histTableHtml(hist, tg.len, tg.wid, busy, { pick: 'ad' })}</div>` : '';
+  const histBox = hist?.length ? `<details class="rs-hist" data-keep="history"><summary title="균일도 순 · 골라서 [적용]">지난 후보 <span class="rs-hn mut">${hist.length}개</span></summary>${histTableHtml(hist, tg.len, tg.wid, busy, { pick: 'ad' })}</details>` : '';
   if (!x) return `<div class="rs"><div class="rs-h mut">이번 결과 없음</div>${histBox}</div>`;
   if (!r) {   // 적용 뒤에도 판정·경고·다음 할 일 메모는 남김(2026-11-12 평가: 적용하면 메모가 사라짐)
     const va = verdictOf(applied), effDrop = effDropHtml(applied.cur, applied.best);
@@ -607,9 +609,10 @@ export function resultViewHtml(r, { applied = null, effects = null, hist = null,
     effDropHtml(r.cur, r.best)].join('');
   const alt = r.unchanged && r.alt ? `<div class="rs-note">찾은 후보 ${fmtJudge(r.alt.Ulen)}/${fmtJudge(r.alt.Uwid)} — 지금보다 뚜렷이 낫지 않음</div>` : '';
   return `<div class="rs"><div class="rs-vd ${v[0]}"><b>${v[1]}${gp ? ` · ${gp}` : ''}${mg ? ` · 여유 ${mg}` : ''}</b>${gp || mg ? '' : ` <span class="mut">${v[2]}</span>`}${lim ? ` <span class="rs-lim" title="한계: ${esc(lim)}">· 한계: ${esc(lim.split(' — ')[0])}</span>` : ''}${vis4 ? `<span class="m3-ad-sp"></span><span class="rs-run" title="찾은 안을 노이즈 2%로 다시 계산해 판정 · 후보 = 이번에 시뮬레이션한 설계 수">${esc(runText(r.run))}</span>` : ''}</div>
-    ${vis4 ? `<div class="rs-grid">${baHtml(r)}${mechHtml(r, viewOnly)}</div>${checksHtml(r)}${flowHtml(r.review, r.run, r.best)}` : ''}
+    ${vis4 ? `<div class="rs-grid">${baHtml(r)}${mechHtml(r, viewOnly)}</div>${checksHtml(r)}` : ''}
     ${warn}${alt}${twoRowAltText(r) ? `<div class="rs-note">${esc(twoRowAltText(r))}</div>` : ''}${notesLines(r)}
     ${viewOnly ? `<div class="rs-btn"><span class="rs-note mut" title="[적용 안 함] 을 고른 결과 — 쓰려면 아래 지난 후보에서 골라 [적용]">적용 안 함 — 보기만</span><span class="m3-ad-sp"></span>${toSetBtn}</div>` : `<div class="rs-btn">${applyBtn(r, 'LED 가 부품과 겹치거나 PCB 밖')}${altBtn(r)}${shapeDeepBtn(r)}${twoRowBtn(r)}${r.clash > 0 ? '' : `<button type="button" data-ad="continue" title="${r.unchanged ? '지금 설계 그대로' : '이 안을 적용한 뒤'}, 체크했지만 이번에 돌리지 않은 항목을 이어서 최적화">이 안에서 이어서 ▸</button>`}<button type="button" data-ad="cancel" title="이 결과를 설계에 적용하지 않고 닫기 — 지난 후보 표에는 남음">적용 안 함</button><span class="m3-ad-sp"></span><details class="rs-more" data-keep="rs-more"><summary title="설정 바꾸기 · STEP 내보내기 · 프로파일·표">더 보기</summary><div class="rs-more-in">${toSetBtn}${r.shape ? '<button type="button" data-ad="step">STEP 내보내기</button>' : ''}<button type="button" data-ad="view" title="프로파일 비교 · Milky 표 · 전체 비교표">프로파일·표</button></div></details></div>`}
+    ${vis4 && r.review?.items?.length ? `<details data-keep="flow"><summary>후보 탐색과 정밀 계산 과정</summary>${flowHtml(r.review, r.run, r.best)}</details>` : ''}
     ${histBox}</div>`;
 }
 // 참고 문구·Milky 표는 접어 둠(2026-11-08) — 메인 카드는 판정·값·단추만

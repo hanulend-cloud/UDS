@@ -495,7 +495,6 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
       const after = () => `${m.data.relaxed ? ` · 큰 파일이라 메시 간격을 ${m.data.relaxed.linDefl} mm 로 넓힘(곡면 값이 조금 달라질 수 있음)` : ''}${info.cached ? ` · 저장해 둔 변환 결과로 엶${m.data.timing ? `(처음 불러올 때 ${stepTimingText(m.data.timing)})` : ''}` : `${ov ? ` · 걸린 시간: ${stepTimingText(m.data.timing)}` : ''}${info.fast ? ' · 대용량 고속 엔진으로 읽음' : info.cut ? ` · 부품 단위 ${info.workers}조각으로 나눠 읽음(모양이 이상하면 관리자 모드의 파일 › 가져오기 › 기구 STEP, 통째로)` : info.noSplit ? ' · 나누지 않고 읽음' : ''}${info.roots && cacheWorthy(file) ? ` · STEP 부품(루트) ${info.roots}개` : ''}${info.slow?.ms > 5000 ? ` · 가장 오래 걸린 부품 변환 ${stepTimingText({ transfer: info.slow.ms }).replace('형상 변환 ', '')}` : ''}${slowTip(m.data.timing, info)}`}`;
       // 다음에 같은 파일을 바로 열 수 있게 저장(큰 파일만) — 화면 준비와 따로
       const keep = () => { if (!info.cached && cacheWorthy(file) && m.data.prep?.bvh) stepCachePut(ck, { prep: m.data.prep, relaxed: m.data.relaxed ?? null, timing: m.data.timing ?? null, info }).catch(() => {}); };
-      const tris = () => { const n = m.data.parts.reduce((s, p) => s + p.triangles.length / 3, 0); return n >= 1e4 ? `${Math.round(n / 1e4)}만` : `${Math.max(1, Math.round(n / 1e3))}천`; };   // 작은 도면이 '0만' 으로 보이지 않게
       if (opened) {   // 정밀 메시로 바꿔 끼움 — 그동안 지정한 소재·관측면·숨김은 그대로(면 번호가 같음)
         try {
           const M = spec.mech3d;
@@ -504,7 +503,7 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
           if (applyPartMods(M.parts)) M.contacts = redetectContacts(M.contacts);
           tabLock.write('mech3dIDB', () => saveMech3dIDB().catch(() => {}));
           const nLed = m3app.meshRefined(); persist(); keep();
-          say(`정밀 메시로 바꿈: ${file.name} · 부품 ${m.data.parts.length}개 · 삼각형 ${tris()} 개 · 접촉면 ${M.contacts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 계산을 시작합니다${after()}`);
+          say(`정밀 메시로 바꿈: ${file.name} · 부품 ${m.data.parts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 계산을 시작합니다${after()}`);
         } catch (e) { m3app.setRefining(false); say(`정밀 메시로 바꾸기 실패: ${e.message ?? e}`); }
         return;
       }
@@ -521,7 +520,7 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
           tabLock.write('mech3dIDB', () => saveMech3dIDB().catch(() => {})); keep();
           persist(); applyMode(); onDone?.();
           for (let i = 0; i < 200 && !m3app.isMounted(); i++) await new Promise((r) => setTimeout(r, 50));
-          m3app.setStatus(`추가함: ${file.name} · 부품 ${m.data.parts.length}개(부품 ${base + 1}번부터) · 전체 ${M.parts.length}개 · 접촉면 ${M.contacts.length}개 — 새 부품의 소재를 정하세요. LED 면 광원에서 직접 지정${after()}`);
+          m3app.setStatus(`추가함: ${file.name} · 부품 ${m.data.parts.length}개(부품 ${base + 1}번부터) · 전체 ${M.parts.length}개 — 새 부품의 소재를 정하세요. LED 면 광원에서 직접 지정${after()}`);
           ov?.close();
         } catch (e) { ov?.close(); say(`추가 실패: ${e.message ?? e}`); }
         doneReading(); return;
@@ -568,8 +567,8 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
         if (!restored) for (let i = 0; i < 200 && !m3app.isMounted(); i++) await new Promise((r) => setTimeout(r, 50));   // mount 는 비동기
         const nLed = restored ? null : m3app.autoMechLight();   // 새 기구: 반복되는 작은 부품(LED)을 광원으로 자동 지정
         m3app.setStatus(restored
-          ? `복원함: 저장된 3D 설정 — ${sceneName} · 부품 ${ms.parts.length}개 · 접촉면 ${ms.contacts.length}개${pend.name && pend.name !== sceneName ? ` (저장 이름 ${pend.name})` : ''}${after()}`
-          : `불러옴: ${file.name} · 부품 ${m.data.parts.length}개 · 삼각형 ${tris()} 개 · 접촉면 ${ms.contacts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: 왼쪽 부품 리스트에서 확산판·도광판의 소재(Milky·투명)를 정하고 ① LED 지정${after()}`);
+          ? `설정 복원 · ${sceneName} · 부품 ${ms.parts.length}개${pend.name && pend.name !== sceneName ? ` (저장 이름 ${pend.name})` : ''}${after()}`
+          : `불러옴: ${file.name} · 부품 ${m.data.parts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: 왼쪽 부품 리스트에서 확산판·도광판의 소재(Milky·투명)를 정하고 ① LED 지정${after()}`);
         ov?.close();
       } catch (e) { ov?.close(); say(`불러오기 실패: ${e.message ?? e}`); }
       doneReading();   // 복원 끝(성공이면 보관 설정이 없어 띠가 숨음)

@@ -609,13 +609,19 @@ export function createSimDash(el, { onCtl = null, bar = null, plots = null, path
     // 틀은 한 번만 만들고 칸마다 바뀐 것만 고침 — 계산 중 갱신이 잦아도 단추 클릭·접는 칸이 끊기지 않게
     if (bar && !el.querySelector('.od-simh')) {   // 상태줄 모드: 카드 = 제목 + 접는 칸
       let open = false; try { open = localStorage.getItem('uds.m3.simPlots') === '1'; } catch {}
-      el.innerHTML = `<div class="od-h od-simh"><i class="m3-fl" data-s="step">4</i>${plots ? '시뮬레이션 결과' : '광분포 시뮬레이션'}<span class="m3-ad-sp"></span><span class="mut od-simst" data-s="st"></span></div>
-        <div class="od-bar od-cardbar off" data-s="cbar" title="계산 오차가 목표에 닿으면 100%"><i></i></div>${plots ? `<div class="od-pline" data-s="pline"></div>
+      el.innerHTML = `<div class="od-h od-simh"><i class="m3-fl" data-s="step">4</i>${plots ? '시뮬레이션 결과' : '광분포 시뮬레이션'}<span class="m3-ad-sp"></span><span class="mut od-simst" data-s="st"></span>${plots ? '<button type="button" data-s="detail" aria-expanded="false" aria-controls="m3-progress-info m3-insight">계산 상세</button>' : ''}</div>
+        <div class="od-bar od-cardbar off" data-s="cbar" title="계산 오차가 목표에 닿으면 100%"><i></i></div>${plots ? `<div class="od-pline" id="m3-progress-info" data-s="pline"></div>
         <details class="od-diag" data-s="diag" hidden><summary data-s="diagh"></summary><div data-s="diagb"></div></details>` : `
         <details class="od-more od-plots"${open ? ' open' : ''}><summary title="계산 오차(목표 점선까지 내려가면 계산 끝) · 길이·폭 균일도가 광선 수에 따라 어떻게 변했는지">계산 추이</summary><div class="od-simbox"><div class="od-simplot" data-s="svg"></div></div></details>
         <details class="od-diag" data-s="diag" hidden><summary data-s="diagh"></summary><div data-s="diagb"></div></details>
         <details class="od-more"><summary><span data-s="sum">광경로</span></summary><div data-s="paths"></div></details>`}`;
       // 보드: 계산 추이 | 광경로 — 늘 보임(접는 칸 아님)
+      const detail = el.querySelector('[data-s="detail"]');
+      if (detail) detail.onclick = () => {
+        const expanded = detail.getAttribute('aria-expanded') !== 'true';
+        detail.setAttribute('aria-expanded', String(expanded));
+        detail.textContent = expanded ? '상세 접기' : '계산 상세';
+      };
       if (plots) plots.innerHTML = `<div class="od-trend" title="계산 오차(목표 점선까지 내려가면 계산 끝) · 길이·폭 균일도가 광선 수에 따라 어떻게 변했는지"><div class="od-dt">계산 추이</div><div class="od-simplot" data-s="svg"></div></div>${pathsEl ? '' : '<div class="od-pathbox"><div class="od-dt">광경로</div><div data-s="paths"><span class="mut">계산 전</span></div></div>'}`;
       if (pathsEl) pathsEl.innerHTML = '<span class="m3-fpaths" data-s="fpaths"></span>';
       else el.querySelector('.od-plots').addEventListener('toggle', (e) => { try { localStorage.setItem('uds.m3.simPlots', e.target.open ? '1' : '0'); } catch {} draw(); window.dispatchEvent(new Event('resize')); });
@@ -637,6 +643,7 @@ export function createSimDash(el, { onCtl = null, bar = null, plots = null, path
       const t = simProgLine({ state, pct, noise: last?.noise, tgt, elapsedSec: el2, etaSec: state === 'running' ? etaCore(H, tgt, capMs)?.sec : null });
       if (n.textContent !== t) n.textContent = t; n.title = [t, symNote(sym), row].filter(Boolean).join(' · '); } }
     { const cb = el.querySelector('[data-s="cbar"]'); if (cb) { cb.classList.toggle('off', !(state === 'running' || state === 'paused') || busy); cb.firstElementChild.style.width = `${pctT}%`; } }   // 좁은 칸에서 … 로 잘려도 전체 문구를 볼 수 있게
+    el.classList.toggle('sim-done', state === 'done');
     setStepMark(el.querySelector('[data-s="step"]'), 4, state === 'done');
     setCtl((bar ?? el).querySelector('[data-sim-ctl]'), simCtl({ state, stopped }, busy), (k) => onCtl?.(k));
     if (bar) {

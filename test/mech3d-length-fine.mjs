@@ -52,6 +52,7 @@ for (const smooth of ['', 'tri3', 'box3']) for (const cell of [1.5, 1]) {
   const st = { Ulen: 0.857, seLen: 0.01, Uwid: 0.9, seWid: 0.01, relNoise: 0.01, lenFine: { U: 0.79, drop: 0.067, se: 0.01 } }, h = fineLengthHint(st, 0.8);
   ok(h.text === '⚠ 고화질 확인' && /길이 균일도가 약 79%/.test(h.tip) && /미달이 될 수 있음/.test(h.tip) && !/미달/.test(fineLengthHint(st, 0.7).tip), h.tip);
   ok(fineLengthHint({ ...st, lenFine: null }, 0.8) === null && fineLengthHint({ ...st, preview: true }, 0.8) === null, '해당 없음 · Quick = 표시 없음');
+  ok(!/m3-wfine/.test(uniTagHtml('길이', st, 0.8, false)), '작은 그래프에서 상단 길이 경고 중복 방지');
   const l = uniTagHtml('길이', st, 0.8); ok(/m3-uni ok/.test(l) && /85\.7%/.test(l) && /m3-wfine/.test(l) && !/m3-wfine/.test(uniTagHtml('폭', st, 0.8)), '길이 1D 제목 옆에만 · 판정 값·색 그대로');
 }
 done();

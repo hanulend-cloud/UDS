@@ -1316,7 +1316,14 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .rs-link2 { border: 0; background: none; color: var(--m3-acc); cursor: pointer; font-size: 12px; margin-left: auto; padding: 0; }
 /* 지난 후보 표 = 결과 화면에 한 번만 · 스크롤 없이 전부(2026-11-13 사용자 — 전엔 3줄 높이 고정 + 진행 기록에 같은 표가 또 있었음). 열 폭 고정(긴 사양은 …) */
 .rs-histt { height: auto; max-height: none; overflow: visible; border: 1px solid var(--m3-line); }
-.m3-mon[data-mode="result"] .om-hist { display: none !important; }
+/* 완료 후 진행 기록과 설계 인자는 진행 탭에서 확인 */
+.m3-mon[data-mode="result"] #m3-dock,
+.m3-mon[data-mode="result"] #m3-odchart,
+.m3-mon[data-mode="result"] .fb-body { display: none !important; }
+.rs > details > summary { cursor: pointer; color: var(--m3-acc); padding: 4px 0; }
+#m3-simdash.sim-done:has([data-s="detail"][aria-expanded="false"]) .od-pline,
+#mech3d-wrap:has([data-s="detail"][aria-expanded="false"]) #m3-insight { display: none; }
+#m3-simdash [data-s="detail"] { color: var(--m3-acc); background: var(--m3-accbg); flex: none; }
 .rs-histt .om-mx-t td.om-mx-l { white-space: nowrap !important; text-align: left; }
 .rs-histt .om-mx-t { table-layout: fixed; }
 .rs-histt .om-mx-t td, .rs-histt .om-mx-t th { overflow: hidden; text-overflow: ellipsis; height: 24px; box-sizing: border-box; }
@@ -1336,8 +1343,9 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .fb-card.fb-on .fb-head { background: color-mix(in srgb, var(--fb) 16%, #fff); }
 .fb-card.fb-run { box-shadow: 0 0 0 2px var(--fb), 0 2px 8px color-mix(in srgb, var(--fb) 35%, transparent); }
 
-/* 설정·진행·결과 같은 배치(2026-11-08): 맨 위 = 설계 인자 상자, 그 아래 = 길이·폭·효율 카드 */
-.m3-mon[data-mode="set"] .fb-body { order: -1; }
+/* 설정에서는 범위 선택 후 개별 인자 조정 */
+.m3-mon[data-mode="set"] #m3-auto { order: -1; }
+.m3-mon[data-mode="set"] .m3-ad-scope button[aria-pressed="true"]::before { content: "✓ 선택 "; }
 .fb-eff { margin-top: 3px; font-size: 11.5px; color: var(--m3-ok); }
 .m3-mon[data-mode="run"] .om-kpi { margin: 2px 0 8px; }
 /* 인자 강조 차이 크게 · 상자 크기 고정(2026-11-08) */
@@ -1761,6 +1769,13 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 /* 2026-11-23 사용자: 결과판 단순화 — 상단 띠 = 단계 ①~⑤ + 늘 보는 값(균일도·광량·광효율) · 상태 줄 1줄 고정(깜빡임) · 진행 한 줄 · 가장자리 여백 최소 */
 .m3-cmdrow { display: flex; align-items: center; gap: 4px; min-width: 0; border-bottom: 1px solid var(--m3-line); }
 .m3-cmdrow { flex-wrap: wrap; }
+.m3-cmdrow .m3-step i { flex: none; }
+#mech3d-wrap:has([data-s="detail"][aria-expanded="false"]) .m3-kpi [data-u="eff"] { display: none; }
+#mech3d-wrap:has(.m3-mon[data-mode="result"]:not([hidden])) .m3-kpi::before { content: "현재안"; padding: 0 6px; color: #dde3ea; }
+@media (min-width: 1260px) and (max-width: 1650px) {
+  .m3-cmdrow .m3-cmd .m3-step { padding-inline: 6px; gap: 2px; }
+  .m3-cmdrow .m3-cmd .m3-winic { display: none; }
+}
 .m3-cmdrow > .m3-cmd { flex: 1 0 auto; max-width: 100%; border-bottom: 0; padding-left: 6px; padding-right: 4px; }   /* 자리가 모자라면 결과 칸이 다음 줄로 — 단계 칸이 가려지지 않게 */
 .m3-kpi { flex: none; display: flex; align-items: center; margin: 3px 4px 3px auto; padding: 3px; border: 1px solid var(--m3-acc); border-radius: 8px; background: var(--m3-acc); }   /* 결과 요약 영역 — 단계 칸과 다른 바탕색(2026-11-23 사용자: 제목 대신 바탕색으로 구분) */
 .m3-kpi:not(:has(.m3-sum)) { display: none; }
