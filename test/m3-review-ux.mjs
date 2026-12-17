@@ -10,13 +10,13 @@ const avail = { milky: { ok: true }, leds: { ok: true }, shape: { ok: true, part
 
 { // 바꿀 범위 — 단추 하나로 체크 상자를 맞춤(고르기 전에는 지금 선택 그대로)
   const P = AP.scopePresets(avail, { milky: true });
-  ok(P.map((p) => p.label).join('|') === '소재만|소재 + 형상|소재 + 형상 + LED 배치' && P[0].on && !P[1].on && P[1].rec, `범위 3가지 · 지금 = 소재만 · 추천 = 형상까지: ${JSON.stringify(P)}`);
-  ok(JSON.stringify(P[2].sel) === '{"milky":true,"shape":true,"position":true}', '범위 → 체크할 항목');
+  ok(P.map((p) => p.label).join('|') === 'LED 위치·개수 → Milky|LED 위치·개수 → Milky → 형상|Milky만|Milky → 형상' && P[2].on && !P[1].on && !P.some((p) => p.rec), '선택 범위와 실제 실행 순서만 표시');
+  ok(JSON.stringify(P[1].sel) === '{"milky":true,"shape":true,"position":true}', '범위 → 체크할 항목');
   ok(AP.scopePresets(avail, { shape: true }).every((p) => !p.on), '직접 고른 조합이면 아무 단추도 켜지지 않음');
   const Q = AP.scopePresets({ ...avail, shape: { ok: false } }, { milky: true });
-  ok(Q.map((p) => p.k).join() === 'milky,all' && Q[1].label === '소재 + LED 배치' && Q[1].rec, `형상을 못 바꾸는 도면: ${Q.map((p) => p.label)}`);
+  ok(Q.map((p) => p.k).join() === 'all,milky' && Q[0].label === 'LED 위치·개수 → Milky' && Q[1].on, '형상 변경 불가 도면');
   const h = AP.autoCardHtml({ avail, sel: { milky: true }, running: null });
-  ok((h.match(/data-ad="scope"/g) ?? []).length === 3 && /aria-pressed="true"[^>]*>소재만/.test(h) && /추천/.test(h), '설정 화면에 범위 단추');
+  ok((h.match(/data-ad="scope"/g) ?? []).length === 4 && /aria-pressed="true"[^>]*>Milky만/.test(h) && !/추천/.test(h), '설정 화면에 범위 단추');
   ok(!AP.autoCardHtml({ avail, sel: { milky: true }, running: {} }).includes('scope'), '실행 중에는 없음');
 }
 { // 후보 수 = 한 기준: 탐색에서 실제로 계산한 것. 실패·어림값·정밀 검증은 따로
@@ -33,6 +33,10 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   ok(/예상 ≈87\.6\/98\.5%/.test(h) && /정밀 검증 82\.3\/96\.2%/.test(h), '검토 흐름 끝 = 예상 → 정밀 검증');
   ok(/여유 길이 \+2\.3%p · 폭 \+16\.2%p/.test(h), '통과 = 목표 여유');
   ok(!/여유/.test(AP.resultViewHtml({ ...base, feasible: false, best: { ...base.best, Ulen: 0.72 } })), '미달이면 여유 없음(부족량만)');
+}
+{
+  const next = AP.nextTryText({ ...base, endFed: true, feasible: false, stages: { milky: true } });
+  ok(next.includes('형상') && !next.includes('위치'), '끝 입광에서는 위치 재배치 권유 제외');
 }
 { // 항목별 판정 — 균일도 · 밝기 · 소재 · 기구
   const ck = (o) => Object.fromEntries(AP.resultChecks({ ...base, ...o }).map((x) => [x.k, `${x.cls}:${x.text}`]));

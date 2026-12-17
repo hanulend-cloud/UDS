@@ -839,7 +839,7 @@ function adSetOpen(v) { adState().open = v; try { localStorage.setItem(AD_OPEN_K
 function adSel(k, v) {
   const st = adState(); if (st.running) return;
   st.flash = '';
-  if (k === 'position') { const av = adAvail(A.store.mspec); st.sel.leds = !!v && !!av.leds?.ok; st.sel.height = false; }   // ① 위치/개수 = LED 폭 위치·개수만 — 높이는 검토 안 함(2026-11-25 사용자: 효과 없음)
+  if (k === 'position') { st.sel.positionChosen = true; const av = adAvail(A.store.mspec); st.sel.leds = !!v && !!av.leds?.ok; st.sel.height = false; }   // ① 위치/개수 = LED 폭 위치·개수만 — 높이는 검토 안 함(2026-11-25 사용자: 효과 없음)
   else st.sel[k] = k === 'milkyMax' ? clampCap(v) : v;
   if (k === 'shapePart') st.sel.shapeAuto = false;   // 직접 고르면 검출 결과가 바뀌어도 그대로(목록에서 빠질 때만 다시 자동)
   if (k === 'housingPart') st.sel.housingAuto = false;
@@ -856,6 +856,18 @@ function factorNow() {
     on: { milky: on('milky'), position: on('leds') || on('height') || on('position'), shape: on('shape'), housing: on('housing') }, Ulen: stt?.Ulen, Uwid: stt?.Uwid, eff: A.prog?.snapshot()?.photometry?.eff, tgLen: M.observe.targetLen, tgWid: M.observe.targetWid, locked: st.locked ?? {} };
 }
 const withChecks = (r) => (r ? { ...r, targetLum: A.store.mspec.observe.targetLum ?? null, matPending: A.store.mspec.parts.filter((p) => p.matAuto).length } : null);   // 항목별 판정에 쓰는 지금 값
+// 양끝에서 축 방향으로 쏘는 도광 바는 길이 전체에 LED를 재배치하지 않는 것이 기본.
+// 사용자가 LED 변경을 직접 선택하면 일반 배치 탐색과 간섭 검사를 진행한다.
+function endFed(M, line) {
+  if (!line || line.closed || M.light.kind !== 'step') return false;
+  try {
+    const sOf = (p) => line.toSW(...line.to2D(p))[0], dist = Math.min(25, line.length / 3);
+    return !!sideLitEnds(L.currentEmitters(M, line).map(({ pos, axis }) => {
+      const s = sOf(pos), along = (sOf(pos.map((x, i) => x + axis[i] * dist)) - s) / dist;
+      return { s, along, normal: Math.sqrt(Math.max(0, 1 - along * along)) };
+    }), line.length);
+  } catch { return false; }
+}
 function renderAuto() {
   const el = $('#m3-auto'), st = adState();
   renderGuide();
@@ -864,12 +876,15 @@ function renderAuto() {
   el.hidden = false;   // 닫혀 있어도 한 줄 머리는 늘 보인다(메뉴가 사라진 것처럼 보이지 않게)
   $('#m3-dock')?.classList.toggle('collapsed', !st.open);   // 접으면 아래 칸 = 한 줄(대시보드 숨김)
   const M = A.store.mspec, avail = adAvail(M);
+  if (!st.running && !st.sel.positionChosen && !st.locked?.position) {
+    st.sel.leds = !!avail.leds.ok && !endFed(M, A.store.session.line);
+  }
   adDetectPath();
   if (!st.running && !avail.shape.parts?.includes(st.sel.shapePart)) st.sel.shapeAuto = true;   // 직접 고른 대상이 목록에서 빠지면 다시 자동
   if (!st.running && !avail.housing.parts?.includes(st.sel.housingPart)) st.sel.housingAuto = true;
   if (!st.running && st.sel.shapeAuto !== false) st.sel.shapePart = avail.shape.ok ? avail.shape.parts[0] : -1;   // 자동 = 빛이 가장 많이 지나는 부품(검출 전 = 첫 후보)
   if (!st.running && st.sel.housingAuto !== false) { const k = defaultHousingPart(M, adInfo().boxes); st.sel.housingPart = avail.housing.ok ? (avail.housing.parts.includes(k) ? k : avail.housing.parts[0]) : -1; }   // ② 자동 = 관측 부품을 감싸는 가장 큰 불투명 부품(광경로 위일 때), 아니면 빛이 가장 많이 닿는 부품
-  const mp = st.running ? st.milkyPart : adMilkyPart(M, avail), sel = { ...st.sel, milkyMax: st.sel.milkyMax ?? capDefault(st.sel, avail, mp != null ? M.parts[mp].material.milky : 0) };
+  const mp = st.running ? st.milkyPart : adMilkyPart(M, avail), sel = { ...st.sel, endFed: !st.sel.positionChosen && avail.leds.ok && !st.sel.leds && !st.locked?.position && endFed(M, A.store.session.line), milkyMax: st.sel.milkyMax ?? capDefault(st.sel, avail, mp != null ? M.parts[mp].material.milky : 0) };
   const hm = st.sel.housingPart >= 0 ? reflCat().find((e) => !e.special && e.id === M.parts[st.sel.housingPart]?.reflMaterial) : null;   // ④ 대상 반사 소재
   A.tileState = { avail, sel, running: st.running, names: partNames(M.parts), milkyPart: mp, housingMat: hm ? { name: hm.name, max: hm.max } : null, path: st.path ?? null };
   if (!st.open) {   // 설정(tileState)은 위에서 먼저 — 설계 인자 현황 줄 체크가 접힘과 무관하게 보이게
@@ -1295,7 +1310,7 @@ async function adRun(opt = {}) {
   if (why) { setStatus(why); return null; }
   if (/^기구 최적화 실패/.test(S.status ?? '')) setStatus('');   // 지난 실패 문구는 지움
   const M0 = adClone(A.store.mspec), line = S.line, rt = getMech3d();   // 실행 격리 — 편집은 실행을 중지시킴(onChange)
-  const avail = adAvail(M0), stages = opt.stages ?? { milky: st.sel.milky && avail.milky.ok, leds: st.sel.leds && avail.leds.ok, shape: st.sel.shape && avail.shape.ok && avail.shape.parts.includes(st.sel.shapePart),
+  const avail = adAvail(M0), stages = opt.stages ? { ...opt.stages } : { milky: st.sel.milky && avail.milky.ok, leds: st.sel.leds && avail.leds.ok, shape: st.sel.shape && avail.shape.ok && avail.shape.parts.includes(st.sel.shapePart),
     height: false, housing: st.sel.housing && avail.housing.ok && avail.housing.parts.includes(st.sel.housingPart) };
   st.milkyPart = adMilkyPart(M0, avail);
   const hpSel = avail.housing?.parts?.includes(st.sel.housingPart) ? st.sel.housingPart : defaultHousingPart(M0, adInfo().boxes);   // 보완으로 ④ 를 더했으면 기본 케이스 부품
@@ -1465,6 +1480,10 @@ async function adRun(opt = {}) {
       A.optDash?.evals('final', [{ label: verifyLabel(d), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, est: estimate || rough || qk }]);   // 그래프 네모 점(짧은 추정 = 속 빈 네모)
       return { stats: stt, eff: adEff(r), photons: r.photons, screen: scr, sig, raw: scr || lowQ ? r.kept : null, ...(qk ? { quick: true } : {}) };
     },
+    skip(keys) {
+      for (const k of keys) stages[k] = false;
+      A.optDash?.skip(keys);
+    },
     clash: stp ? (d) => designClash(d, ctx, M0, rt, line) : null,   // 최종 판정 LED 늘리기·줄이기에서 부품과 겹치는 안 건너뜀(2026-11-07)
     trace: (stage, list) => A.optDash?.evals(stage, list),   // 엔진이 직접 알리는 결과(② 배치 Solver 최선안·대안)
   };
@@ -1479,8 +1498,13 @@ async function adRun(opt = {}) {
   const nMaxL = maxLedsOnLine(line.length, line.closed, ledHalfWidth(M0, line));   // 개수 상한 = LED 몸체 한계(2026-11-25 사용자, 전에는 60개)
   try {
     res = await runAutoDesign({
-      stages, obs, G, line, current: cur, milkyMax: st.sel.milkyMax ?? null, housingProbe, finishText: (f) => finishText(f, reflCat()), nMax: nMaxL, pitchRange: null, stepMode: stp, currentIrregular: stages.leds && (() => { try { const q = pitchOf(L.currentEmitters(M0, line).map((e) => { const [s, w] = line.toSW(...line.to2D(e.pos)); return { s, w }; })); return !q.uniform; } catch { return false; } })(),
-      shapePart: sp, shapeField, ...(opt.caseCheck ? { shapeCands: [opt.caseCheck], schedule: [[1, lens.schedule[0][1], lens.schedule[0][2]]], curve: false, fixedShape: true } : quickShape ? { shapeCands: lens.cands, schedule: lens.schedule, curve: false, shapeEmptyWhy: lens.cands.length ? null : lens.why } : {}),
+      stopOnTarget: !opt.partial && !opt.caseCheck && !opt.shapeDeep, stages, obs, G, line, current: cur, milkyMax: st.sel.milkyMax ?? null, housingProbe, finishText: (f) => finishText(f, reflCat()), nMax: nMaxL, pitchRange: null, stepMode: stp, currentIrregular: stages.leds && (() => { try { const q = pitchOf(L.currentEmitters(M0, line).map((e) => { const [s, w] = line.toSW(...line.to2D(e.pos)); return { s, w }; })); return !q.uniform; } catch { return false; } })(),
+      shapePart: sp, shapeField, ...(opt.caseCheck ? { shapeCands: [opt.caseCheck], schedule: [[1, lens.schedule[0][1], lens.schedule[0][2]]], curve: false, fixedShape: true } : quickShape ? { shapeCands: lens.cands,
+        // 양쪽 입광 도광 바에서만 중앙을 얇게 한 곡선을 먼저 검증한다.
+        priorityShape: lens.sideLit?.left && lens.sideLit.right
+          ? lens.cands.filter(c => c.kL?.length > 5 && c.gm == null && !c.kF && !c.kW && !c.h && !c.dt)
+              .sort((a, b) => Math.min(...a.kL) - Math.min(...b.kL))[0] : null,
+        schedule: lens.schedule, curve: false, shapeEmptyWhy: lens.cands.length ? null : lens.why } : {}),
       shapeStart: stages.shape && M0.parts[sp]?.shapeMod ? (({ dt, h, R, e, c, kL, kW, kF }) => ({ dt, h, R, e, c, kL, kW, kF }))(M0.parts[sp].shapeMod) : null,   // 이미 적용한 형상에서 이어서
       lateral, rowsOptions: st.sel.oneRow ? [1] : [1, 2], rowsMax: st.sel.oneRow ? 1 : ROWS_MAX, currentVerified: opt.partial?.currentVerified ?? currentVerified, partial: opt.partial?.d ?? null, screenGrid: !lowQ, currentScreen, heightRange: hInfo?.range ?? null, housingPart: hp, finishCands,
     }, io);
@@ -1503,7 +1527,7 @@ async function adRun(opt = {}) {
     let nStep = null; if (M0.light.kind === 'step') { try { nStep = L.currentEmitters(M0, line).length; } catch { nStep = 0; } }
     const smI = sp >= 0 && M0.parts[sp]?.shapeMod ? sp : M0.parts.findIndex((p) => p.shapeMod), sm = smI >= 0 ? M0.parts[smI].shapeMod : null;   // 비교표 '현재' 열 — 이미 적용된 형상(표시만)
     st.resultOpen = false;   // 끝나면 결과 카드(요약)만 — 자세한 결과 창은 [자세히]
-    st.result = { seed: res.verified?.raw ?? null, shapeLimited: !!res.steps?.find((x) => x.stage === 'shapeField')?.limited, milkyRows: stages.milky ? milkyTable(res.steps ?? []) : null, targets: { len: obs.targetLen, wid: obs.targetWid, judge: judgeStats(res.verified?.stats, A.store.mspec.observe) }, design: res.best, feasible: res.feasible, reason: res.reason, shapeSwing: quickShape && !opt.shapeDeep && !opt.caseCheck, caseCheck: !!opt.caseCheck, shapeNote: res.shapeNote ?? null, sharpErr: res.verified?.sharpErr ?? null, hint: res.hint ?? null, peek: res.peek ?? null, lowered: res.milkyLowered ?? null, shape: res.best.shape ?? null, screen: res.steps?.find((x) => x.stage === 'shapeScreen')?.gains ?? null, stepLeds: nStep, unchanged: !!res.unchanged, ctx, stages: resultStageFlags(stages),
+    st.result = { endFed: endFed(M0, line), keptLayout: res.steps?.some((x) => x.stage === 'ledsRejected'), skipped: res.steps?.find((x) => x.stage === 'targetMet')?.skipped, seed: res.verified?.raw ?? null, shapeLimited: !!res.steps?.find((x) => x.stage === 'shapeField')?.limited, milkyRows: stages.milky && !res.best.shape ? milkyTable(res.steps ?? []) : null, targets: { len: obs.targetLen, wid: obs.targetWid, judge: judgeStats(res.verified?.stats, A.store.mspec.observe) }, design: res.best, feasible: res.feasible, reason: res.reason, shapeSwing: stages.shape && quickShape && !opt.shapeDeep && !opt.caseCheck, caseCheck: !!opt.caseCheck, shapeNote: res.shapeNote ?? null, sharpErr: res.verified?.sharpErr ?? null, hint: res.hint ?? null, peek: res.peek ?? null, lowered: res.milkyLowered ?? null, shape: res.best.shape ?? null, screen: res.steps?.find((x) => x.stage === 'shapeScreen')?.gains ?? null, stepLeds: nStep, unchanged: !!res.unchanged, ctx, stages: resultStageFlags(stages),
       added: opt.added ?? [], base: opt.base ?? null, clash: clashN, oneRow: !!st.sel.oneRow, twoRow,
       finish: stages.housing ? (() => { const c = { ...M0.parts[hp].finish, ...(M0.parts[hp].coating ? { coating: M0.parts[hp].coating } : {}) }; return { cur: c, best: res.best.finish ?? c }; })() : null, height: stages.height && hInfo ? { dz: res.best.dz ?? 0, gap: hInfo.gap } : null,
       cur: { ...cur, shape: sm ? { dt: sm.dt, h: sm.h, R: sm.R, e: sm.e ?? 0, c: sm.c ?? 0, kF: sm.kF ?? null } : null, Ulen: C?.stats?.Ulen, Uwid: C?.stats?.Uwid, eff: C?.eff ?? NaN, profile: C?.stats?.profile ?? null, thumb: thumbMap(C?.stats?.map, C?.stats?.profile?.length ?? 0) },
@@ -1520,7 +1544,11 @@ async function adRun(opt = {}) {
   if (st.deferred) { st.deferred = false; restartCalc(); if (st.userPaused) A.prog.pause(); else A.prog.resume(); }
   A.meshShown = null; renderView(); renderAuto();
   if (res && !res.cancelled && !R.stopped && st.result) A.ctx.persist?.();   // 최적화 결과도 파일에(2026-11-22)
-  if (res && !res.cancelled && !R.stopped && st.result) A.optDash?.finish(!!res.feasible, res.feasible ? '' : res.reason ?? '', st.result?.best?.eff, res.verified?.stats ?? null);
+  if (res && !res.cancelled && !R.stopped && st.result) A.optDash?.finish(!!res.feasible, res.feasible ? '' : res.reason ?? '', st.result?.best?.eff, res.verified?.stats ?? null, {
+    milky: Number.isFinite(res.best.milky) ? 'Milky ' + res.best.milky.toFixed(2) : null,
+    shape: res.best.shape ? shapeText(res.best.shape) : '원래 형상',
+    position: st.result.keptLayout ? '기존 배치 유지' : null,
+  });
   return res && !res.cancelled && !R.stopped && st.result ? { feasible: !!res.feasible, stages: st.result.stages } : null;
 }
 // 형상 후보 표(2026-11-05) — 마지막 실행 1회분을 mspec.shapeCases 에 저장. 스윙 뒤 이어서 한 정밀 탐색은 합침. 고른 후보를 계산하면 그 행에 정식 값
@@ -1637,7 +1665,7 @@ function adApply() {
   const ran = r.stages ?? {}, lockK = [ran.leds || ran.height ? 'position' : null, ran.housing ? 'housing' : null, ran.shape ? 'shape' : null, ran.milky ? 'milky' : null].filter(Boolean);
   st.locked ??= {}; for (const k of lockK) st.locked[k] = { at: tm.getTime() };
   st.lastLock = lockK;
-  for (const k of lockK) { if (k === 'position') { st.sel.leds = false; st.sel.height = false; } else st.sel[k] = false; }
+  for (const k of lockK) { if (k === 'position') { st.sel.positionChosen = true; st.sel.leds = false; st.sel.height = false; } else st.sel[k] = false; }
   if (undo.milky || undo.manual || undo.stepVirt || undo.shape || undo.shapeMilky || undo.finish || undo.dz) st.undo = undo;
   if (milkyCh) A.store.update('material', (m) => { m.parts[mp] = setPartMaterialParam(m.parts[mp], 'milky', d.milky); });
   if (dzCh && M.light.kind === 'manual' && Lm.pcb?.kind === 'depth') {
@@ -1672,7 +1700,7 @@ async function adContinue() {
   const done = r.stages ?? {}, s = st.sel, av = adAvail(A.store.mspec);
   const next = { milky: !!(s.milky && !done.milky && av.milky.ok), leds: !!(s.leds && !done.leds && av.leds.ok), height: !!(s.height && !done.height && av.height.ok), housing: !!(s.housing && !done.housing && av.housing.ok && av.housing.parts.includes(s.housingPart)),
     shape: !!(s.shape && !done.shape && av.shape.ok && av.shape.parts.includes(s.shapePart)) };
-  if (!Object.values(next).some(Boolean)) { st.flash = '이어서 최적화할 항목이 없음 — 위 설계 인자에서 아직 돌리지 않은 항목(위치·형상·Milky)을 체크한 뒤 다시 누르세요'; setStatus(st.flash); renderAuto(); return; }   // 상태줄은 이 창에 가려 안 보임 — 결과 카드에 표시
+  if (!Object.values(next).some(Boolean)) { st.flash = '이어서 최적화할 항목이 없음 — 설정 탭에서 아직 돌리지 않은 항목(위치·Milky·형상)을 체크한 뒤 다시 누르세요'; setStatus(st.flash); renderAuto(); return; }   // 상태줄은 이 창에 가려 안 보임 — 결과 카드에 표시
   if (!r.unchanged) adApply();   // 현재안 유지면 적용할 것 없이 그대로 이어서
   dashReset(next);
   // 적용(형상·크기 변경)이면 관측 라인을 다시 인식함 — 그동안 S.line 이 비어 실행이 바로 빠져나가던 것(2026-10-30). 라인이 생길 때까지 기다림(최대 30초)

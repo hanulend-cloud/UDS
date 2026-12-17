@@ -22,7 +22,7 @@ export const nextFinish = (cur, pool = FINISH_GRADES) => {
   return same.find((x) => x.R >= R + 0.1 - 1e-9) ?? same.at(-1) ?? null;
 };
 // 전체 진행률 — 단계 무게(현재안 15 · ② 35 · ⑤ 20 · ④ 20 · ③ 50 · ① 35 · 최종 35)를 켠 단계로 정규화. 순서 = 실행 순서
-const STAGE_W = [['current', 15], ['leds', 35], ['height', 20], ['housing', 20], ['shape', 50], ['milky', 35], ['verify', 35]];   // 엔진 실행 순서와 같게 · 최종 판정(화면 화질, 몇 분) = 35(예전 10 — 98% 에서 몇 분 멈춰 보였음, 2026-11-12)
+const STAGE_W = [['current', 15], ['leds', 35], ['height', 20], ['housing', 20], ['milky', 35], ['shape', 50], ['verify', 35]];   // 엔진 실행 순서와 같게 · 최종 판정(화면 화질, 몇 분) = 35(예전 10 — 98% 에서 몇 분 멈춰 보였음, 2026-11-12)
 export function overallFrac(stages, stage, frac) {
   const ws = STAGE_W.filter(([k]) => k === 'current' || k === 'verify' || !!stages?.[k]), total = ws.reduce((s, [, w]) => s + w, 0), i = ws.findIndex(([k]) => k === stage);
   if (i < 0) return 0;
@@ -123,7 +123,7 @@ const ITEMS = [['milky', '① Milky 레벨'], ['leds', '② LED 개수·피치']
 // 최적화 타일(가운데 칸)의 켜기 스위치·항목 설정(순수) — 고르는 곳 = 진행을 보는 곳(아래 칸 대시보드와 한 자리)
 // state = { avail, sel, running, names, milkyPart, housingMat } → { on, html }(html = 스위치 + 설정, 쓸 수 없으면 이유)
 // 화면의 기구 최적화 = 3 항목: ① Milky · ② 기구 위치(= 엔진 ② LED 배치 + ⑤ LED 높이) · ③ 기구 형상. 케이스 반사율(④)은 부품 속성에서 직접
-export const AD_ITEMS = [['position', '① 위치/개수', ['leds', 'height']], ['shape', '② 형상', ['shape']], ['milky', '③ 확산도(Milky)', ['milky']]];   // 계산 순서(2026-10-30)
+export const AD_ITEMS = [['position', '① 위치/개수', ['leds', 'height']], ['milky', '② 확산도(Milky)', ['milky']], ['shape', '③ 형상', ['shape']]];   // 계산 순서(2026-10-30)
 export const TILE_NOTE = { position: '부족한 방향으로 LED 를 옮기고, 그래도 모자라면 개수를 늘려 피치를 줄임', milky: 'Milky 10(빛 50% 가림)까지에서 균일도 최고점을 찾음(밝기는 줄어듦)', leds: 'LED 개수·피치·열을 바꿈', shape: '도광판 아랫면 형상(두께·끝단·가장자리)', housing: '케이스 반사율(소재 상한 안)', height: 'LED–커버 거리' };
 export function tileConfigHtml(k, { avail, sel, running, names = [], milkyPart = null, housingMat = null, path = null }) {
   const pname = (i) => esc(names[i] ?? `부품 ${i + 1}`), dis = running ? ' disabled' : '';
@@ -160,15 +160,15 @@ export function nowCardsHtml(nw) {   // 설정 화면 = 지금 값(결과·진�
 }
 // 바꿀 범위(순수, 2026-12-16 검토) — 첫 사용자가 항목 체크 대신 '무엇까지 바꿔도 되는지' 로 고름. 세부는 위 체크 상자 그대로(직접 고른 조합이면 켜진 단추 없음)
 export function scopePresets(avail = {}, sel = {}) {
-  const m = !!avail.milky?.ok, s = !!avail.shape?.ok, p = !!avail.leds?.ok, pos = !!(sel.leds || sel.height || sel.position), out = [];
-  const add = (k, v) => out.push({ k, sel: v, label: [v.milky && '소재', v.shape && '형상', v.position && 'LED 배치'].filter(Boolean).join(' + ') + (v.milky && !v.shape && !v.position ? '만' : ''), on: !!sel.milky === v.milky && !!sel.shape === v.shape && pos === v.position, rec: false });
+  const m = !!avail.milky?.ok, s = !!avail.shape?.ok, p = !!avail.leds?.ok, pos = p && !!(sel.leds || sel.height || sel.position), out = [];
+  const add = (k, v) => out.push({ k, sel: v, label: [v.position && 'LED 위치·개수', v.milky && 'Milky', v.shape && '형상'].filter(Boolean).join(' → ') + (v.milky && !v.shape && !v.position ? '만' : ''), on: (m && !!sel.milky) === v.milky && !!sel.shape === v.shape && pos === v.position, rec: false });
+  if (p && s && m) add('ledMilky', { milky: true, shape: false, position: true });
+  if (p) add('all', { milky: m, shape: s, position: true });
   if (m) add('milky', { milky: true, shape: false, position: false });
   if (s) add('shape', { milky: m, shape: true, position: false });
-  if (p) add('all', { milky: m, shape: s, position: true });
-  const r = out.find((x) => x.k === 'shape') ?? out.find((x) => x.k === 'all'); if (r && out.length > 1) r.rec = true;
   return out;
 }
-const scopeHtml = (avail, sel) => { const P = scopePresets(avail, sel); return P.length < 2 ? '' : `<div class="m3-ad-scope"><span class="mut" title="누르면 설계 인자의 체크가 맞춰짐 · 세부는 직접 체크">바꿀 수 있는 범위</span>${P.map((p) => `<button type="button" data-ad="scope" data-v="${p.k}" aria-pressed="${p.on}" title="${p.rec ? '추천 — 확산도만으로는 목표에 못 미칠 때가 많음. ' : ''}${esc(p.label)} 안에서 후보를 찾음">${p.label}${p.rec ? ' <i>추천</i>' : ''}</button>`).join('')}</div>`; };
+const scopeHtml = (avail, sel) => { const P = scopePresets(avail, sel); return P.length < 2 ? '' : `<div class="m3-ad-scope"><span class="mut" title="누르면 설계 인자의 체크가 맞춰짐 · 세부는 직접 체크">변경 범위</span>${P.map((p) => `<button type="button" data-ad="scope" data-v="${p.k}" aria-pressed="${p.on}" title="${esc(p.label)} 안에서 후보를 찾음">${p.label}</button>`).join('')}<span class="mut">${sel.endFed ? '끝에서 빛을 넣는 구조라 LED 배치는 기본 유지' : '균일도 목표를 여유 있게 달성하면 다음 단계 생략'}</span></div>`; };
 export function autoCardHtml({ avail, sel, running, canRevert = false, noLine = false, noLed = '', applied = null }) {
   const on = AD_ITEMS.filter(([, , ks]) => ks.some((k) => sel[k] && avail[k]?.ok)).map(([, l]) => l);
   if (running) return '';   // 실행 단추·진행은 창 오른쪽 위
@@ -274,7 +274,7 @@ const applyBtn = (r, clashTitle) => (r.unchanged ? '' : r.clash > 0 ? `<button t
 // 같은 Milky 는 나중(정밀) 값 · 믿는(trusted) 행만 · Milky 오름차순. Milky 가 마지막 단계라 최종안의 다른 인자 그대로의 추정 — 순수
 export function milkyTable(steps = []) {
   const m = new Map();
-  let e = steps.length; while (e > 0 && (steps[e - 1]?.stage === 'guard' || steps[e - 1]?.stage === 'ledsVerify')) e--;   // 검증 뒤 기록(현재안 유지·② 재확인)은 건너뜀
+  let e = steps.length; while (e > 0 && steps[e - 1]?.stage !== 'milky') e--;   // 검증 뒤 기록(현재안 유지·② 재확인)은 건너뜀
   let i = e - 1; while (i >= 0 && steps[i]?.stage === 'milky' && steps[i].phase !== 'ledsRef') i--;
   for (const st of steps.slice(i + 1, e)) for (const r of st.rows ?? []) if (r.trusted && Number.isFinite(r.Ulen)) m.set((+r.milky).toFixed(2), { milky: +r.milky, Ulen: r.Ulen, Uwid: r.Uwid, eff: r.eff });
   return [...m.values()].sort((a, b) => a.milky - b.milky);
@@ -313,8 +313,8 @@ export const seedFits = (seed, G) => !!seed?.batches?.length && !!G && seed.batc
 export function shapeMissText(r) {
   const s = r.stages;
   if (!s?.shape || r.feasible) return '';
-  const rest = [!s.leds && '① 위치/개수', !s.milky && '③ 확산도(Milky)'].filter(Boolean);
-  return rest.length === 2 ? `형상만으로는 목표 미달 — ${rest.join(' · ')} 를 체크하고 [이 안에서 이어서 ▸] 로 실행하세요` : '';
+  const rest = [!s.leds && '① 위치/개수', !s.milky && '② 확산도(Milky)'].filter(Boolean);
+  return rest.length === 2 ? `형상만으로는 목표 미달 — ${rest.join(' · ')} 를 설정에서 선택해 다시 실행하세요` : '';
 }
 // 스윙 결과 → 정밀 탐색(2026-11-05) — 형상만 돌렸을 때. 효과가 보이면 권함, 없어도 원하면 돌릴 수 있음
 export function shapeDeepBtn(r) {
@@ -335,7 +335,7 @@ export const limitText = (reason) => {
 // 어느 한쪽만 실행돼도 결과 카드에서 '안 돌림'으로 보이지 않게 한다. 복사본을 만들어 실행 중 객체 변경의 영향도 막는다.
 export function resultStageFlags(stages = {}) { const out = { ...stages }; out.position = !!(out.position || out.leds || out.height); return out; }
 // 폭 미달 + '1열만' = 2열 배치를 시도하라는 안내(2026-11-07) — 위치를 돌렸을 때만
-// 2열 대안(2026-11-16) — 위치·형상·Milky 를 다 돌려도 폭이 미달이고 최종안이 1열일 때, 위치 단계에서 계산해 둔 2열 최선안을 제안(자동으로 바꾸지 않음 — LED 수·PCB 가 바뀜)
+// 2열 대안(2026-11-16) — 위치·Milky·형상 를 다 돌려도 폭이 미달이고 최종안이 1열일 때, 위치 단계에서 계산해 둔 2열 최선안을 제안(자동으로 바꾸지 않음 — LED 수·PCB 가 바뀜)
 export function twoRowAltText(r) {
   const t = r?.twoRow, y = t?.layout; if (!y) return '';
   const n = y.positions?.length ?? 2 * (y.count ?? 0), warn = t.clash > 0 ? ` · ⚠ LED 몸체가 부품과 겹쳐(${t.clash}개) 쓸 수 없음` : t.offPcb ? ' · ⚠ 지금 PCB 폭 밖 — PCB 를 넓혀야 함' : '';
@@ -395,7 +395,7 @@ export function mergeHist(list, add, max = 60) {
 }
 // ---- 결과 화면(2026-11-08): 설정 · 진행 · 결과 중 '결과' ----
 // 항목별 효과 — 단계 최고값(빠른 계산)의 차이를 전체 변화(정밀값 cur → best)에 맞춰 배분. 하나만 바뀌었으면 = 전체 변화
-export function stageEffects(bests, cur, best, order = ['position', 'shape', 'milky']) {
+export function stageEffects(bests, cur, best, order = ['position', 'milky', 'shape']) {
   if (!bests || !cur || !best) return null;
   const ks = order.filter((k) => bests[k] && Number.isFinite(bests[k].Ulen));
   if (!ks.length) return null;
@@ -410,7 +410,7 @@ export function stageEffects(bests, cur, best, order = ['position', 'shape', 'mi
   return out;
 }
 const verdictOf = (r) => (r.unchanged ? ['keep', '현재안 유지', r.caseCheck ? '고른 후보를 쓸 수 없음' : '더 나은 안 없음'] : r.targets?.judge?.all === 'near' ? ['near', '≈ 목표 근처', '통과·미달을 가를 수 없는 차이'] : r.feasible ? ['ok', '✓ 목표 통과', r.caseCheck ? '고른 후보' : '최적안을 찾음'] : ['bad', '✕ 목표 미달', r.caseCheck ? '고른 후보' : '가장 가까운 안']);
-const ITEM_NAME = { LED: '① LED 배치', 'LED 높이': '① LED 높이', 형상: '② 형상', Milky: '③ Milky', '케이스 면': '케이스 면' };
+const ITEM_NAME = { LED: '① LED 배치', 'LED 높이': '① LED 높이', 형상: '③ 형상', Milky: '② Milky', '케이스 면': '케이스 면' };
 const STAGE_KEY = { position: ['leds', 'height', 'position'], shape: ['shape'], milky: ['milky'], housing: ['housing'] };
 // 무엇을 바꿔서 얼마나 좋아졌나 — 바뀐 항목 + 이번에 돌렸지만 그대로인 항목(그대로). 효과 = 그 단계 몫(≈)
 function changeTableHtml(r, effects) {
@@ -427,7 +427,7 @@ function changeTableHtml(r, effects) {
 // 짧은 글(2026-11-08) — 상자 안 글자 수 제한. 넘치면 … + 마우스 올리면 전체
 export const clip = (t, n = 22) => { const s = String(t ?? ''); return s.length > n ? `<span title="${esc(s)}">${esc(s.slice(0, n - 1))}…</span>` : esc(s); };
 const ledShort = (x, stepN) => (x?.stepOrig !== false && stepN != null && !x?.layoutText ? `LED ${x?.count ?? stepN}개` : `${x?.rows >= 2 ? `${x.rows}열×` : ''}${x?.count ?? '?'}개${x?.pitch > 0 ? ` · ${(+x.pitch).toFixed(1)}mm` : ''}`);
-const FB = { position: ['① 위치/개수', '#0d9488'], shape: ['② 형상', '#7c3aed'], milky: ['③ Milky', '#db2777'] };   // 2026-11-18 사용자: 창 색(파랑·주황)·판정 색과 안 겹치게 · Milky = 3D·메뉴의 Milky 부품 색(핑크)
+const FB = { position: ['① 위치/개수', '#0d9488'], shape: ['③ 형상', '#7c3aed'], milky: ['② Milky', '#db2777'] };   // 2026-11-18 사용자: 창 색(파랑·주황)·판정 색과 안 겹치게 · Milky = 3D·메뉴의 Milky 부품 색(핑크)
 // 인자별 결과(설계 인자 상자에 넣음) — { chg, chip(바뀜/그대로/고정/안 돌림), body(이전 → 이후, 짧게), eff(효과 ≈) } | null
 export function factorResult(x, effects, locked = {}, k) {
   if (!x || !FB[k]) return null;
@@ -452,14 +452,14 @@ function factorBoxesHtml(x, effects, locked = {}, only = null) {
     return `<div class="rs-fb rs-${st[0]}" style="--fb:${col}"><div class="rs-fh"><b>${name}</b><span class="rs-fs">${st[1]}</span></div>${body}${ef}</div>`;
   };
   if (only) return box(only);
-  return `<div class="rs-fbs">${['position', 'shape', 'milky'].map(box).join('')}</div>`;
+  return `<div class="rs-fbs">${['position', 'milky', 'shape'].map(box).join('')}</div>`;
 }
-// 최적화 뒤에도 미달일 때 다음 할 일(순수, 2026-11-12 평가) — 이번에 안 돌린 항목(위치·형상·Milky)을 켜고 다시 해 보라고만. 몰래 켜지 않음.
+// 최적화 뒤에도 미달일 때 다음 할 일(순수, 2026-11-12 평가) — 이번에 안 돌린 항목(위치·Milky·형상)을 켜고 다시 해 보라고만. 몰래 켜지 않음.
 // 남은 차이 = 판정과 같은 규칙(0.1% 내림 표시끼리, judgeText 와 같음)
 export function nextTryText(r) {
   if (!r || r.feasible || !r.best) return '';
-  const S = r.stages ?? {}, ran = { position: !!(S.position || S.leds || S.height), shape: !!S.shape, milky: !!S.milky };
-  const off = [['position', '위치'], ['shape', '형상'], ['milky', 'Milky']].filter(([k]) => !ran[k]).map(([, n]) => n);
+  const S = r.stages ?? {}, ran = { position: !!(S.position || S.leds || S.height || r.endFed || r.keptLayout), shape: !!S.shape, milky: !!S.milky };
+  const off = [['position', '위치'], ['milky', 'Milky'], ['shape', '형상']].filter(([k]) => !ran[k]).map(([, n]) => n);
   if (!off.length) return '';
   const tg = r.targets ?? {}, gap = (v, t) => (Number.isFinite(v) && Number.isFinite(t) && Math.floor(v * 1000 + 1e-9) < Math.floor(t * 100 + 1e-9) * 10 ? `−${((Math.floor(t * 100 + 1e-9) * 10 - Math.floor(v * 1000 + 1e-9)) / 10).toFixed(1)}%p` : '');
   const g = [gap(r.best.Ulen, tg.len) && `길이 ${gap(r.best.Ulen, tg.len)}`, gap(r.best.Uwid, tg.wid) && `폭 ${gap(r.best.Uwid, tg.wid)}`].filter(Boolean).join(' · ');
@@ -511,12 +511,12 @@ export function reviewFlow(steps = [], { cur = {}, nMax = null, stages = {} } = 
   if (has('leds') || has('ledsCount') || has('ledsVerify')) { const n0 = ledTotal(cur), ok0 = Number.isFinite(n0); items.push({ k: 'position', t: '개수', v: ok0 && nMax ? `${n0} → 최대 ${nMax}` : ok0 ? `${n0}개부터` : '늘려 봄' }); }
   if (has('ledsTwoRow') || has('ledsRows')) { const mx = Math.max(2, ...steps.filter((x) => x?.stage === 'ledsRows').flatMap((x) => (x.tried ?? []).map((t) => (t?.design?.rows >= 2 ? Math.round(t.design.rows) : 1)))); const ck = steps.map((x) => (x?.stage === 'ledsTwoRow' || x?.stage === 'ledsRows') && x.clash ? +String(x.clash).match(/^(\d+)열/)?.[1] : NaN).find(Number.isFinite);   // 부품과 겹쳐 멈춘 열 수
     items.push({ k: 'position', t: '열', v: ck === 2 ? '2열 겹침' : `${mx > 2 ? `2→${mx}열` : '2열'}${ck ? ` · ${ck}열 겹침` : ''}` }); }
-  const sh = steps.filter((x) => x?.stage === 'shapeScreen' || x?.stage === 'shapeField'), shN = sh.reduce((a, x) => a + (x.results?.length ?? x.tried?.length ?? 0), 0);
-  if (sh.length || has('shape')) items.push({ k: 'shape', t: '형상', v: shN ? `후보 ${shN}개` : '입광면 다듬기' });
   const mk = steps.filter((x) => x?.stage === 'milky').flatMap((x) => (x.rows ?? []).map((q) => +q.milky)).filter(Number.isFinite);
   if (mk.length) items.push({ k: 'milky', t: 'Milky', v: `${Math.min(...mk).toFixed(1)}~${Math.max(...mk).toFixed(1)}` });
+  const sh = steps.filter((x) => x?.stage === 'shapeScreen' || x?.stage === 'shapeField'), shN = sh.reduce((a, x) => a + (x.results?.length ?? x.tried?.length ?? 0), 0);
+  if (sh.length || has('shape')) items.push({ k: 'shape', t: '형상', v: shN ? `후보 ${shN}개` : '입광면 다듬기' });
   const ran = new Set(items.map((x) => x.k)); if (stages.position || stages.leds) ran.add('position'); if (stages.shape) ran.add('shape'); if (stages.milky) ran.add('milky');
-  return { items, off: [['position', '위치'], ['shape', '형상'], ['milky', 'Milky']].filter(([k]) => !ran.has(k)).map(([, n]) => n) };
+  return { items, off: [['position', '위치'], ['milky', 'Milky'], ['shape', '형상']].filter(([k]) => !ran.has(k)).map(([, n]) => n) };
 }
 const rowsN = (x) => (x?.rows >= 2 ? Math.round(x.rows) : 1);
 export function partImpactText(cur = {}, best = {}) {
@@ -570,7 +570,7 @@ export function resultChecks(r) {
   ].filter(Boolean);
 }
 const CK = { ok: '✓', bad: '✕', near: '≈', todo: '!' };
-const checksHtml = (r) => `<div class="rs-ck">${resultChecks(r).map((x) => `<span class="${x.cls}" title="${esc(x.tip)}">${CK[x.cls] ? `${CK[x.cls]} ` : ''}${esc(x.text)}</span>`).join('')}</div>`;
+const checksHtml = (r) => `<div class="rs-ck">${resultChecks(r).filter((x) => (x.k !== 'uni' || r.unchanged) && (x.k !== 'mech' || !(r.clash > 0))).map((x) => `<span class="${x.cls}" title="${esc(x.tip)}">${CK[x.cls] ? `${CK[x.cls]} ` : ''}${esc(x.text)}</span>`).join('')}</div>`;
 function baHtml(r) {
   const tg = r.targets ?? {}, c = r.cur ?? {}, b = r.best ?? {}, pc = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '–');
   const val = (v, t, judge) => judge === 'near'
@@ -585,7 +585,7 @@ function baHtml(r) {
 const cmpBtn = '<button type="button" data-ad="cmp3d" title="3D 화면을 위(이전)·아래(이후)로 나눠 바뀐 부위를 크게 비교">3D로 전후 비교</button>';
 function mechHtml(r, viewOnly = false) {
   const im = partImpactText(r.cur, r.best);
-  return `<div class="rs-mech"><div class="rs-h">기구 변경 <span class="mut">단면</span><span class="m3-ad-sp"></span>${r.unchanged ? '' : cmpBtn}${viewOnly ? '' : `<button type="button" data-ad="pvSwap" title="3D 화면을 이전 ↔ 이후로 바꿔 보기(적용 전)">${r.pvBefore ? '3D: 이전 ▸ 이후' : '3D: 이후 ▸ 이전'}</button>`}</div>${mechSectionSvg(r.cur, r.best)}${im ? `<div class="rs-impact"><b>부품 영향</b> · ${esc(im)}</div>` : ''}</div>`;
+  return `<div class="rs-mech"><div class="rs-h">기구 변경 <span class="mut">단면</span><span class="m3-ad-sp"></span>${r.unchanged ? '' : cmpBtn}</div>${mechSectionSvg(r.cur, r.best)}${im ? `<div class="rs-impact"><b>부품 영향</b> · ${esc(im)}</div>` : ''}</div>`;
 }
 function flowHtml(f, run = null, best = null) {
   if (!f?.items?.length) return '';
@@ -604,14 +604,14 @@ export function resultViewHtml(r, { applied = null, effects = null, hist = null,
     <div class="rs-btn"><button type="button" data-ad="revert" title="적용 전 값으로">↶ 되돌리기</button>${applied.ctx && applied.design ? cmpBtn : ''}${toSetBtn}</div>${histBox}</div>`;
   }
   const v = verdictOf(r), lim = limitText(r.reason), gp = v[0] === 'bad' ? gapLine(r) : '', mg = v[0] === 'ok' ? marginLine(r) : '', vis4 = !!(r.cur && r.best && Number.isFinite(r.best.Ulen));   // 시안 4 = 이전/이후 값이 있을 때
-  const warn = [r.clash > 0 ? `<div class="m3-clash" role="alert">LED ${r.clash}개가 부품과 겹치거나 PCB 밖 — 적용 불가</div>` : '',
+  const warn = [r.clash > 0 ? `<div class="m3-clash" role="alert">LED 간섭 또는 PCB 범위 이탈 ${r.clash}건 — 적용 불가</div>` : '',
     !vis4 && r.best?.rows >= 2 && (r.cur?.rows ?? 1) < r.best.rows ? `<div class="rs-note warn">⚠ ${r.best.rows}열 배치 = LED PCB 새로 설계</div>` : '',
     effDropHtml(r.cur, r.best)].join('');
   const alt = r.unchanged && r.alt ? `<div class="rs-note">찾은 후보 ${fmtJudge(r.alt.Ulen)}/${fmtJudge(r.alt.Uwid)} — 지금보다 뚜렷이 낫지 않음</div>` : '';
   return `<div class="rs"><div class="rs-vd ${v[0]}"><b>${v[1]}${gp ? ` · ${gp}` : ''}${mg ? ` · 여유 ${mg}` : ''}</b>${gp || mg ? '' : ` <span class="mut">${v[2]}</span>`}${lim ? ` <span class="rs-lim" title="한계: ${esc(lim)}">· 한계: ${esc(lim.split(' — ')[0])}</span>` : ''}${vis4 ? `<span class="m3-ad-sp"></span><span class="rs-run" title="찾은 안을 노이즈 2%로 다시 계산해 판정 · 후보 = 이번에 시뮬레이션한 설계 수">${esc(runText(r.run))}</span>` : ''}</div>
     ${vis4 ? `<div class="rs-grid">${baHtml(r)}${mechHtml(r, viewOnly)}</div>${checksHtml(r)}` : ''}
-    ${warn}${alt}${twoRowAltText(r) ? `<div class="rs-note">${esc(twoRowAltText(r))}</div>` : ''}${notesLines(r)}
-    ${viewOnly ? `<div class="rs-btn"><span class="rs-note mut" title="[적용 안 함] 을 고른 결과 — 쓰려면 아래 지난 후보에서 골라 [적용]">적용 안 함 — 보기만</span><span class="m3-ad-sp"></span>${toSetBtn}</div>` : `<div class="rs-btn">${applyBtn(r, 'LED 가 부품과 겹치거나 PCB 밖')}${altBtn(r)}${shapeDeepBtn(r)}${twoRowBtn(r)}${r.clash > 0 ? '' : `<button type="button" data-ad="continue" title="${r.unchanged ? '지금 설계 그대로' : '이 안을 적용한 뒤'}, 체크했지만 이번에 돌리지 않은 항목을 이어서 최적화">이 안에서 이어서 ▸</button>`}<button type="button" data-ad="cancel" title="이 결과를 설계에 적용하지 않고 닫기 — 지난 후보 표에는 남음">적용 안 함</button><span class="m3-ad-sp"></span><details class="rs-more" data-keep="rs-more"><summary title="설정 바꾸기 · STEP 내보내기 · 프로파일·표">더 보기</summary><div class="rs-more-in">${toSetBtn}${r.shape ? '<button type="button" data-ad="step">STEP 내보내기</button>' : ''}<button type="button" data-ad="view" title="프로파일 비교 · Milky 표 · 전체 비교표">프로파일·표</button></div></details></div>`}
+    ${r.keptLayout ? '<div class="rs-note warn">LED 배치 후보가 부품과 겹치거나 PCB 밖이라 기존 배치를 유지했습니다.</div>' : ''}${r.skipped?.length ? `<div class="rs-note">목표 달성으로 ${r.skipped.map((k) => k === 'milky' ? 'Milky' : '형상').join('·')} 탐색 생략</div>` : ''}${warn}${alt}${twoRowAltText(r) ? `<div class="rs-note">${esc(twoRowAltText(r))}</div>` : ''}${notesLines(r)}
+    ${viewOnly ? `<div class="rs-btn"><span class="rs-note mut" title="[적용 안 함] 을 고른 결과 — 쓰려면 아래 지난 후보에서 골라 [적용]">적용 안 함 — 보기만</span><span class="m3-ad-sp"></span>${toSetBtn}</div>` : `<div class="rs-btn">${applyBtn(r, 'LED 가 부품과 겹치거나 PCB 밖')}<button type="button" data-ad="cancel" title="이 결과를 설계에 적용하지 않고 닫기 — 지난 후보 표에는 남음">적용 안 함</button><span class="m3-ad-sp"></span><details class="rs-more" data-keep="rs-more"><summary title="3D 미리보기 전환 · 추가 최적화 · 설정 및 내보내기">더 보기</summary><div class="rs-more-in">${r.unchanged ? '' : `<button type="button" data-ad="pvSwap" title="설계를 적용하지 않고 한 화면에서 번갈아 봅니다">${r.pvBefore ? '3D에서 후보 보기' : '3D에서 원래 설계 보기'}</button>`}${altBtn(r)}${shapeDeepBtn(r)}${twoRowBtn(r)}${r.clash > 0 ? '' : `<button type="button" data-ad="continue" title="${r.unchanged ? '지금 설계 그대로' : '이 안을 적용한 뒤'}, 체크했지만 이번에 돌리지 않은 항목을 이어서 최적화">적용 후 남은 항목 최적화</button>`}${toSetBtn}${r.shape ? '<button type="button" data-ad="step">STEP 내보내기</button>' : ''}<button type="button" data-ad="view" title="프로파일 비교 · Milky 표 · 전체 비교표">프로파일·표</button></div></details></div>`}
     ${vis4 && r.review?.items?.length ? `<details data-keep="flow"><summary>후보 탐색과 정밀 계산 과정</summary>${flowHtml(r.review, r.run, r.best)}</details>` : ''}
     ${histBox}</div>`;
 }
@@ -634,7 +634,7 @@ export function resultLineHtml(r) {
   const verdict = r.unchanged ? ['keep', '현재안 유지', r.caseCheck ? '고른 후보를 쓸 수 없음' : '더 나은 안 없음'] : r.targets?.judge?.all === 'near' ? ['near', '≈ 목표 근처', '통과·미달을 가를 수 없는 차이'] : r.feasible ? ['ok', '✓ 목표 통과', r.caseCheck ? '고른 후보' : '최적안을 찾음'] : ['bad', '✕ 목표 미달', r.caseCheck ? '고른 후보' : '가장 가까운 안'];
   const P = cmpParts(r), chg = P.design.filter((x) => x.includes('class="chg"'));   // 설계 항목 = 바뀐 것만, 목표 지표 = 늘
   const rows = chg.join('');   // 균일도·효율은 오른쪽 지표 카드에(같은 값 두 번 안 씀, 2026-11-08)
-  const lim = limitText(r.reason), clash = r.clash > 0 ? `<div class="m3-clash" role="alert">LED ${r.clash}개가 부품과 겹치거나 PCB 밖 — 적용 불가</div>` : '';
+  const lim = limitText(r.reason), clash = r.clash > 0 ? `<div class="m3-clash" role="alert">LED 간섭 또는 PCB 범위 이탈 ${r.clash}건 — 적용 불가</div>` : '';
   return `<div class="m3-rcard ${verdict[0]}"><div class="m3-rcard-hd"><b class="m3-rv">${verdict[1]}</b><span class="mut">${verdict[2]}</span></div>
     ${rows ? `<table class="m3-cmp m3-cmp-s"><tr><th></th><th>현재</th><th>최적화 후</th></tr>${rows}</table>` : ''}${clash}
     ${lim ? `<div class="m3-rlim">💡 한계: ${esc(lim)}</div>` : ''}

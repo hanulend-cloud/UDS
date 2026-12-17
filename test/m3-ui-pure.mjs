@@ -189,7 +189,7 @@ ok(nextFinish({ kind: 'specular', R: 0.85 }) === null, '광택면(정반사)은 
 ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap(0) === null && clampCap(-2) === null && clampCap(NaN) === null, 'Milky 상한: 0.5~10 으로 자름 · 0/음수/NaN = 기본');
 { const all = { milky: true, leds: true, shape: true }, m = { milky: true };
   ok(overallFrac(m, 'current', 0) === 0 && Math.abs(overallFrac(m, 'milky', 0) - 15 / 85) < 1e-12 && Math.abs(overallFrac(m, 'milky', 0.5) - 32.5 / 85) < 1e-12 && overallFrac(m, 'verify', 1) === 1, '전체 진행률: 켠 단계만 정규화(① 만 = 15+35+35 — 최종 판정은 몇 분 걸려 무게 35, 2026-11-12)');
-  ok(Math.abs(overallFrac(all, 'shape', 0) - 50 / 170) < 1e-12 && overallFrac(all, 'shape', 2) <= 1 && overallFrac(m, 'shape', 0.5) === 0, '전체 진행률: 단계 순서(② → ③ → ①)·무게 · 꺼진 단계 = 0');
+  ok(Math.abs(overallFrac(all, 'shape', 0) - 85 / 170) < 1e-12 && overallFrac(all, 'shape', 2) <= 1 && overallFrac(m, 'shape', 0.5) === 0, '전체 진행률: 단계 순서(② → ③ → ①)·무게 · 꺼진 단계 = 0');
   const hh = { leds: true, height: true, housing: true, milky: true };
   ok(Math.abs(overallFrac(hh, 'height', 0) - 50 / 160) < 1e-12 && Math.abs(overallFrac(hh, 'housing', 0.5) - 80 / 160) < 1e-12 && Math.abs(overallFrac(hh, 'milky', 0) - 90 / 160) < 1e-12, '전체 진행률: ⑤ 높이·④ 케이스 면(각 20)은 ② 와 ① 사이');
   { const lm = { leds: true, milky: true };   // Milky 는 마지막 — 위치 앞에 기준 Milky 단계 없음(2026-12-15)
@@ -414,7 +414,7 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
   ok(a.y0 === 70 && a.y1 === 102 && b.y0 === 20 && c.y0 === 90, `plotRange: ${[a.y0, b.y0, c.y0]}`); }
 { // 최적화·시뮬레이션 대시보드(순수)
   const { tileOf, evalSparkSvg, simPct, STAGES } = await import('../src/ui/m3/opt-dash.js');
-  ok(STAGES.length === 3 && STAGES.map(([k]) => k).join() === 'position,shape,milky' && !/케이스/.test(JSON.stringify(STAGES)) && tileOf('milky') === 'milky' && tileOf('leds') === 'position' && tileOf('height') === 'position' && tileOf('shape') === 'shape' && tileOf('verify') === null && tileOf('housing') === 'housing', `4 타일(Milky · 기구 위치 · 기구 형상 · 케이스 면) · 단계 → 타일`);
+  ok(STAGES.length === 3 && STAGES.map(([k]) => k).join() === 'position,milky,shape' && !/케이스/.test(JSON.stringify(STAGES)) && tileOf('milky') === 'milky' && tileOf('leds') === 'position' && tileOf('height') === 'position' && tileOf('shape') === 'shape' && tileOf('verify') === null && tileOf('housing') === 'housing', `4 타일(Milky · 기구 위치 · 기구 형상 · 케이스 면) · 단계 → 타일`);
   const sv = evalSparkSvg([{ label: 'a', Ulen: 0.7, Uwid: 0.6 }, { label: 'b', ok: false, why: '간섭' }, { label: 'c', Ulen: 0.82, Uwid: 0.81 }], 0.8, 0.8, 2);
   ok(sv.includes('od-l1') && sv.includes('od-d1') && sv.includes('od-best') && sv.includes('od-tg') && sv.includes('×'), '후보 그래프: 점·최고·목표·탈락(×)');
   ok(evalSparkSvg([], 0.8, 0.8).includes('후보 결과 없음'), '후보 없음');
@@ -626,7 +626,7 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
   const S = { tgLen: 0.8, tgWid: 0.8, seq, before: { Ulen: 0.6, Uwid: 0.7 }, overall: 0.44, tiles: Object.fromEntries(STAGES.map(([k]) => [k, { status: 'off', evals: [] }])) };
   const g = factorChartSvg(S, S.before, 600, 220);
   // 2026-11-25 사용자: 그래프 2개 → 하나(가로 = 길이 균일도, 세로 = 폭 균일도) — 점을 찍어 가며 최적화 길이 그려짐
-  ok((g.match(/<svg/g) ?? []).length === 1 && /길이 균일도/.test(g) && /폭 균일도/.test(g) && g.includes('od-xy') && g.includes('③ 확산도(Milky)') && (g.match(/class="od-cand/g) ?? []).length === 3 && g.includes('<title>후보 2'), '그래프 1개(길이×폭): 후보 점 3개 · 항목 이름 · 마우스 값');
+  ok((g.match(/<svg/g) ?? []).length === 1 && /길이 균일도/.test(g) && /폭 균일도/.test(g) && g.includes('od-xy') && g.includes('② 확산도(Milky)') && (g.match(/class="od-cand/g) ?? []).length === 3 && g.includes('<title>후보 2'), '그래프 1개(길이×폭): 후보 점 3개 · 항목 이름 · 마우스 값');
   ok(factorChartSvg({ ...S, seq: [] }, {}, 600, 220).includes('후보를 시험하면'), '후보 전 안내');
   ok(g.includes('<title>목표 영역 · 길이 80% · 폭 80% 이상') && (g.match(/class="od-ax od-ax-tg"[^>]*>80%</g) ?? []).length === 2 && g.includes('od-goal') && g.includes('시작 60.0% · 70.0%') && /시험한 후보 3개/.test(g), '목표 영역(오른쪽 위) · 시작점 · 후보 수');
   ok((g.match(/class="od-path q"/g) ?? []).length === 2 && !/od-path v/.test(g) && (g.match(/class="od-up"/g) ?? []).length === 2, '최고안이 바뀐 자리를 잇는 최적화 길(빠른 계산 = 점선) · 갱신 표시');
@@ -651,7 +651,7 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
     pushEvals(Q, 'milky', [{ label: 'Milky 2', Ulen: 0.9, Uwid: 0.9, est: true }, { label: 'Milky 3', Ulen: 0.7, Uwid: 0.75 }]);   // 추정값은 실제 계산이 있으면 최고로 안 침(표의 ★ 와 같게)
     const c = factorChartSvg(Q, Q.before, 400, 150), b = factorBoardHtml(Q, { on: {} }), evs = (h, re) => [...h.matchAll(re)].map((m) => m[1]).sort().join();
     ok(evs(c, /class="od-bdg" data-ev="(\w+)"/g) === 'milky,shape' && evs(b, /<tr class="fb-tr[^>]* data-ev="(\w+)"/g) === 'milky,shape', '배지 = 크게 바뀐 항목만 · 표의 ★ 줄과 짝');
-    ok(/fb-bdg[^>]*>②<\/i>길이 \+23\.6 · 폭 \+29\.6%p <span[^>]*>두께 5</.test(b) && /fb-bdg[^>]*>③<\/i>길이 \+6\.0 · 폭 \+5\.0%p <span[^>]*>Milky 3</.test(b) && !/fb-bdg[^>]*>①/.test(b), '접힌 채로도 무엇이 얼마나 올렸는지 보임'); }
+    ok(/fb-bdg[^>]*>③<\/i>길이 \+23\.6 · 폭 \+29\.6%p <span[^>]*>두께 5</.test(b) && /fb-bdg[^>]*>②<\/i>길이 \+6\.0 · 폭 \+5\.0%p <span[^>]*>Milky 3</.test(b) && !/fb-bdg[^>]*>①/.test(b), '접힌 채로도 무엇이 얼마나 올렸는지 보임'); }
   { const { clampLeft } = await import('../src/ui/m3/pane-split.js');
     ok(clampLeft(500, 1000) === 500 && clampLeft(100, 1000) === 300 && clampLeft(950, 1000) === 680 && clampLeft(500, 500) === 300 && !(clampLeft(NaN, 1000) >= 0), `좌우 경계 제한: 왼쪽 ≥ 300 · 오른쪽 ≥ 320`); }
   const m = monitorHtml(S, 65); ok(m.includes('<b>44.0%</b>') && m.includes('width:44.0%') && m.includes('진행 01:05') && /role="progressbar"[^>]*aria-valuenow="44.0"/.test(m) && m.indexOf('44.0%') < m.indexOf('om-steps'), '맨 위 진행 막대 % · aria');
@@ -874,7 +874,7 @@ done();
   const P = (role, untrace) => ({ ...setPartMaterial(defaultPart(0, 'x', 1), 'opaque'), ...(role ? { role } : {}), ...(untrace ? { untrace } : {}) });
   const a = stageAvailability({ parts: [P(), P('light'), P(null, true), P()], light: { kind: 'manual' }, observe: { faces: [] } }, { non25: [0, 0, 0, 0] });
   console.log(a.housing.parts.join() === '0,3' ? 'PASS ④ 대상 부품: 광원으로 옮긴 LED·추적 제외 부품 빼고' : (process.exitCode = 1, `FAIL ④ 대상 ${a.housing.parts}`)); }
-{ // 기구 최적화 창(2026-10-30): 계산 순서(위치 → 케이스 면 → 형상 → Milky) · 적용한 항목 = 고정(다시 최적화 단추) · 오른쪽 모니터(진행 줄·지표·기록)
+{ // 기구 최적화 창(2026-10-30): 계산 순서(위치 → 케이스 면 → Milky → 형상) · 적용한 항목 = 고정(다시 최적화 단추) · 오른쪽 모니터(진행 줄·지표·기록)
   const { STAGES, factorBoardHtml, monitorHtml } = await import('../src/ui/m3/opt-dash.js');
   const order = STAGES.map(([k]) => k).join();
   const b = factorBoardHtml(null, { locked: { position: { txt: 'LED 17개' } }, leds: 'LED 17개', on: {} }, (k) => ({ on: false, box: `<input type="checkbox" data-ad="${k}">`, opt: '', why: '' }));
@@ -882,8 +882,8 @@ done();
   const S = { tgLen: 0.8, tgWid: 0.8, t0: 0, tiles: { position: { status: 'done', frac: 1, evals: [{ label: '1열 17개', Ulen: 0.84, Uwid: 0.81 }] }, housing: { status: 'off', evals: [] }, shape: { status: 'run', frac: 0.46, evals: [] }, milky: { status: 'off', evals: [] } },
     seq: [{ k: 'position', label: '1열 17개', Ulen: 0.84, Uwid: 0.81 }], before: { Ulen: 0.55, Uwid: 0.62 }, log: [{ sec: 92, k: 'position', label: '1열 17개', Ulen: 0.84, Uwid: 0.81 }], locked: { milky: true } };
   const m = monitorHtml(S, 130);
-  const okMon = m.indexOf('① 위치') < m.indexOf('② 형상') && m.includes('46.0%') && /고정/.test(m) && m.includes('84.0%') && m.includes('▲29.0%p') && factorBoardHtml(S, { on: {} }).includes('1열 17개') && m.includes('od-plot');   // 후보 이름 = 항목 아래 상세 표(2026-11-17)
-  console.log(order === 'position,shape,milky' && okLock && okMon ? 'PASS 기구 최적화 창: 계산 순서 · 고정 항목 · 모니터(진행 줄·지표·기록)' : (process.exitCode = 1, `FAIL 최적화 창: ${order} lock ${okLock} mon ${okMon}`)); }
+  const okMon = m.indexOf('① 위치') < m.indexOf('③ 형상') && m.includes('46.0%') && /고정/.test(m) && m.includes('84.0%') && m.includes('▲29.0%p') && factorBoardHtml(S, { on: {} }).includes('1열 17개') && m.includes('od-plot');   // 후보 이름 = 항목 아래 상세 표(2026-11-17)
+  console.log(order === 'position,milky,shape' && okLock && okMon ? 'PASS 기구 최적화 창: 계산 순서 · 고정 항목 · 모니터(진행 줄·지표·기록)' : (process.exitCode = 1, `FAIL 최적화 창: ${order} lock ${okLock} mon ${okMon}`)); }
 { // 트리 우클릭 메뉴(2026-10-30): 고른 부품 수에 맞는 항목 · 그룹에서 빼기 · Shift 범위 선택
   const { treeCtxItems, removeFromGroups, rangeSelect } = await import('../src/ui/m3/feature-tree.js');
   const M = { parts: [{}, {}, {}, {}], groups: [{ id: 'g1', name: '그룹 1', parts: [1, 2] }] };
@@ -1012,7 +1012,7 @@ done();
   const r = { feasible: false, reason: '목표 미달 · 한계: 폭 방향 — 폭 가장자리가 가장 어두움', targets: { len: 0.8, wid: 0.8 }, stages: { shape: true, milky: true },
     cur: { milky: 2, Ulen: 0.65, Uwid: 0.62, eff: 0.433 }, best: { milky: 3.6, Ulen: 0.75, Uwid: 0.77, eff: 0.549 }, shape: { dt: 2, h: 0, R: 0.9 } };
   const eff = stageEffects({ shape: { Ulen: 0.7, Uwid: 0.74 }, milky: { Ulen: 0.72, Uwid: 0.75 } }, r.cur, r.best);
-  ok(Math.abs(eff.shape.dl + eff.milky.dl - 0.1) < 1e-9 && Math.abs(eff.shape.dw + eff.milky.dw - 0.15) < 1e-9 && eff.shape.dl > eff.milky.dl, `항목 효과 합 = 전체 변화(배분): ${JSON.stringify(eff)}`);
+  ok(Math.abs(eff.shape.dl + eff.milky.dl - 0.1) < 1e-9 && Math.abs(eff.shape.dw + eff.milky.dw - 0.15) < 1e-9 && eff.milky.dl > eff.shape.dl, `항목 효과 합 = 전체 변화(배분): ${JSON.stringify(eff)}`);
   const h = resultViewHtml(r, { effects: eff, hist: [{ label: 'Milky 3.6', Ulen: 0.75, Uwid: 0.77, eff: 0.5 }] });
   // 2026-11-25 사용자: [적용 안 함] 뒤에도 결과 다시 보기 — 보기만(적용·이어서·3D 바꾸기 단추 없음, 지난 후보에서 골라 적용)
   { const hv = resultViewHtml(r, { viewOnly: true, hist: [{ label: 'Milky 3.6', Ulen: 0.75, Uwid: 0.77, eff: 0.5 }] });
@@ -1564,7 +1564,7 @@ done();
   const dk = (sel) => css.split('}').some((r) => { const [h, b = ''] = r.split('{'); return h.trim().endsWith('[data-theme="dark"] ' + sel) && /background:\s*(var\(--m3-(panel|head)\)|color-mix\(in srgb, var\(--fb\) \d+%, var\(--m3-panel\)\))/.test(b); });
   say(dk('.fb-card') && dk('.fb-card.fb-off') && dk('.fb-card.fb-on'), '③ 다크 테마 인자 카드(꺼짐·켜짐 포함) = 어두운 바탕');
 }
-{ // 2026-11-18 사용자: 설계 인자 색 = 창 색(파랑·주황)·판정 색(초록·빨강)과 겹치지 않게 — ① 위치 청록 · ② 형상 보라 · ③ Milky 핑크(3D·메뉴의 Milky 부품 색)
+{ // 2026-11-18 사용자: 설계 인자 색 = 창 색(파랑·주황)·판정 색(초록·빨강)과 겹치지 않게 — ① 위치 청록 · ③ 형상 보라 · ② Milky 핑크(3D·메뉴의 Milky 부품 색)
   const say = (c, t) => { console.log(`${c ? 'PASS' : 'FAIL'} ${t}`); if (!c) process.exitCode = 1; };
   const fs = await import('fs'), od = fs.readFileSync('src/ui/m3/opt-dash.js', 'utf8'), ap = fs.readFileSync('src/ui/m3/autodesign-panel.js', 'utf8');
   for (const [src, nm] of [[od, '최적화 카드·진행 그래프'], [ap, '결과 화면']]) {
@@ -1834,7 +1834,7 @@ done();
   const rv = AP.resultViewHtml(r, {}), more = rv.match(/<details class="rs-more"[^>]*>([\s\S]*?)<\/details>/)?.[1] ?? '';
   say(/data-ad="toSet"/.test(more) && /data-ad="step"/.test(more) && /data-ad="view"/.test(more) && /더 보기/.test(more), '설정 바꾸기 · STEP · 프로파일·표 = 더 보기 안');
   const out = rv.replace(/<details class="rs-more"[\s\S]*?<\/details>/, '');
-  say(/data-ad="apply"/.test(out) && /data-ad="cancel"/.test(out) && /data-ad="continue"/.test(out), '적용 · 적용 안 함 · 이어서 = 늘 보임');
+  say(/data-ad="apply"/.test(out) && /data-ad="cancel"/.test(out) && !/data-ad="continue"/.test(out) && /data-ad="continue"/.test(more) && /3D에서 원래 설계 보기/.test(more), '적용과 적용 안 함 우선 · 이어서와 미리보기 전환은 더 보기');
 }
 // 맨 아래 상태줄 단순화(2026-11-24 사용자): 광경로 1위만 보이고 나머지는 툴팁 · 알림 글 한 줄(긴 글은 … + 툴팁) · 새는 빛 | 광경로 | 점검 구분선
 {
@@ -1962,7 +1962,7 @@ done();
   const txt = f.items.map((x) => `${x.t} ${x.v}`).join(' | ');
   say(txt === '위치 어두운 쪽 이동 | 개수 72 → 최대 119 | 열 2→6열 | Milky 4.0~7.5' && f.off.join() === '형상', `검토 흐름: ${txt} · 안 돌림 ${f.off}`);
   const f2 = AP.reviewFlow([{ stage: 'ledsLateral', results: [{ wCenter: -1 }, { wCenter: 1 }] }], { cur: { count: 10 }, stages: { position: true } });
-  say(f2.items[0].v === '폭 양쪽 이동' && f2.off.join() === '형상,Milky', `양쪽 이동 · 안 돌림 2개: ${f2.items[0].v} / ${f2.off}`);
+  say(f2.items[0].v === '폭 양쪽 이동' && f2.off.join() === 'Milky,형상', `양쪽 이동 · 안 돌림 2개: ${f2.items[0].v} / ${f2.off}`);
   const cur = { count: 72, rows: 1, milky: 4, eff: 0.19 }, best = { count: 107, rows: 3, milky: 6.5, eff: 0.168, pitch: 6.3 };
   const pi = AP.partImpactText(cur, best);
   say(pi === 'LED 72 → 321개 (×4.5) · LED PCB 새로 설계 · Milky 4.00 → 6.50', `부품 영향: ${pi}`);

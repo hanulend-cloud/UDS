@@ -220,20 +220,49 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
     evalShapes: async (d, cs) => { calls.push('shape'); halt = true; return cs.map((c) => ({ cand: c, stats: st(0.9, 0.9), eff: 0.6, ok: true })); },
     verify: async () => ({ stats: st(halt ? 0.85 : 0.7, 0.9), eff: 0.6 }), progress: () => {}, cancelled: () => halt, kept: (q) => { got = q; } };   // 실제 중지 = 계산이 예외로 끝남 → 항목이 끝날 때마다 kept 로 알림
   const cfg = { stages: { leds: true, milky: true, shape: true }, obs: { targetLen: 0.8, targetWid: 0 }, current: { milky: 3, count: 5, pitch: 0, shape: null }, milkyMax: 5, G, line: { length: 2, closed: false }, nMax: 4, shapePart: 0, shapeCands: [{ dt: 0.2, h: 0, R: 2.75, e: 0, c: 0 }] };
+  for (const stage of ['leds', 'milky', 'shape']) {
+    const ran = [], skip = [];
+    const trial = await runAutoDesign({ ...cfg, stopOnTarget: true }, {
+      ...io, cancelled: () => false, kept: () => {},
+      basis: async () => { ran.push('leds'); return io.basis(); },
+      milkyRows: async (d, ms) => { if (!ran.includes('milky')) ran.push('milky'); return rowsOf(ms); },
+      evalShapes: async (d, cs) => {
+        if (!ran.includes('shape')) ran.push('shape');
+        ok(d.milky === 2.75, '형상 탐색은 이미 고른 Milky로 진행');
+        return cs.map((cand) => ({ cand, ok: true, stats: st(0.92, 0.9), eff: 0.6 }));
+      },
+      skip: (keys) => skip.push(...keys),
+      verify: async (d) => ({ stats: { ...st(!ran.length ? 0.6 : ran.includes(stage) ? 0.93 : 0.805, 0.9), relNoise: 0.005 }, eff: 0.6 }),
+    });
+    ok(trial.feasible && ran.at(-1) === stage && [...ran, ...skip].join() === 'leds,milky,shape', '목표 여유 확인 후 생략 · 근처는 계속 ' + stage + ' ' + ran.join());
+  }
+  {
+    let keptOriginal = true, materialRuns = 0;
+    const rejected = await runAutoDesign({ ...cfg, stages: { leds: true, milky: true }, stepMode: true }, {
+      ...io, kept: () => {}, clash: async (d) => d.stepVirt ? 1 : 0,
+      milkyRows: async (d, ms) => {
+        materialRuns++;
+        keptOriginal &&= !d.stepVirt && d.count === cfg.current.count;
+        return rowsOf(ms);
+      },
+    });
+    ok(keptOriginal && materialRuns && rejected.steps.some((t) => t.stage === 'ledsRejected'), 'PCB 범위 이탈 후보 제외 후 기존 LED로 Milky 탐색');
+  }
+  calls.length = 0;
   const r = await runAutoDesign(cfg, io), P = r.partial;
-  ok(r.cancelled && P?.done?.join() === 'leds' && P.d.milky === 3 && Number.isFinite(P.d.count) && P.currentVerified?.stats?.Ulen === 0.7,
-    `중지 → 끝난 항목(LED 배치)까지 반영한 안 · Milky 는 지금 값(기준 Milky 아님): ${P?.done} · Milky ${P?.d?.milky} · LED ${P?.d?.count}`);
-  ok(got?.done?.join() === 'leds' && got.d.count === P.d.count && got.d.milky === 3, `io.kept = 항목이 끝날 때마다 알림(중지가 예외로 끝나도 남음): ${got?.done}`);
+  ok(r.cancelled && P?.done?.join() === 'leds,milky' && P.d.milky === 2.75 && Number.isFinite(P.d.count) && P.currentVerified?.stats?.Ulen === 0.7,
+    `중지 → 형상 중지 시 앞서 마친 LED 배치와 Milky 유지: ${P?.done} · Milky ${P?.d?.milky} · LED ${P?.d?.count}`);
+  ok(got?.done?.join() === 'leds,milky' && got.d.count === P.d.count && got.d.milky === P.d.milky, `io.kept = 항목이 끝날 때마다 알림(중지가 예외로 끝나도 남음): ${got?.done}`);
   calls.length = 0; halt = false;
   const r2 = await runAutoDesign({ ...cfg, partial: P.d, currentVerified: P.currentVerified }, { ...io, cancelled: () => false, verify: async () => ({ stats: st(0.85, 0.9), eff: 0.6 }) });
-  ok(!r2.cancelled && !calls.length && r2.best.count === P.d.count && r2.best.milky === 3, `partial = 최종 판정만(후보 계산 ${calls.length}회) · LED ${r2.best?.count}`); }
+  ok(!r2.cancelled && !calls.length && r2.best.count === P.d.count && r2.best.milky === P.d.milky, `partial = 최종 판정만(후보 계산 ${calls.length}회) · LED ${r2.best?.count}`); }
 { // sameDesign: dz(|Δ|<1e-6, 없음 = 0)·finish(part/kind/R)
   const b = { count: 5, pitch: 0, milky: 3 };
   ok(sameDesign({ ...b, dz: 0 }, b) && sameDesign({ ...b, dz: 1e-8 }, { ...b, dz: 0 }) && !sameDesign({ ...b, dz: 0.5 }, b), 'sameDesign: dz');
   const f = { part: 1, kind: 'whiteDiffuse', R: 0.85 };
   ok(sameDesign({ ...b, finish: f }, { ...b, finish: { ...f } }) && sameDesign({ ...b, finish: null }, b) && !sameDesign({ ...b, finish: f }, b)
     && !sameDesign({ ...b, finish: f }, { ...b, finish: { ...f, R: 0.9 } }) && !sameDesign({ ...b, finish: f }, { ...b, finish: { ...f, part: 2 } }) && !sameDesign({ ...b, finish: f }, { ...b, finish: { ...f, kind: 'metal' } }), 'sameDesign: finish'); }
-{ // 실행 순서 ② → ⑤ → ④ → ③ → ① (가짜 io 호출 순서), ⑤ 는 best · ④ 는 통과 중 최저 등급, d 에 반영
+{ // LED → 높이 → 케이스 → Milky → 형상
   const G = { ns: 2, nw: 1, ds: 1, cell: 1, w0: -0.5, L: 2, closed: false, winS: 5, area: new Float64Array([1, 1]), valid: new Uint8Array([1, 1]) }, log = [], prog = [];
   const fins = [{ kind: 'whiteDiffuse', R: 0.85, current: true }, { kind: 'whiteDiffuse', R: 0.9 }, { kind: 'whiteDiffuse', R: 0.95 }];
   const io = {
@@ -245,8 +274,8 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
     verify: async (d) => ({ stats: st(d.dz ? 0.95 : 0.6, 0.9), eff: 0.6 }), progress: (s) => { if (prog.at(-1) !== s) prog.push(s); }, cancelled: () => false };
   const r = await runAutoDesign({ stages: { leds: true, height: true, housing: true, milky: true, shape: true }, obs: { targetLen: 0.8, targetWid: 0 }, current: { milky: 3, count: 5, pitch: 0, shape: null, finish: null, dz: 0 },
     milkyMax: 5, G, line: { length: 2, closed: false }, nMax: 4, heightRange: [-1, 3], finishCands: fins, housingPart: 1, shapePart: 0, shapeCands: [{ dt: 0.2, h: 0, R: 2.75, e: 0, c: 0 }] }, io);
-  ok(log.join() === 'leds,height,housing,shape,milky', `호출 순서: ${log.join()}`);
-  ok(prog.join() === 'current,leds,height,housing,shape,milky,verify', `진행 단계(Milky 마지막): ${prog.join()}`);
+  ok(log.join() === 'leds,height,housing,milky,shape', `호출 순서: ${log.join()}`);
+  ok(prog.join() === 'current,leds,height,housing,milky,shape,verify', `진행 단계(Milky 먼저): ${prog.join()}`);
   ok(r.best.dz === 1.5 && r.best.finish?.part === 1 && r.best.finish.R === 0.9 && r.best.finish.kind === 'whiteDiffuse', `⑤ dz=${r.best.dz} · ④ ${JSON.stringify(r.best.finish)}(통과 중 최저 등급)`);
   ok(r.steps.some((x) => x.stage === 'height' && x.results1.length === 7) && r.steps.some((x) => x.stage === 'housing'), 'steps 에 height(후보 7개)·housing'); }
 { // ④ 현재 면 처리(current)가 뽑히면 finish = 현재 값(null) · ⑤ 0 이면 dz 0 → 같은 설계 → 현재안 그대로
@@ -489,6 +518,27 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const lensCfg = (extra) => ({ stages: { shape: true }, obs: O, current: { milky: 1, count: 5, pitch: 0, shape: null }, G, shapePart: 0, curve: false, schedule: [[99, 1, 1], [3, 2, 1]], shapeCands: [{ dt: 0, h: 0, R: 3, e: 0, c: 0 }, { dt: 0, h: 0.5, R: 3, e: 0, c: 0 }], ...extra });
     const sOf = (u) => ({ ...statsOf(null), profile: Array.from({ length: 100 }, (_, i) => u + ((1 - u) * i) / 99), Ulen: u, Uwid: 0.98 });
   const evL = (fn) => ({ evalShapes: async (d, cands) => fn(cands), verify: async (d) => ({ stats: { ...sOf(d.shape ? 0.95 : 0.8), relNoise: 0.01, empty: false }, eff: 0.5 }), progress() {}, cancelled: () => false });
+  // 양쪽 입광 우선 후보도 정밀 검증 후에만 나머지를 건너뛴다.
+  for (const mode of ['pass', 'miss', 'noise', 'clash', 'fine']) {
+    const cfg = lensCfg({ obs: { targetLen: 0.8, targetWid: 0.8 }, stopOnTarget: true, screenGrid: true });
+    const first = cfg.priorityShape = cfg.shapeCands[1];
+    const tested = [], verified = [];
+    const io = evL(cs => cs.map(cand => {
+      tested.push(cand);
+      return { cand, ok: mode !== 'clash' || cand !== first, stats: sOf(0.95), eff: 0.5 };
+    }));
+    io.verify = async (d, opts = {}) => {
+      if (d.shape && opts.screen) verified.push(d);
+      return { screen: !!opts.screen, stats: { ...sOf(d.shape && mode !== 'miss' ? 0.98 : 0.60),
+        relNoise: mode === 'noise' ? 0.04 : 0.001, seLen: 0.001, seWid: 0.001,
+        lenFine: mode === 'fine' ? { U: 0.6 } : null, empty: false }, eff: 0.5 };
+    };
+    const out = await runAutoDesign(cfg, io);
+    const early = out.steps.some(s => s.stage === 'shapeConfirmed');
+    ok(tested[0] === first && (mode === 'pass'
+      ? early && tested.length === 1 && verified.length === 1 && out.feasible
+      : !early && tested.includes(cfg.shapeCands[0])), '우선 형상 정밀 검증과 전체 탐색 복귀 ' + mode);
+  }
     const l1 = await runAutoDesign(lensCfg(), evL((cands) => cands.map((cd) => ({ cand: cd, ok: true, stats: sOf(cd.h ? 0.95 : 0.8), eff: 0.5 }))));
   ok(l1.best.shape?.h === 0.5 && !l1.shapeNote, `렌즈 후보가 나으면 채택 (h ${l1.best.shape?.h})`);
   const l2 = await runAutoDesign(lensCfg(), evL((cands) => cands.map((cd) => ({ cand: cd, ok: true, stats: sOf(0.8), eff: 0.5 }))));

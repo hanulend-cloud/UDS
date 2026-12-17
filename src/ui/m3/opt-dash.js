@@ -8,13 +8,13 @@ import { judgeStats, uVerdict } from '../../engine/mech3d/tally.js';
 import { simCtl, setCtl, setStepMark } from './run-ctl.js';
 import { claimEl } from './claim.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-// 계산 순서대로(엔진: 위치 → 케이스 면 → 형상 → Milky, 2026-10-30) — 번호도 이 순서
+// 계산 순서대로(엔진: 위치 → 케이스 면 → Milky → 형상, 2026-10-30) — 번호도 이 순서
 // 맨 아래 상태줄 광경로(2026-11-24 사용자: 한 줄 단순하게) — 비중 1위만 보이고, 전체 경로는 툴팁. pt(p) = '90% LED → … → 관측면'
 export function footPaths(P, pt) {
   if (!P?.length) return { html: '', title: '' };
   return { html: `<b>광경로</b> ${esc(pt(P[0]))}`, title: `빛이 관측면까지 가는 주 경로(비중 큰 순)\n${P.map(pt).join('\n')}` };
 }
-export const STAGES = [['position', '① 위치/개수'], ['shape', '② 형상'], ['milky', '③ 확산도(Milky)']];   // 케이스 면은 부품 속성에서 직접(2026-11-05)
+export const STAGES = [['position', '① 위치/개수'], ['milky', '② 확산도(Milky)'], ['shape', '③ 형상']];   // 케이스 면은 부품 속성에서 직접(2026-11-05)
 // 기구 최적화 진행 단계 이름 → 타일(LED 배치·높이 = ② 기구 위치). 현재안·기준·검증 = 타일 없음(머리 줄 문구로만)
 // 진행 상태 갱신(순수, 2026-11-11) — 전체·단계 % 는 내려가지 않음. 끝난 항목을 다시 돌릴 때만 새로 시작
 // 단계별 걸린 시간(2026-11-15 사용자) — 단계(현재안·기준 Milky·항목·검증)가 바뀔 때 앞 단계 시간을 S.tm 에 쌓음. LED 배치·높이는 같은 항목(위치/개수)
@@ -83,7 +83,7 @@ export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
     // 고정 = 적용까지 마친 항목 — 다음 실행에서 건드리지 않음. [다시 최적화] = 고정 풀고 다시 체크
     const dot = `<i class="fb-dot" style="background:${FB_COL[k]}"></i>`, head = (lead, chipC, chipT) => `<div class="fb-head">${lead}${dot}<b class="fb-name">${name}</b>${FB_DESC[k] ? `<span class="fb-i" title="${FB_DESC[k]}">ⓘ</span>` : ''}${chipT ? `<span class="od-chip ${chipC}">${chipT}</span>` : ''}</div>`;   // 한 줄 설명 = ⓘ 에 마우스(2026-11-12 사용자: 회색 글이 많아 정신없음)
     const tb = keyTableHtml(S?.tiles?.[k], tl, tw, k, P && bigChg(P, k) ? k : ''), nEv = (S?.tiles?.[k]?.evals ?? []).length;   // 항목 상세 검토 = 상자 바로 아래 펼치는 표(2026-11-17 사용자)
-    const det = tb ? `<details class="fb-det" data-keep="det-${k}"><summary>상세 검토 <span class="mut">후보 ${nEv}개</span>${P && bigChg(P, k) ? `<span class="fb-gx" data-ev="${k}" title="${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')} — 그래프의 ${noOf(k)} = 이 안(아래 표의 ★ 줄)">${bdg(k)}${P.gain[k] ? `길이 ${dp(P.gain[k][0])} · 폭 ${dp(P.gain[k][1])}%p ` : ''}<span class="mut">${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')}</span></span>` : ''}</summary>${tb}</details>` : '';
+    const det = tb ? `<details class="fb-det" data-keep="det-${k}"><summary>상세 검토 <span class="mut">후보 ${nEv}개</span>${S?.selected?.[k] ? ` · 최종안 ${esc(S.selected[k])}` : ''}${P && bigChg(P, k) ? `<span class="fb-gx" data-ev="${k}" title="${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')} — 그래프의 ${noOf(k)} = 이 안(아래 표의 ★ 줄)">탐색 최고 ${bdg(k)}${P.gain[k] ? `길이 ${dp(P.gain[k][0])} · 폭 ${dp(P.gain[k][1])}%p ` : ''}<span class="mut">${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')}</span></span>` : ''}</summary>${tb}</details>` : '';
     const R = res?.(k);   // 결과 화면(2026-11-08) — 같은 자리 상자에 이전 → 이후 · 효과(설정·진행·결과에서 인자 위치가 그대로)
     const c0 = R?.off ? cfg?.(k) : null, sw = c0?.box ? `<label class="fb-sw" title="${esc(c0.why || '체크하고 [이 안에서 이어서] — 이 항목을 이어서 최적화')}">${c0.box}</label>` : '<span class="fb-sw"></span>';   // 안 돌린 항목 = 체크 상자(이어서 할 항목 고르기, 2026-11-16 사용자)
     if (R) return `<div class="fb-card ${R.chg ? 'fb-on' : 'fb-off'}" style="--fb:${FB_COL[k]}">${head(sw, R.chg ? 'st-run' : 'st-off', R.chip)}<div class="fb-in"><div class="fb-val">${R.body}</div>${R.eff ? `<div class="fb-eff">${R.eff}</div>` : ''}</div>${det}</div>`;
@@ -405,7 +405,7 @@ export function createOptDash(el, h = {}) {
     draw();
   }
   function evals(stage, list) { if (!S) return; pushEvals(S, stage, list); draw(); }
-  function finish(ok, text = '', effBest = NaN, final = null) { if (!S) return; S.effBest = effBest; S.final = final; closePhase(S, performance.now()); S.endSec = (performance.now() - S.t0) / 1000; for (const [k] of STAGES) if (S.tiles[k].status === 'run') { S.tiles[k].status = 'done'; S.tiles[k].frac = 1; } S.note = text; S.ended = ok; draw(); }
+  function finish(ok, text = '', effBest = NaN, final = null, selected = null) { if (!S) return; S.selected = selected; S.effBest = effBest; S.final = final; closePhase(S, performance.now()); S.endSec = (performance.now() - S.t0) / 1000; for (const [k] of STAGES) if (S.tiles[k].status === 'run') { S.tiles[k].status = 'done'; S.tiles[k].frac = 1; } S.note = text; S.ended = ok; draw(); }
   function draw() { if (raf || sig.aborted) return; raf = setTimeout(() => { raf = 0; if (!sig.aborted) { render(); renderBoard(); } }, 40); }   // setTimeout: 화면이 숨겨져도(다른 탭) 갱신 — rAF 는 멈춤
   // 높이 조절 손잡이(.m3-fac-split)는 남기고 내용만 바꿈
   function renderBoard() { if (!h.board) return; let c = h.board.querySelector('.fb-body'); if (!c) { c = document.createElement('div'); c.className = 'fb-body'; h.board.appendChild(c); } const nw = h.now?.() ?? {}; { const html = factorBoardHtml(S, nw, h.config, h.result); if (c._html !== html) { const op = keepOpen(c); c.innerHTML = html; c._html = html; op(); } } }   // 같으면 그대로(깜빡임·체크 클릭 사라짐 방지)
@@ -442,12 +442,17 @@ export function createOptDash(el, h = {}) {
   function setPaused(on) { if (!S) return; if (on) S.pauseAt ??= performance.now(); else if (S.pauseAt) { if (S.phT != null) S.phT += performance.now() - S.pauseAt; S.t0 += performance.now() - S.pauseAt; S.pauseAt = null; } draw(); }
   // 고르기만 바뀜(실행 전) — 다시 그림. 실행 결과가 남아 있으면 그대로 두고 스위치만 갱신
   function refresh() { draw(); }
+  function skip(keys) {
+    if (!S) return;
+    for (const k of keys) if (S.tiles[k]) S.tiles[k].status = 'off';
+    draw();
+  }
   function clear() { S = null; draw(); }
   // 단계별 최고(실제 계산값) — 결과 화면의 항목별 효과
   function stageBests() { if (!S) return null; const o = {}; for (const [k] of STAGES) { const t = S.tiles[k]; if (t.status !== 'off') { const e = stageBest(t, S.tgLen, S.tgWid); if (e && !e.est) o[k] = { Ulen: e.Ulen, Uwid: e.Uwid }; } } return o; }
   const hasRun = () => !!S;
   function summary() { if (!S) return null; let b = null; for (const e of S.seq) if (!e.vf && !e.est && e.ok !== false && Number.isFinite(e.Ulen) && (!b || scoreOf(e, S.tgLen, S.tgWid) > scoreOf(b, S.tgLen, S.tgWid))) b = e; return { n: seqCounts(S.seq).n, exp: b && { Ulen: b.Ulen, Uwid: b.Uwid }, sec: Math.round(S.endSec ?? (performance.now() - S.t0) / 1000) }; }   // 결과 화면 근거 줄(후보 수 · 걸린 시간)
-  return { summary, setDev, setSym, stageBests, hasRun, reset, addStages, progress, evals, finish, stop, fail, setPartial, setPaused, refresh, clear };
+  return { skip, summary, setDev, setSym, stageBests, hasRun, reset, addStages, progress, evals, finish, stop, fail, setPartial, setPaused, refresh, clear };
 }
 
 // 광경로 순위(순수) — paths = { 'R:2>1': 가중 합 } → [{ parts:[번호], refl, share }] 비중 큰 순(기구 부품만, 같은 경로 합침)
