@@ -499,6 +499,42 @@ export function fineWidth(G, accs, obs, st) {
   return test(span) ?? (wins.length > 1 ? test(wins) : null);   // 길이 전체 평균(노이즈 작음 — 띠가 길게 이어진 면)이 먼저, 없으면 구간별(한 곳만 튀는 면)
 }
 
+// 고화질에서 길이가 더 낮을지 어림(2026-12-17 사용자, 안내 전용 — 판정 값은 그대로). 원인 = LED 간격 무늬가 칸 평균과 평활에 묻힘
+// (링 실측: 주기 7.8 mm · 진폭 8.7% → 저 85.7 / 중 82.5 / 고 80.8%. 저화질 1:2:1 평활은 이 무늬를 64%, 고화질은 96% 남김).
+// 평활 전 길이 줄 값을 주기 성분(DCT)으로 나눠 노이즈보다 큰 성분만, 칸·평활이 줄인 만큼 되돌려 고화질 칸·평활로 다시 냄. 어림이 묶음 간 오차의 3배를 넘을 때만
+// 대칭 합치기를 해도 원래 줄을 씀 — 성분은 면 전체에서 재므로 되풀이되는 무늬의 노이즈가 이미 줄어 있음(실측 오차 1.0 < 합친 값 1.8%p)
+export const FINE_SE_LEN = 3;
+const sincPi = (x) => (x < 1e-9 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
+const smoothGain = (smooth, x) => { const K = SMOOTH_K[smooth]; return K ? (K[1] + 2 * K[0] * Math.cos(2 * Math.PI * x)) / (K[0] + K[1] + K[2]) : 1; };   // x = 칸 ÷ 주기
+const lengthDrop = (vecs, ds, df, smooth) => {
+  const B = vecs.length, n = vecs[0].length, nf = Math.round((n * ds) / df), mean = new Float64Array(n); let V = 0, m0 = 0;
+  for (let i = 0; i < n; i++) { let s = 0, q = 0; for (const v of vecs) s += v[i]; mean[i] = s / B; for (const v of vecs) q += (v[i] - mean[i]) ** 2; V += q / (B - 1) / B / n; m0 += mean[i] / n; }
+  const C = cosTab(n), Cf = cosTab(nf), w = Math.sqrt(2 / n), thr = 2 * Math.log(n) * V, now = new Float64Array(n).fill(m0), fine = new Float64Array(nf).fill(m0);
+  const add = (o, c, k, A) => { const N = o.length, M = 4 * N; for (let i = 0, j = k; i < N; i++, j = (j + 2 * k) % M) o[i] += A * c[j]; };
+  for (let k = 1; k < n; k++) {
+    let s = 0; for (let i = 0, j = k; i < n; i++, j = (j + 2 * k) % (4 * n)) s += mean[i] * C[j];
+    const X = s * w; if (!(X * X > thr) || Math.abs(X * w) < 1e-9 * m0) continue;
+    const f = k / (2 * n * ds), Y = Math.sign(X) * Math.sqrt(X * X - V) * w;
+    add(now, C, k, Y * smoothGain(smooth, f * ds)); add(fine, Cf, k, (Y / sincPi(f * ds)) * sincPi(f * df) * smoothGain(smooth, f * df));
+  }
+  const U = (p) => { let mn = Infinity, mx = -Infinity; for (const v of p) { if (v < mn) mn = v; if (v > mx) mx = v; } return mx > 0 ? Math.max(0, mn) / mx : 0; };
+  return { drop: U(now) - U(fine), fine: U(fine) };
+};
+// accs = 평활 전 원래 묶음, st = 그 판정 결과. 반환 null(안내 없음) | { U 고화질 어림, drop, se }
+export function fineLength(G, accs, obs, st) {
+  const B = accs.length, df = Math.min(GRID_QUALITY.high.cell, G.L / 10);
+  if (!(G.ds > 1.5 * df) || B < 3 || !st || st.empty || st.preview || !Number.isFinite(st.Ulen) || !(st.relNoise <= 0.05) || uVerdict(st.Ulen, obs?.targetLen, st.seLen, st.relNoise) === 'bad') return null;
+  const has = (i) => { for (let j = 0; j < G.nw; j++) if (G.valid[i * G.nw + j]) return true; return false; };
+  let a = 0, b = G.ns; while (a < b && !has(a)) a++; while (b > a && !has(b - 1)) b--;
+  if (b - a < 8) return null; for (let i = a; i < b; i++) if (!has(i)) return null;   // 중간이 끊긴 면 = 주기를 잴 수 없음
+  const vecs = accs.map((x) => Array.from({ length: b - a }, (_, q) => { let s = 0, ar = 0; for (let j = 0; j < G.nw; j++) { const k = (a + q) * G.nw + j; if (G.valid[k]) { s += x[k]; ar += G.area[k]; } } return s / ar; }));
+  const e = lengthDrop(vecs, G.ds, df, obs?.smooth);
+  // 무늬 말고 한 곳이 어두워 최저인 면(로고)은 성분으로 다시 낸 지금 값이 판정보다 높게 나옴 → 낮아지는 폭은 판정 값에서 잼. 노이즈와 가르는 것은 무늬 차이(e.drop)로
+  const drop = Math.min(e.drop, st.Ulen - e.fine); if (!(drop >= FINE_DROP)) return null;
+  const jk = vecs.map((_, q) => lengthDrop(vecs.filter((_, p) => p !== q), G.ds, df, obs?.smooth).drop), jm = jk.reduce((x, y) => x + y, 0) / B, se = Math.sqrt(((B - 1) / B) * jk.reduce((x, y) => x + (y - jm) ** 2, 0));
+  return e.drop >= FINE_SE_LEN * se ? { U: Math.max(0, st.Ulen - drop), drop, se } : null;
+}
+
 // ---- 빠른 검토의 목표 달성 가능성(2026-11-15 사용자: 유력 75% · 가능성 있음 30%) ----
 // 가능성 = 방향별 Φ((값 − 목표) ÷ 오차) 중 낮은 쪽. 오차(seLen·seWid = 묶음 간 편차)를 모르면 통과 1 · 미달 0
 export const CHANCE_LIKELY = 0.75, CHANCE_MAYBE = 0.3;

@@ -354,12 +354,18 @@ export function fineWidthHint(st, tg) {
   const turn = Number.isFinite(tg) && st.Uwid >= tg && h.U < tg;
   return { text: '⚠ 고화질 확인', tip: `고화질(0.5 mm)에서는 폭 균일도가 약 ${Math.round(h.U * 100)}%로 더 낮을 수 있음(어림)${turn ? ' — 목표 미달이 될 수 있음' : ''}. 폭 방향 밝기가 지금 칸보다 좁은 범위에서 바뀌어 평균에 묻힘 · 확정 전에 화질을 고화질로 바꿔 확인` };
 }
-const fineTag = (st, tg) => { const h = fineWidthHint(st, tg); return h ? ` <span class="m3-wfine" title="${h.tip}">${h.text}</span>` : ''; };
+// 길이 안내(순수, 2026-12-17 사용자) — LED 간격 무늬가 칸·평활에 묻힐 때(stats.lenFine). 폭과 같은 표시
+export function fineLengthHint(st, tg) {
+  const h = st?.lenFine; if (!h || st.preview || !Number.isFinite(st.Ulen)) return null;
+  const turn = Number.isFinite(tg) && st.Ulen >= tg && h.U < tg;
+  return { text: '⚠ 고화질 확인', tip: `고화질(0.5 mm)에서는 길이 균일도가 약 ${Math.round(h.U * 100)}%로 더 낮을 수 있음(어림)${turn ? ' — 목표 미달이 될 수 있음' : ''}. LED 간격의 밝고 어두운 무늬가 지금 칸에서 평균에 묻힘 · 확정 전에 화질을 고화질로 바꿔 확인` };
+}
+const fineTag = (h) => (h ? ` <span class="m3-wfine" title="${h.tip}">${h.text}</span>` : '');
 export function uniTagHtml(kind, st, tg) {
   const L = kind === '길이', v = L ? st?.Ulen : st?.Uwid, se = L ? st?.seLen : st?.seWid;
   if (!st || st.empty || !Number.isFinite(v) || !(st.relNoise <= 0.05)) return '';
   const c = st.preview ? 'preview' : uVerdict(v, tg, se, st.relNoise);   // 미리보기 = 판정 색 없음
-  return `<span class="m3-uni ${c}" title="${kind} 균일도 · 목표 ${fmtTg(tg)}"><b>${fmtJudge(v)}</b> <small>목표 ${fmtTg(tg)}</small></span>${L ? '' : fineTag(st, tg)}`;   // '길이/폭 균일도' 글씨는 뺌(2026-11-22 사용자 — 제목이 이미 길이 1D·폭 1D) · 숫자·목표는 그대로
+  return `<span class="m3-uni ${c}" title="${kind} 균일도 · 목표 ${fmtTg(tg)}"><b>${fmtJudge(v)}</b> <small>목표 ${fmtTg(tg)}</small></span>${fineTag(L ? fineLengthHint(st, tg) : fineWidthHint(st, tg))}`;   // '길이/폭 균일도' 글씨는 뺌(2026-11-22 사용자 — 제목이 이미 길이 1D·폭 1D) · 숫자·목표는 그대로
 }
 export const MIN_COLOR = '#e5484d';
 // 최고점 = 빨간 고리(속 빔, 최저점과 같은 색·크기 — 2026-11-17 사용자) · 계산 초반(노이즈 5% 넘음)은 여기저기 옮겨 다녀서 숨김
@@ -767,7 +773,7 @@ export function createResultsPanel(el, { onPalette = null, head = null, foot = n
     <div class="m3-msg" data-r="msg" hidden></div>
     <div class="m3-mode idle" data-r="mode"><b data-r="model">계산 전</b><span class="m3-mode-t" data-r="modet"></span><span class="m3-effload" data-r="effl" hidden></span><button type="button" class="m3-pvbtn" data-r="pv" hidden></button></div>
     <div class="m3-sum">
-      <div class="m3-sum-u" data-u="len"><div class="l" data-short="길이">길이 균일도</div><div class="v" data-r="ul">–</div>${gaugeHtml('ulg')}<div class="s" data-r="ulj"></div></div>
+      <div class="m3-sum-u" data-u="len"><div class="l" data-short="길이">길이 균일도</div><div class="v" data-r="ul">–</div><span class="m3-wfine" data-r="ulf" hidden></span>${gaugeHtml('ulg')}<div class="s" data-r="ulj"></div></div>
       <div class="m3-sum-u" data-u="wid"><div class="l" data-short="폭">폭 균일도</div><div class="v" data-r="uw">–</div><span class="m3-wfine" data-r="uwf" hidden></span>${gaugeHtml('uwg')}<div class="s" data-r="uwj"></div></div>
       <div class="m3-sum-c"><div class="l" data-r="avgl" data-short="휘도">평균 휘도</div><div class="v" data-r="avg" title="정면 ±10° 평균 휘도">–</div><div class="s" data-r="avgs" title="최대 대비 % — 광속 넣으면 cd/m²"></div><div class="s m3-need" data-r="need"></div>${gaugeHtml('avgg')}</div>
       <div class="m3-sum-c" data-u="eff" title="광 효율 = 관측면에 닿은 빛 ÷ LED 방출 · 광택·투명 관측면은 ±보는 각도 안만, Milky·반투과 관측면은 산란 세기만큼 넓힘(Milky·두께가 클수록 모든 각도에 가까움) · 백색 확산은 모든 각도"><div class="l" data-short="효율">광 효율</div><div class="v sm" data-r="eff">–</div></div>
@@ -1097,7 +1103,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     for (const k of ['map', 'prof', 'wprof']) clearCanvas(q(k));
     for (const k of ['avg', 'eff', 'ul', 'uw']) { q(k).textContent = '–'; q(k).className = 'v'; }
     for (const k of ['avgs', 'need', 'ulj', 'uwj']) q(k).textContent = '';
-    q('uwf').hidden = true;
+    q('uwf').hidden = q('ulf').hidden = true;
     for (const k of ['mapsub', 'wsub']) q(k).title = '';
     for (const k of ['avgg', 'ulg', 'uwg']) resetGauge(q(k));
     q('avgg').hidden = true;
@@ -1133,7 +1139,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     VIEW.prof = plotView([{ ys: Array.from(st.profile, (v) => v / pm), color: '#1f6fd1', name: '폭 평균', band: st.relNoise ?? 0 }, ...(pp ? [{ ys: Array.from(pp.along), color: PIN_COLOR, name: `지정 점 w=${pin.w.toFixed(1)}` }] : [])], observe.targetLen, { x0: 0, x1: G.L, xl: 's (mm)', leds: leds.map((p) => p.s), ledsOrig: (args.ledsOrig ?? []).map((p) => p.s), rev: rev.s });
     q('psub').title = `${pin ? `폭 평균 + 지정 점(주황, ${ring} 방향) · 같은 점 다시 클릭 또는 바깥 클릭 = 해제` : '폭 평균 · 2D 클릭 = 그 점 기준 곡선 추가'} · 옅은 띠 = 계산 노이즈 범위 · 빨간 점선 = 목표 하한 · 곡선은 노이즈만 살짝 다듬어 그림(LED 리플 높이 유지) · 최저점·마우스 값·CSV·판정 = 원자료`;
     paint('map', q('map')); paint('prof', q('prof'));
-    { const h = fineWidthHint(st, observe.targetWid); q('uwf').hidden = !h; q('uwf').textContent = h?.text ?? ''; q('uwf').title = h?.tip ?? ''; }
+    for (const [k, h] of [['ulf', fineLengthHint(st, observe.targetLen)], ['uwf', fineWidthHint(st, observe.targetWid)]]) { q(k).hidden = !h; q(k).textContent = h?.text ?? ''; q(k).title = h?.tip ?? ''; }
     gauge('ul', st.Ulen, observe.targetLen, st.seLen, st.relNoise, !!st.preview);
     if (pp && (st.Uwid == null || !st.win)) {   // 폭 판정이 없어도 지정 점의 폭(원형 = 반경) 방향 곡선은 보여 줌
       VIEW.wprof = plotView([{ ys: Array.from(pp.across), color: PIN_COLOR, name: `지정 점 s=${pin.s.toFixed(1)}` }], null, { x0: G.w0, x1: G.w0 + G.nw * G.cell, xl: 'w (mm)', leds: [], rev: rev.w });
