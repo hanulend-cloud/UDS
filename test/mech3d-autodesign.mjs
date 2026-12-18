@@ -1,5 +1,5 @@
 // P4 단계 실행기(가짜 io): node test/mech3d-autodesign.mjs
-import { darkSide } from '../src/engine/mech3d/autodesign.js';
+import { darkSide, ringPlan } from '../src/engine/mech3d/autodesign.js';
 import { LADDER_MS, lateralCoarse, lateralFine, pickLateral, runAutoDesign, shapeScore, halving, smoothU, halvingTotal, sameDesign, screenShapeVars, shapeTotal, pickVariant, refineShapeCurve, refineShapeField, fieldError, fieldResponse, ledPhase, shapeModes, foldMap, solveBox, solveShapeModes, curveDirection, shapeSize } from '../src/engine/mech3d/autodesign.js';
 import { shapeVarRanges, gridCandidates, curveAt } from '../src/engine/mech3d/shape-opt.js';
 import { candidateGrid } from '../src/engine/mech3d/basis.js';
@@ -893,5 +893,27 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const r2 = await mk(2);
   ok(rowsIn(r2.best) === 1, `2열도 겹치면 1열 유지: 최종 ${rowsIn(r2.best)}열`);
   ok(/겹/.test(JSON.stringify(r.steps.find((x) => x.stage === 'ledsRows') ?? {})), '열 검토 기록에 겹침 표시');
+}
+{
+  const line = { kind:'circle', closed:true, length:2*Math.PI*106.5, width:22.76, data:{c:[0,0]},
+    frame:{d:[0,0,1]}, fromSW:(s,w)=>[106.5-w,0] };
+  const mounts = Array.from({length:72}, (_,i)=>({s:line.length*i/72,w:0,mount:{z:6.2,axis:[0,0,1]}}));
+  const args = { line,mounts,half:1.5,thick:2.5,minWall:0.8,maxCount:209,distance:6.3,gapOptions:[-6,-5,0,5,6] };
+  const ring = ringPlan(args);
+  ok(ring.layouts.every(x => x.positions.length === x.count*2 && x.rowCounts[0] > x.rowCounts[1] &&
+    x.positions.filter(p=>p.w===-6).length === x.rowCounts[0]), '원형 2열은 외측에 더 많이 배치하고 명시 위치 합계 유지');
+  ok(ring.shapes.every(c => Array.from({length:1001},(_,i)=>args.thick+curveAt(c.kW,i/1000)).every(t=>t>=args.minWall)), '링 확산판 보간한 폭 곡선 최소 두께');
+  ok(!ringPlan({...args, gapOptions:[0,1]}) && !ringPlan({...args, line:{...line,closed:false}}) &&
+    !ringPlan({...args, mounts:mounts.slice(1)}), '좁은 지지면·열린 선·불규칙 배치는 기존 최적화 사용');
+  const calls=[];
+  const result = await runAutoDesign({ ring, obs:{...obs,targetWid:0.8}, stages:{leds:true,milky:true,shape:true}, shapePart:2,
+    current:{count:72,rows:1,milky:3}, currentVerified:{stats:st(0.56,0.12),eff:0.27}, stepMode:true,curve:false }, {
+    clash: async d => d.count===ring.layouts[0].count ? 1 : 0,
+    ringProbe: async d => { calls.push('led');return {ok:true,score:0.1,stats:st(.86,.61)}; },
+    milkyRows: async (d,ms) => { calls.push('milky');return rowsOf(ms,()=>.85); },
+    evalShapes: async (d,cs) => { calls.push('shape');return cs.map(cand=>({ok:true,cand,stats:st(.9,cand.kW?.length ? .9 : .55),eff:.3})); },
+    verify: async d => { calls.push('verify');return {stats:st(.92,.65),eff:.35}; },
+  });
+  ok(calls.join() === 'led,milky,shape,verify' && result.best.count===ring.layouts[1].count && result.best.shape?.kW && !result.feasible, '간섭 후보 제외, 3단계 후 정밀 미달이면 통과 금지');
 }
 done();

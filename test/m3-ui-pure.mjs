@@ -1451,7 +1451,7 @@ done();
     const { readFileSync } = await import('node:fs'), app = readFileSync(new URL('../src/ui/m3/app.js', import.meta.url), 'utf8');
     const sites = [...app.matchAll(/A\.optDash\?\.evals\('(milky|shape|leds)'|A\.optDash\?\.evals\(stg,/g)];
     const lines = app.split('\n').filter((l) => /A\.optDash\?\.evals\((?:'(?:milky|shape|leds)'|stg)/.test(l));
-    c(lines.length === 5 && lines.every((l) => /base: baseOf\(/.test(l)), `후보 기록 5곳 모두 기준(base) 함께: ${lines.map((l) => /base: baseOf\(/.test(l)).join(',')}`);
+    c(lines.length === 6 && lines.every((l) => /base: baseOf\(/.test(l)), `후보 기록 6곳 모두 기준(base) 함께: ${lines.map((l) => /base: baseOf\(/.test(l)).join(',')}`);
   }
   const { splitLabel } = await import('../src/ui/m3/opt-dash.js');
   const sp = (x) => JSON.stringify(splitLabel(x));

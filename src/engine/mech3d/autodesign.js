@@ -506,6 +506,46 @@ function clearTarget(v, obs) {
   return clear(s.Ulen, obs.targetLen, s.seLen) && clear(s.Uwid, obs.targetWid, s.seWid);
 }
 
+// 평면 원형 확산판용 후보. 기존 실장 자세와 지지면을 유지한다.
+// 관측면 안쪽과 바깥쪽의 면적 차이를 고려해 두 열의 LED 수를 따로 정한다.
+export function ringPlan({ line, mounts, gapOptions, half, thick, minWall, maxCount, distance }) {
+  if (line?.kind !== 'circle' || !line.closed || line.data?.surface === 'cylinder' || !(distance > 0)
+    || !(Math.abs(line.frame.d[2]) > 0.99999) || !(mounts?.length >= 24) || !(thick > minWall + 0.3)) return null;
+  const { width, length } = line, radius = length / (2 * Math.PI);
+  const rad = w => { const [x, y] = line.fromSW(0, w); return Math.hypot(x - line.data.c[0], y - line.data.c[1]); };
+  if (!line.data?.c || !(radius > width * 2) || !gapOptions?.length) return null;
+  const pitch = length / mounts.length, sorted = mounts.map(m => m.s).sort((a,b) => a-b);
+  if (mounts.some(({ w, mount }, i) => Math.abs(w) > 0.2 || Math.abs(mount.z - mounts[0].mount.z) > 0.2
+    || mount.axis.reduce((t,v,j) => t + v * line.frame.d[j], 0) < 0.999
+    || Math.abs((sorted[i+1] ?? sorted[0] + length) - sorted[i] - pitch) > 0.05 * pitch)) return null;
+  const g = Math.max(...gapOptions.filter(w => w > half + 0.15 && w <= width * 0.29 && gapOptions.includes(-w)));
+  if (!(g >= width * 0.20)) return null;
+  const outer = rad(-g) > rad(g) ? -g : g;
+  const base = Math.min(maxCount, Math.ceil(length / Math.max(distance * 1.05, 3.5 * half)));
+  const layouts = [];
+  for (const n of new Set([base, Math.ceil(base * 0.9)])) {
+    const diff = Math.round(n * width * 0.4 / radius);
+    const counts = [n + diff, n - diff], positions = [];
+    for (let j = 0; j < 2; j++) {
+      const w = j ? -outer : outer, count = counts[j];
+      // 회전이 없는 사각 LED의 대각선까지 확보한다.
+      if (count > maxCount || count < 3 || 2 * rad(w) * Math.sin(Math.PI / count) < 2 * Math.SQRT2 * half + 0.2) return null;
+      for (let i = 0; i < count; i++) positions.push({ s: length * i / count, w });
+    }
+    layouts.push({ count:n, pitch:0, rows:2, rowGap:g, positions, stepVirt:true, rowCounts:counts,
+      layoutText:`바깥 ${counts[0]}개 · 안쪽 ${counts[1]}개 · 간격 ${2*g} mm` });
+  }
+  // 두께 제어점은 중심에서 양쪽 가장자리까지. 보간 오버슈트와 최소 살두께 여유를 남긴다.
+  const cut = Math.min(thick * 0.58, (thick - minWall) * 0.84);
+  const rise = Math.min(thick, (distance - thick) * 0.67);
+  if (!(rise > 0.1)) return null;
+  const shape = kW => ({ dt:0, h:0, R:4, kW:kW.map(x => Math.round(x * 1000) / 1000) });
+  return { layouts, thick, shapes: [
+    shape([0,0,0,0.4*rise,1.06*rise,0.32*rise,-1.04*cut,-0.95*cut,-1.1*cut]),
+    shape([0,0,0,0.4*rise,1.06*rise,0.32*rise,-cut,-cut,-0.84*cut]),
+  ] };
+}
+
 export async function runAutoDesign(cfg, io) {
   const { obs } = cfg, stages = cfg.partial ? {} : { ...cfg.stages }, steps = [], sCap = Math.min(cfg.milkyMax ?? MILKY_OPT_MAX, MILKY_OPT_MAX);   // partial = 중지 때 받은 안 — 항목은 다시 안 돌리고 최종 판정만(2026-11-12)
   let d = { ...cfg.current }, feasible = true, reason = '', hint = null, peek = null, shapeNote = null, ledAlts = null, ledMore = null, ledLimit = null, milkyFound = false, ledRows = 1, lateralLayout = null, ledTwoRow = null, ledMore2 = null;
@@ -526,7 +566,28 @@ export async function runAutoDesign(cfg, io) {
   const m0 = d.milky, done = []; let kept = null;
   const keep = (k) => { if (!done.includes(k)) done.push(k); kept = { ...d }; if (!done.includes('milky')) kept.milky = m0; if (!done.includes('housing')) { if (hasFin) kept.finish = fin0; else delete kept.finish; } io.kept?.({ d: kept, done: [...done], currentVerified }); };   // 중지는 계산이 예외로 끝나므로 알림으로도
   const halt = () => ({ cancelled: true, ...(kept ? { partial: { d: kept, done: [...done], currentVerified } } : {}) });
-  if (stages.leds) {   // ② — 지금 Milky 에서 위치·개수를 정함(2026-12-15 사용자: Milky 는 가장 나중 — 예전에는 균일도 최고점의 높은 Milky 를 전제로 개수를 정했음) · ④ 는 케이스 최고 등급에서
+  // 원형·등간격·정면 입광인 단일 열에만 적용한다. 조립 불가 시 기존 탐색을 사용한다.
+  let ring = null;
+  if (stages.leds && stages.milky && stages.shape && cfg.ring && io.clash && io.ringProbe) {
+    const trials = [];
+    for (const layout of cfg.ring.layouts) {
+      if (stop()) return halt();
+      const design = { ...d, ...layout };
+      io.progress?.('leds', 0.15 + trials.length * 0.4, '원형 2열 배치 검토 · ' + layout.layoutText);
+      if (await io.clash(design)) continue;
+      const row = await io.ringProbe(design);
+      if (row.ok) { trials.push({ ...row, design }); break; } // 예측 피치가 불가능할 때만 성긴 배치로 재시도
+    }
+    if (stop()) return halt();
+    if (trials.length) {
+      ring = cfg.ring;
+      const pick = trials[0];
+      d = pick.design;
+      steps.push({ stage: 'leds', ...d, stats:pick.stats }, { stage: 'ledsTwoRow', tried:trials });
+      feasible = false; // 후보 광선으로 통과 처리하지 않음
+    }
+  }
+  if (stages.leds && !ring) {   // ② — 지금 Milky 에서 위치·개수를 정함(2026-12-15 사용자: Milky 는 가장 나중 — 예전에는 균일도 최고점의 높은 Milky 를 전제로 개수를 정했음) · ④ 는 케이스 최고 등급에서
     const ref = stages.housing && cfg.finishCands?.length;
     if (stages.housing && cfg.finishCands?.length) {
       const top = cfg.finishCands.reduce((a, f) => (gradeOf(f) > gradeOf(a) ? f : a));
@@ -672,8 +733,8 @@ export async function runAutoDesign(cfg, io) {
     }
   }
   // Downstream material and shape trials must use a buildable layout.
-  if (stages.leds && io.clash && cfg.stepMode && !stop()) io.progress?.('leds', 0.96, 'LED와 주변 부품의 간섭 확인 중');
-  if (stages.leds && io.clash && cfg.stepMode && !stop() && await io.clash(d) > 0) {
+  if (!ring && stages.leds && io.clash && cfg.stepMode && !stop()) io.progress?.('leds', 0.96, 'LED와 주변 부품의 간섭 확인 중');
+  if (!ring && stages.leds && io.clash && cfg.stepMode && !stop() && await io.clash(d) > 0) {
     const candidates = ledAlts ?? [];
     let valid = null;
     for (const layout of candidates) {
@@ -731,7 +792,21 @@ export async function runAutoDesign(cfg, io) {
   };
   if (stages.leds) await checkTarget('leds', ['milky', 'shape']);
   if (stop()) return halt();
-  if (stages.milky) {
+  if (ring) {
+    // 넓은 확산판의 광학 두께를 기준으로 재가중 구간을 정하고 유효 표본이 충분한 값만 사용한다.
+    const centre = Math.min(sCap, Math.max(m0, 15.25 / ring.thick));
+    io.progress?.('milky', 0.25, '링 확산판 Milky 후보 비교');
+    const rows = await io.milkyRows(d, milkyAxis(centre, MILKY_STEP, sCap), { ring: true });
+    if (stop()) return halt();
+    const valid = rows.filter(q => q.trusted && Number.isFinite(q.margin));
+    if (valid.length) {
+      const choice = valid.reduce((a,b) => b.margin > a.margin ? b : a);
+      d = { ...d, milky: choice.milky };
+      steps.push({ stage:'milky', rows });
+      io.progress?.('milky', 1, '확산판 Milky ' + d.milky.toFixed(3));
+    } else ring = null;
+  }
+  if (stages.milky && !ring) {
     const m = await searchMilkyPeak(d, cfg, io, steps, sCap);
     if (!m) return halt();
     if (m.found) { d = { ...d, milky: m.found.milky }; feasible = true; reason = ''; ledLimit = null; milkyFound = true; }   // 폭 한계(ledLimit)는 올리기 전 Milky 에서 본 것 — 이제 길이·폭 모두로 판정
@@ -796,6 +871,7 @@ export async function runAutoDesign(cfg, io) {
     r = await sharpTo(r, (o) => io.verify(e, o), { screen: true });
     return { ...r, sharp: true };
   };
+  if (ring) cfg = { ...cfg, shapeCands: [{dt:0, h:0, R:4}, ...ring.shapes], schedule: [[3, 48000, 0]], priorityShape:null };
   let shapeCands = cfg.shapeCands, shapeNone = false, shapeZero = null;   // shapeZero = 선별의 '변경 없음' 결과(곡선 다듬기 출발점)
   const nCurve = cfg.curve === false ? 0 : 6 * (cfg.curve?.iters ?? 3);   // 곡선 다듬기 평가 수(진행률 분모)
   if (stages.shape && cfg.shapeField) {   // ③ 입광면 보정
@@ -900,7 +976,7 @@ export async function runAutoDesign(cfg, io) {
     }, obs, cfg.schedule, stop);
     if (stop()) return halt();
     if (cfg.shapeCands) {   // 빠른 형상 — 안 바뀌면 이유를 남김
-      const all = [...seen.values()], bad = all.filter((r) => !r.ok), lens = all.filter((r) => r.cand.h || r.cand.dt || r.cand.kL?.some((v) => v)).length, n = (w) => bad.filter((r) => r.why === w).length;
+      const all = [...seen.values()], bad = all.filter((r) => !r.ok), lens = all.filter((r) => r.cand.h || r.cand.dt || r.cand.kL?.some((v) => v) || r.cand.kW?.some((v) => v)).length, n = (w) => bad.filter((r) => r.why === w).length;
       if (!best || !all.some((r) => r.ok)) shapeNote = `형상 후보가 모두 탈락(${[n('간섭') ? `간섭 ${n('간섭')}개` : '', n('살두께') ? `살두께 ${n('살두께')}개` : ''].filter(Boolean).join(' · ') || '계산 실패'}) — 입광면 앞에 틈을 두거나 살두께에 여유를 주세요`;
       else if (!(best.cand.h || best.cand.dt || best.cand.kF || best.cand.kL || best.cand.kW || best.cand.e || best.cand.c)) shapeNote = `형상 후보 ${lens}개 시험 — 지금보다 나은 형상 없음${bad.length ? ` (탈락 ${bad.length}개)` : ''}`;
     }

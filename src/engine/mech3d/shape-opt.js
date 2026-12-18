@@ -157,7 +157,7 @@ export function fieldAt(kF, s, w, L, W, closed = false) {
 // 아랫면 이동량 D = Δt − h·Σbump + e·endW(s) + c·min(1, (w/W½)²) + kL(s/L) + kW(|w|/W½). e·c·곡선이 없거나 경로가 없으면 (s,w) 생략(기존과 비트 동일)
 const disp = (x, y, prm) => {
   const { dt, h, R, centers } = prm; let b = 0;
-  for (const c of centers) b += bump(Math.hypot(x - c[0], y - c[1]) / R);
+  if (h) for (const c of centers) b += bump(Math.hypot(x - c[0], y - c[1]) / R);
   let D = dt - h * b;
   const e = prm.e ?? 0, cc = prm.c ?? 0, cv = hasCurve(prm), fd = hasField(prm);
   if ((e || cc || cv || fd) && prm.path?.length) {

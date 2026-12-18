@@ -56,6 +56,13 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   ok(ck({ targets: { ...base.targets, judge: { all: 'near' } } }).uni === 'near:균일도 목표 근처', '위 판정이 목표 근처면 여기도 근처');
   ok(/class="rs-ck"/.test(AP.resultViewHtml(base)), '결과 화면에 항목별 판정 줄');
 }
+{ // 결과 확인과 적용 후 모두 설계별로 분포와 단면을 묶는다.
+  for (const html of [AP.resultViewHtml(base), AP.resultViewHtml(null, { applied: base })]) {
+    const sides = [...html.matchAll(/<section class="rs-side" data-side="(before|after)"([^]*?)<\/section>/g)];
+    ok(sides.map(m => m[1]).join() === 'before,after' && sides.every(m => /class="rs-map"[^]*class="rs-bav"[^]*class="rs-sec"/.test(m[2]))
+      && sides[0][2].includes('Milky 2.000') && sides[1][2].includes('Milky 2.750'), '이전·이후 각 열에 해당 설계의 2D 분포, 균일도, 단면 표시');
+  }
+}
 { // 빛 분포 이전/이후 = 같은 밝기 눈금(밝기 비로 맞춤)
   const [a, b] = AP.sameScaleThumbs(base.cur, base.best), m = (t) => t.v.reduce((x, y) => x + y, 0);
   ok(Math.abs(m(b) / m(a) - 0.086 / 0.065) < 0.01 && Math.max(...a.v, ...b.v) === 1, `평균 밝기 비 = 효율 비 (${(m(b) / m(a)).toFixed(3)})`);

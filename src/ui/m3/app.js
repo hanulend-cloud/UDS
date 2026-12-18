@@ -51,7 +51,7 @@ import { renderAutoPanel, scopePresets, seedFits, milkyTable, stageAvailability,
 import { ledHeightRange, heightCandidates, catalogOf, finishCandidatesFor, setReflMaterial, partFinishEdit } from '../../engine/mech3d/housing-led.js';
 import { migrateFinishCatalog, reflectPatch, copyAsUser, entryFromForm, addSamples, parsePercents, uniqueReflId } from '../../model/reflect-db.js';
 import { intersectRay } from '../../engine/mech3d/bvh.js';
-import { runAutoDesign, shapeTotal, shapeBudget, sameDesign } from '../../engine/mech3d/autodesign.js';
+import { ringPlan, runAutoDesign, shapeTotal, shapeBudget, sameDesign } from '../../engine/mech3d/autodesign.js';
 import { milkyRows, milkyTraceOpts, MILKY_STEADY_SE } from '../../engine/mech3d/milky-search.js';
 import { detectSym, ledsSW, symStats, symInfo } from '../../engine/mech3d/symmetry.js';
 import { candidateGrid } from '../../engine/mech3d/basis.js';
@@ -1393,7 +1393,7 @@ async function adRun(opt = {}) {
     if (sideLit) { const mt = M0.parts[sp]?.material; cands.push(...wedgeCandidates({ thick, minWall, ends: sideLit, R: Math.round(250 * pitch) / 1e3 || 1, milky: mt?.kind === 'milky' && sp !== st.milkyPart ? mt.milky ?? 0 : 0 })); }   // 도광부 Milky ×0.6 안도(③ Milky 대상이 아닌 부품만)
     if (cands.length && sm) cands.push((({ dt, h, R, e, c, kL, kW, kF }) => ({ dt, h, R, e, c, kL, kW, kF }))(sm));   // 이미 적용한 형상도 후보 — 더 나으면 유지
     const sb = shapeBudget(currentVerified?.eff ?? snap0.photometry?.eff).schedule;
-    return { cands, sideLit, schedule: [[99, sb[0][1], sb[0][2]], [opt.shapeDeep ? 6 : 2, sb[1][1], sb[1][2]]], why: `움직일 여유가 없음(두께 ${thick.toFixed(2)} mm · 최소 살두께 ${minWall} mm · 입광면 앞 틈 ${Number.isFinite(room) ? room.toFixed(2) : '–'} mm) — 형상을 바꾸지 못함` };
+    return { cands, sideLit, thick, schedule: [[99, sb[0][1], sb[0][2]], [opt.shapeDeep ? 6 : 2, sb[1][1], sb[1][2]]], why: `움직일 여유가 없음(두께 ${thick.toFixed(2)} mm · 최소 살두께 ${minWall} mm · 입광면 앞 틈 ${Number.isFinite(room) ? room.toFixed(2) : '–'} mm) — 형상을 바꾸지 못함` };
   })() : null;
   const shapeField = stages.shape && !quickShape ? (() => { const pitch = cur.count > 1 ? (cur.pitch > 0 ? cur.pitch : line.length / cur.count) : line.length, ds = Math.min(6, Math.max(2, pitch / 8)), sb = shapeBudget(currentVerified?.eff ?? snap0.photometry?.eff).schedule.at(-1); return { ns: Math.ceil(line.length / ds) + (line.closed ? 0 : 1), nw: 7, N: sb[1], maxMs: sb[2], W: line.width / 2, ledSOf: (d) => { try { const q = L.currentEmitters(designScene(d, ctx).M, line).map((e) => line.toSW(...line.to2D(e.pos))[0]).sort((a, b) => a - b); return q.filter((v, i) => !i || v - q[i - 1] > 1e-6); } catch { return []; } } }; })() : null;
   let shapeI = 0, shapeScr = 0, shapeTot = 1;
@@ -1419,10 +1419,19 @@ async function adRun(opt = {}) {
     now: () => R.now(),   // 일시정지한 시간은 시간 한도에서 뺌
     cancelled: () => R.stopped,
     shapePlan: ({ screen, total }) => { shapeScr = screen; shapeTot = Math.max(1, total ?? shapeTotal(screen, 27)); },
-    async milkyRows(d, ms, { precise = false, peek = false, ref = false } = {}) {   // ref = 위치 계산용 기준 Milky 찾기 — Milky 후보 칸에 넣지 않음(진행 줄 '기준 Milky' 칸, 2026-11-12)   // 재가중 기준 = 창 가운데. 시간 제한(Milky 4~5 는 광자당 ~10배) — 경계가 든 창은 정밀 재추적
+    async ringProbe(d) {
+      const { M: Md, parts } = designScene(d, ctx);
+      const r = await R.trace(adJob(Md, parts, ctx), { N: 64000, batches: 4, crn: SHAPE_CRN });
+      const stats = tallyStats(G, r.batches, obs), eff = adEff(r);
+      const score = Math.min(stats.Ulen - obs.targetLen, stats.Uwid - obs.targetWid);
+      const ok = !stats.empty && Number.isFinite(stats.Uwid);
+      A.optDash?.evals('leds', [{ label: d.layoutText, Ulen: stats.Ulen, Uwid: stats.Uwid, ok, eff, est: true, base: baseOf(d, { layoutText: null, count: null }) }]);
+      return { ok, stats, score };
+    },
+    async milkyRows(d, ms, { precise = false, peek = false, ref = false, ring = false } = {}) {   // ref = 위치 계산용 기준 Milky 찾기 — Milky 후보 칸에 넣지 않음(진행 줄 '기준 Milky' 칸, 2026-11-12)   // 재가중 기준 = 창 가운데. 시간 제한(Milky 4~5 는 광자당 ~10배) — 경계가 든 창은 정밀 재추적
       const { M: Md, parts } = designScene({ ...d, milky: ms[Math.floor(ms.length / 2)] }, ctx);
       const { steady, ...to } = milkyTraceOpts(ms[Math.floor(ms.length / 2)], { precise });   // Milky 3 이상 창 = 오차 ±5%p 까지(30초 상한) — 후보 값 흔들림 줄이기
-      const sy = symFor(d, Md), r = await R.trace(adJob(Md, parts, ctx), { ...to, seedBase: precise ? 12000001 : 10000001, ...(steady ? { until: (bs) => quickErr(symStats(G, bs, obs, null, sy), obs) <= MILKY_STEADY_SE } : {}), rw: { part: ctx.mp, milkies: ms } });
+      const sy = symFor(d, Md), r = await R.trace(adJob(Md, parts, ctx), { ...(ring ? { N:100000, minN:64000, maxMs:15000 } : to), seedBase: precise ? 12000001 : 10000001, ...(steady ? { until: (bs) => quickErr(symStats(G, bs, obs, null, sy), obs) <= MILKY_STEADY_SE } : {}), rw: { part: ctx.mp, milkies: ms } });
       const rows = milkyRows(G, obs, { milkies: ms, batches: r.rwBatches, ess: r.ess, emitted: r.ledger.emitted, sym: sy });
       if (!peek && !ref) A.optDash?.evals('milky', rows.filter((q) => q.trusted).map((q) => ({ label: `Milky ${(+q.milky).toFixed(3)}`, v: +q.milky, Ulen: q.Ulen, Uwid: q.Uwid, eff: q.eff, base: baseOf(d, { milky: null }) })));   // 믿을 수 있는(ESS 충분) 격자점만
       return rows;
@@ -1458,7 +1467,8 @@ async function adRun(opt = {}) {
     async evalShapes(d, cands, N, maxMs = 2500) {   // 단계별 광자·시간 제한은 halving 일정(6만/20만/60만 · 2.5/4/6초)
       const out = [], base = adBaseMesh(sp, ctx), H = heightsFor(base, shapeFrame(base, line), 0.5);
       let fieldT = null, fieldR = null, t00 = null;
-      const others = rt.parts.map((p, j) => (j === sp ? null : p)), lp = (M0.light.kind === 'step' && L.ledPartsNow(designScene(d, ctx).M, ctx.line)) || [];   // ② 가 바꾼 가상 배치 몸체 포함
+      const others = rt.parts.map((p, j) => (j === sp ? null : p));
+      const lp = (M0.light.kind === 'step' && L.stepLayout(designScene(d, ctx).M, ctx.line)?.parts) || [];   // ② 가 바꾼 가상 배치 몸체 포함
       // 기준 겹침 = '변화 없음' 형상(같은 세분·변형 경로)의 겹침 — 원본 메쉬로 재면 케이스 벽에 닿아 있는 부품(접촉)은
       // 세분 메쉬가 늘 '새 간섭' 으로 잡혀 모든 후보가 탈락했음(2026-10-21)
       const zc = { dt: 0, h: 0, R: cands[0]?.R ?? 1, e: 0, c: 0 }, zp = designScene({ ...d, shape: { part: sp, ...zc } }, ctx).parts[sp];
@@ -1540,7 +1550,16 @@ async function adRun(opt = {}) {
   st.partial = null;
   const nMaxL = maxLedsOnLine(line.length, line.closed, ledHalfWidth(M0, line));   // 개수 상한 = LED 몸체 한계(2026-11-25 사용자, 전에는 60개)
   try {
-    res = await runAutoDesign({
+    let ring = null;
+    if (quickShape && stp && stages.leds && stages.milky && !stages.housing && !st.sel.oneRow && !st.sel.keepCount &&
+        sp === ctx.mp && !opt.partial && !opt.caseCheck && !opt.shapeDeep && !M0.parts[sp]?.shapeMod &&
+        !M0.light.step.virtual && line.kind === 'circle' && line.closed && !obs.targetLum) {
+      const ref = stepRefEmitter(M0.light.step);
+      const distance = ref ? Math.abs(line.to3D(...line.to2D(ref.pos), 0)[2] - ref.pos[2]) : 0;
+      ring = ringPlan({line, mounts, gapOptions:lateral, half:ledHalfWidth(M0,line),
+        thick:lens.thick, minWall, maxCount:nMaxL, distance});
+    }
+    res = await runAutoDesign({ ring,
       stopOnTarget: !opt.partial && !opt.caseCheck && !opt.shapeDeep, stages, obs, G, line, current: cur, milkyMax: st.sel.milkyMax ?? null, housingProbe, finishText: (f) => finishText(f, reflCat()), fixedCount: st.sel.keepCount ? mounts?.length : null, nMax: nMaxL, pitchRange: null, stepMode: stp, currentIrregular: stages.leds && (() => { try { const q = pitchOf(L.currentEmitters(M0, line).map((e) => { const [s, w] = line.toSW(...line.to2D(e.pos)); return { s, w }; })); return !q.uniform; } catch { return false; } })(),
       shapePart: sp, shapeField, ...(opt.caseCheck ? { shapeCands: [opt.caseCheck], schedule: [[1, lens.schedule[0][1], lens.schedule[0][2]]], curve: false, fixedShape: true } : quickShape ? { shapeCands: lens.cands,
         // 양쪽 입광 도광 바에서만 중앙을 얇게 한 곡선을 먼저 검증한다.
