@@ -1,3 +1,4 @@
+import { bulkPlan } from './bulk-properties.js';
 // 3D 기구 모드 화면(CAD식) — spec 2026-10-15 m3-cad-ui §2·§3.
 // main.js 는 mount(ctx) / unmount() / setStatus(t) / flush() / isMounted() 만 부른다.
 // 저장 상태 = ctx.mspec(spec.mech3d), 세션 상태 = store.session. 흐름: store.update(tag) → onChange(tag)
@@ -1980,7 +1981,7 @@ function onPick(s) {
       if (set.has(id)) set.delete(id); else set.add(id);
       x.multi = [...set]; const last = x.multi[x.multi.length - 1] ?? null;
       x.node = last ?? 'parts'; x.sel = last ? { part: +last.slice(5), face: last === id ? s.face : null } : null; x.ledSel = null;
-      x.status = x.multi.length > 1 ? `부품 ${x.multi.length}개 선택 — 우클릭 = 새 그룹·함께 숨기기 (Shift+클릭 = 더하기/빼기)` : x.status;
+      x.status = x.multi.length > 1 ? `부품 ${x.multi.length}개 선택 — 속성에서 함께 변경 · 우클릭으로 그룹 만들기` : x.status;
     });
     return;
   }
@@ -1999,7 +2000,27 @@ function saveClearUser(list) { if (A?.ctx?.canSave && !A.ctx.canSave()) return; 
 function propHandlers() {
   const st = A.store, ctx = A.ctx;
   const part = (i, fn) => st.update('material', (m) => { m.parts[i] = fn(m.parts[i]); });
+  const chooseMaterial = (part, id) => {
+      const [k, ...rest] = id.split(':'), ref = rest.join(':'), kind = { milky: 'milky', clear: 'clear', wt: 'whiteTrans', opaque: 'opaque' }[k];
+      if (!kind) return part;
+      let p = userMaterialPart(part.material.kind === kind ? part : setPartMaterial(part, kind));   // 사용자가 고름(2026-12-14)
+      if (kind === 'milky') {
+        p = setPartMaterialParam(p, 'dbId', ref);
+        const ent = ref ? ctx.materialDb()?.get(ref) : null, tbl = ctx.l2Table();
+        if (isUserMilky(ent)) p = setPartMaterialParam(p, 'resin', ent.host);   // 사용자 Milky(비드 사양) — 확산 정도는 지금 값 그대로
+        else if (ent && tbl) p = setPartMaterialParam(p, 'milky', Math.round(ctx.milkyFromMusR(tbl, ent.fitted.musR) * 100) / 100);   // 그 소재의 측정 확산 정도에서 시작
+      } else if (kind === 'clear') p = applyClearEntry(p, CLEAR_BASE.find((e) => e.id === ref) ?? clearUser().find((e) => e.id === ref));
+      else if (kind === 'opaque') p = setReflMaterial(p, ref || null, reflCat());
+      return p;
+  };
   return {
+    chooseMaterial,
+    onBulk: (ids, patch) => st.update('material', (m, x) => {
+      const plan = bulkPlan(ids.map(i => m.parts[i]), patch, chooseMaterial, reflCat());
+      if (plan.error) { x.status = plan.error; return; }
+      ids.forEach((i, j) => { m.parts[i] = plan.next[j]; });
+      x.status = `부품 ${ids.length}개에 적용 완료` + (plan.clamped ? ` · 반사율 상한 적용 ${plan.clamped}개` : '');
+    }),
     onKind: (i, k) => part(i, (p) => userMaterialPart(setPartMaterial(p, k))),   // 사용자가 고름 = 자동 Milky 표시 지움 · 불투명이면 다시 자동으로 안 바꿈(2026-12-14)
     onPartPcbR: (i, v) => { const R = clampPcbPct(v); if (R != null) part(i, (p) => setPcbR(p, R)); else st.update('session', () => {}); },
     onUntrace: (i, on) => part(i, (p) => ({ ...p, untrace: on || undefined })),   // 추적 제외 — 'material' 태그로 다시 계산·점검
@@ -2029,16 +2050,7 @@ function propHandlers() {
 
     // 소재 이름 고르기(소재 DB) — 종류가 바뀌면 그 종류 기본값에서 시작, 물성은 DB 항목 값
     onMatPick: (i, id) => st.update('material', (m, x) => {
-      const [k, ...rest] = id.split(':'), ref = rest.join(':'), kind = { milky: 'milky', clear: 'clear', wt: 'whiteTrans', opaque: 'opaque' }[k];
-      if (!kind) return;
-      let p = userMaterialPart(m.parts[i].material.kind === kind ? m.parts[i] : setPartMaterial(m.parts[i], kind));   // 사용자가 고름(2026-12-14)
-      if (kind === 'milky') {
-        p = setPartMaterialParam(p, 'dbId', ref);
-        const ent = ref ? ctx.materialDb()?.get(ref) : null, tbl = ctx.l2Table();
-        if (isUserMilky(ent)) p = setPartMaterialParam(p, 'resin', ent.host);   // 사용자 Milky(비드 사양) — 확산 정도는 지금 값 그대로
-        else if (ent && tbl) p = setPartMaterialParam(p, 'milky', Math.round(ctx.milkyFromMusR(tbl, ent.fitted.musR) * 100) / 100);   // 그 소재의 측정 확산 정도에서 시작
-      } else if (kind === 'clear') p = applyClearEntry(p, CLEAR_BASE.find((e) => e.id === ref) ?? clearUser().find((e) => e.id === ref));
-      else if (kind === 'opaque') p = setReflMaterial(p, ref || null, reflCat());
+      const p = chooseMaterial(m.parts[i], id);
       m.parts[i] = p; x.status = `${p.name}: 소재 바꿈`;
     }),
 
@@ -2517,7 +2529,10 @@ function renderAll(tag = 'all') {
       if (o.multi && id.startsWith('part:')) {   // Ctrl+클릭 = 하나씩 더하기·빼기(지금 선택한 부품도 포함)
         const set = new Set(x.multi ?? []); if (!set.size && x.node?.startsWith('part:')) set.add(x.node);
         if (set.has(id)) set.delete(id); else set.add(id);
-        x.multi = [...set]; x.node = id; x.sel = { part: +id.slice(5), face: null }; return;
+        x.multi = [...set];
+        x.node = x.multi.at(-1) ?? 'parts';
+        x.sel = x.multi.length ? { part: +x.node.slice(5), face: null } : null;
+        return;
       }
       x.multi = []; x.node = id; x.sel = id.startsWith('part:') ? { part: +id.slice(5), face: null } : null; if (id !== 'leds') x.ledSel = null;
       if (x.pick === 'mpcb' && id !== 'pcbs') x.pick = null;   // PCB 메뉴를 벗어나면 수동 선택 끝(버튼이 안 보이는데 클릭이 PCB 를 바꾸지 않게)

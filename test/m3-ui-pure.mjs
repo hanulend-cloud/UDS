@@ -2070,3 +2070,23 @@ done();
   okQ(/rdown\[1\]\) > 8/.test(vw), '우클릭 손떨림 허용 8px');
   okQ(/\.m3-node\.hid \.m3-lbl[^{]*\{[^}]*opacity/.test(css), '숨긴 부품 글자 = 흐리게');
 }
+
+{
+  const { strict: assert } = await import('node:assert');
+  const { bulkIds, bulkPlan } = await import('../src/ui/m3/bulk-properties.js');
+  const p = { material: { kind: 'opaque' }, finish: { kind: 'specular', R: 0.7 }, faceFinish: { 2: { kind: 'black', R: 0.05 } } };
+  const M = { parts: [p, p, { ...p, role: 'light' }], groups: [{ id: 'g', parts: [0, 1, 2, 1, 99] }] };
+  assert.deepEqual(bulkIds(M, { node: 'group:g' }), [0, 1]);
+  assert.deepEqual(bulkIds(M, { node: 'part:1', multi: ['part:0', 'part:1'] }), [0, 1]);
+  assert.deepEqual(bulkIds(M, { node: 'group:_light' }), []);
+  const r = bulkPlan([p,p], { percent: 100 });
+  assert.equal(r.clamped, 2);
+  assert.equal(r.next[0].finish.R, 0.99);
+  assert.equal(p.finish.R, 0.7);
+  assert.equal(r.next[1].material, p.material);
+  assert.deepEqual(r.next[1].faceFinish, p.faceFinish);
+  assert.ok(bulkPlan([p, { ...p, finish: { kind: 'gloss' } }], { percent: 60 }).error);
+  assert.ok(bulkPlan([p], { percent: -1 }).error);
+  assert.equal(bulkPlan([p], { finish: 'black', percent: 0 }).next[0].finish.R, 0);
+  console.log('PASS 그룹 및 다중 선택, 표면 보존과 반사율 상한 검사');
+}

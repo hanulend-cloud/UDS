@@ -1,3 +1,4 @@
+import { bulkIds, renderBulk } from './bulk-properties.js';
 import { groupMembers } from './feature-tree.js';
 import { partNames } from '../../engine/mech3d/materials.js';
 // 속성 패널 — spec 2026-10-15 m3-cad-ui §2: 피처 트리에서 고른 노드의 편집기만 보인다(기존 편집기를 노드별로 재사용).
@@ -8,6 +9,8 @@ import { renderLedProps, renderObserveProps, renderPcbProps } from '../mech3d-li
 
 export function renderPropertyPanel(el, M, S, ui, h) {
   const id = S.node ?? 'parts';
+  const ids = bulkIds(M, S);
+  if (ids.length) return renderBulk(el, M, S, ids, ui, h);
   if (id.startsWith('part:')) {
     const i = +id.slice(5);
     renderPartProps(el, M, { part: i, face: S.sel?.part === i ? S.sel.face : null, contacts: M.contacts, names: partNames(M.parts), clearance: ui.clearance, xfMsg: ui.xfMsg, xfInfo: ui.xfInfo, meshInfo: ui.meshInfo ?? null, catalog: ui.catalog ?? catalogOf(null), admin: !!ui.admin, clearList: ui.clearList ?? [], clearUsed: ui.clearUsed ?? {}, milkyUsed: ui.milkyUsed ?? {}, beadWt: ui.beadWt ?? null, wt5: ui.wt5 ?? {} }, ui.dbList, h);
