@@ -42,4 +42,7 @@ t(g({ calc: calc('done', 0.882, 0.794, { stats: { Ulen: 0.882, Uwid: 0.794, relN
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), app = readFileSync(new URL('../src/ui/m3/app.js', import.meta.url), 'utf8');
 ok(/class="m3-foot"><div id="m3-guide"[^>]*aria-live="off"/.test(html) && /renderGuide\(\)/.test(app), '하단 맨 왼쪽 자리 · 앱 연결');
 ok(/st\.lastResult = r; st\.result = null;[^\n]*적용할 변경이 없음/.test(app), '지금 설계와 같은 후보를 적용하면 적용 대기 결과를 남기지 않음');
+const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+ok(/\.m3-guide\[data-st="run"\] \.gd-dot\s*\{[^}]*animation:\s*gd-blink\b[^}]*infinite/.test(css) &&
+  !/\.gd-dot\s*\{[^}]*animation:\s*none/.test(css), '동작 줄이기 설정과 관계없이 진행 중 램프 점멸');
 done();

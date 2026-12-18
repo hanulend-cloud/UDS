@@ -9,11 +9,11 @@ export function layoutKeyOf(light) {
   const k = light?.kind ?? 'none', rg = (o) => (o?.rows === 2 ? { rows: 2, rowGap: Number(o.rowGap) || 0 } : { rows: 1, rowGap: 0 });
   if (k === 'manual') {
     const m = light.manual ?? {}, p = m.pcb ?? {};
-    return JSON.stringify({ kind: k, count: m.count ?? null, pitch: Number(m.pitch) || 0, ...rg(m), ...(Array.isArray(m.positions) ? { positions: m.positions.map((q) => [q.s, q.w ?? 0].map((x) => +(+x).toFixed(3))) } : {}), pcb: p.kind === 'face' ? { kind: 'face', part: p.part, face: p.face } : { kind: p.kind ?? null } });
+    return JSON.stringify({ kind: k, ...(m.positions?.[0]?.mount ? { xy: true } : {}), count: m.count ?? null, pitch: Number(m.pitch) || 0, ...rg(m), ...(Array.isArray(m.positions) ? { positions: m.positions.map((q) => [q.s, q.w ?? 0].map((x) => +(+x).toFixed(3))) } : {}), pcb: p.kind === 'face' ? { kind: 'face', part: p.part, face: p.face } : { kind: p.kind ?? null } });
   }
   if (k === 'step') {
     const s = light.step ?? {}, v = s.virtual;
-    return JSON.stringify({ kind: k, name: s.name ?? null, leds: s.leds ?? [], virtual: !v ? null : Array.isArray(v.positions) ? { positions: v.positions.map((q) => [q.s, q.w, q.dz ?? 0].map((x) => +(+x).toFixed(3))) } : { count: v.count, pitch: Number(v.pitch) || 0, ...rg(v) } });
+    return JSON.stringify({ kind: k, name: s.name ?? null, leds: s.leds ?? [], virtual: !v ? null : Array.isArray(v.positions) ? { ...(v.positions[0]?.mount ? { xy: true } : {}), positions: v.positions.map((q) => [q.s, q.w, q.dz ?? 0].map((x) => +(+x).toFixed(3))) } : { count: v.count, pitch: Number(v.pitch) || 0, ...rg(v) } });
   }
   return JSON.stringify({ kind: k });
 }

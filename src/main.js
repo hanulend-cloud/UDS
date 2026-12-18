@@ -561,6 +561,8 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
           if (applyPartMods(ms.parts)) ms.contacts = redetectContacts([...(pend.contacts ?? []), ...ms.contacts]);   // 크기·위치·형상 변경 반영 후 접촉면 재검출(같은 면 키 mode 유지)
           if (ms.light?.step && !getLedMesh()) await loadLedIDB();   // LED STEP 메쉬 — 없으면 mount 의 validateLedStep 이 안내(지정은 유지)
         }
+        if (m.data.relaxed?.linDefl > 0) ms.importChord = m.data.relaxed.linDefl;
+        else delete ms.importChord;
         spec.mech3d = ms; spec.mode = 'mech3d'; spec.mech3dPending = null;
         tabLock.write('mech3dIDB', () => saveMech3dIDB().catch(() => {})); keep();
         persist(); applyMode(); onDone?.();
@@ -568,7 +570,7 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
         const nLed = restored ? null : m3app.autoMechLight();   // 새 기구: 반복되는 작은 부품(LED)을 광원으로 자동 지정
         m3app.setStatus(restored
           ? `설정 복원 · ${sceneName} · 부품 ${ms.parts.length}개${pend.name && pend.name !== sceneName ? ` (저장 이름 ${pend.name})` : ''}${after()}`
-          : `불러옴: ${file.name} · 부품 ${m.data.parts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: 왼쪽 부품 리스트에서 확산판·도광판의 소재(Milky·투명)를 정하고 ① LED 지정${after()}`);
+          : `불러옴: ${file.name} · 부품 ${m.data.parts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: ${nLed ? '' : 'LED 지정 → '}관측면 지정 → 자동 소재 확인 → 기본 목표 유지 또는 변경${after()}`);
         ov?.close();
       } catch (e) { ov?.close(); say(`불러오기 실패: ${e.message ?? e}`); }
       doneReading();   // 복원 끝(성공이면 보관 설정이 없어 띠가 숨음)

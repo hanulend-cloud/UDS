@@ -86,6 +86,8 @@ const gapsOk = (r, g) => ss(r).every((x, i, a) => i === 0 || x - a[i - 1] >= g -
 { // 화면 양보(2026-11-03): 비동기 풀이 = 동기 풀이와 같은 결과, 도중에 차례를 넘김 · 중지 가능
   const A = { G, obs: { targetLen: 0.8, targetWid: 0 }, line, cand, maps: mk(0.3), rowsOptions: [1], nMax: 12, uniformOnly: true, timeBudget: 1e9 };
   const key = ({ atCount, ...r }) => JSON.stringify(r);
+  const fixed = solveLayout({ ...A, fixedCount: 7 });
+  ok(fixed.positions.length === 7 && fixed.alts.every(x => x.positions.length === 7), '개수 유지 옵션은 후보와 대안 모두에 적용');
   const r0 = solveLayout(A); let ticks = 0;
   const r1 = await solveLayoutAsync(A, { tick: async () => { ticks++; } });
   ok(key(r0) === key(r1) && r1.evals > 10 && ticks > 0.9 * r1.evals, `같은 결과 · 평가 ${r1.evals}회 · 양보 기회 ${ticks}회`);

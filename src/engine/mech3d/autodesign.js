@@ -554,7 +554,7 @@ export async function runAutoDesign(cfg, io) {
     const two = typeof B.cand[0] === 'object', a = { G: cfg.G, obs, line: cfg.line, cand: B.cand, maps: B.maps, pitchRange: cfg.pitchRange ?? null, nMax: two ? cfg.nMax * Math.max(1, ...(cfg.rowsOptions ?? [1, 2])) : cfg.nMax, emitted: B.emitted, ...(B.minGap ? { minGap: B.minGap } : {}) };   // minGap = 이웃 LED 몸체가 겹치지 않는 최소 피치
     // (s, w) 격자 = 배치 Solver(같은 피치+끝 여백 → 끝 압축 → 자유 위치, spec 2026-10-20 led-layout-solver) · 숫자 격자 = 1열 기존 탐색
     // 균일한 구조 = 균일한 피치(2026-11-02, 설계자 원칙) — 끝 압축·자유 배치는 노이즈 낀 후보 지도에 맞춰 간격을 제멋대로 바꿈(실측: 안쪽 불균일 4.3% vs 등간격 2.8%). cfg.uniformPitch = false 일 때만 비균등
-    const solved = two ? await solveLayoutAsync({ ...a, uniformOnly: cfg.uniformPitch !== false, wCenter: d.wCenter ?? 0, rowsOptions: cfg.rowsOptions ?? [1, 2], gaps: cfg.rowsOptions && !cfg.rowsOptions.includes(2) ? [] : B.gaps ?? [],   // rowsOptions [1] = 1열만(재료비)
+    const solved = two ? await solveLayoutAsync({ ...a, fixedCount: cfg.fixedCount, uniformOnly: cfg.uniformPitch !== false, wCenter: d.wCenter ?? 0, rowsOptions: cfg.rowsOptions ?? [1, 2], gaps: cfg.rowsOptions && !cfg.rowsOptions.includes(2) ? [] : B.gaps ?? [],   // rowsOptions [1] = 1열만(재료비)
        sMargin: B.sMargin ?? 0, timeBudget: cfg.layoutBudget ?? 20000, safety: cfg.layoutSafety ?? 0.02 }, { tick: pacer(), cancelled: stop }) : searchLeds({ ...a, spare: 1 });
     if (!solved) return halt();
     const { atCount, limit, twoRow: tw2 = null, ...r } = solved;
@@ -564,7 +564,7 @@ export async function runAutoDesign(cfg, io) {
       ? { count: e.n, pitch: e.pitch, rows: e.rows, rowGap: e.rowGap, positions: e.positions?.length ? e.positions : null, layoutKind: e.kind, layoutText: e.positions?.length ? layoutText(e) : null }
       : { count: e.n, pitch: e.pitch, rows: 1, rowGap: 0, positions: null, layoutKind: null, layoutText: null };
     // 먼 미달이면 LED 를 줄이지 않음(2026-11-11) — 모든 배치 추정이 0 근처면(링 ±30°) '차이가 작으면 적은 개수' 규칙이 1개를 골라, 뒤의 Milky 탐색까지 그 1개 기준으로 돌고 전부 버려졌음
-    const keepCount = !r.feasible && !!r.stats && r.stats.Ulen - obs.targetLen < -FAR_MARGIN && totalLeds(lay(r)) < totalLeds(cfg.current);
+    const keepCount = (cfg.fixedCount && !r.positions?.length) || !r.feasible && !!r.stats && r.stats.Ulen - obs.targetLen < -FAR_MARGIN && totalLeds(lay(r)) < totalLeds(cfg.current);
     d = !keepCount ? { ...d, ...lay(r), stepVirt: !!cfg.stepMode } : lateralLayout ? { ...d, ...lateralLayout, stepVirt: !!cfg.stepMode } : d;
     ledAlts = keepCount ? [] : (two ? r.alts ?? [] : ledAlternatives(r, false)).map(lay);   // cfg.stepMode = LED STEP(② 는 기준 LED 복사 배치를 점수 매김)
     if (lateralLayout && !keepCount) ledAlts = [lateralLayout, ...ledAlts.filter((x) => JSON.stringify(x.positions) !== JSON.stringify(lateralLayout.positions))];   // 폭 이동만으로 통과한 현재 배치를 후속 Solver가 덮지 않게 정밀 재확인 후보로 보존
@@ -573,13 +573,13 @@ export async function runAutoDesign(cfg, io) {
     if (two && tw2?.positions?.length) ledTwoRow = { layout: { ...lay(tw2), stepVirt: !!cfg.stepMode }, est: { Ulen: tw2.stats.Ulen, Uwid: tw2.stats.Uwid }, base: { Ulen: r.stats?.Ulen ?? null, Uwid: r.stats?.Uwid ?? null }, lenOk: !!tw2.lenOk };
     // 개수 늘리기·줄이기 = 고른 안과 같은 열 수·열 간격(n = 총수, 열 수의 배수만)
     ledRows = two ? r.rows ?? 1 : 1;
-    if (atCount) { const g0 = r.rowGap ?? 0; ledMore = (n) => { if (n % ledRows) return null; const e = atCount(n / ledRows, ledRows, g0); return e?.positions?.length ? lay(e) : null; }; }
-    if (atCount && ledTwoRow) { const g2 = ledTwoRow.layout.rowGap ?? 0; ledMore2 = (n) => { if (n % 2) return null; const e = atCount(n / 2, 2, g2); return e?.positions?.length ? lay(e) : null; }; }   // 2열 자동 검토의 개수 늘리기(2026-11-21 사용자 2번)
+    if (!cfg.fixedCount && atCount) { const g0 = r.rowGap ?? 0; ledMore = (n) => { if (n % ledRows) return null; const e = atCount(n / ledRows, ledRows, g0); return e?.positions?.length ? lay(e) : null; }; }
+    if (!cfg.fixedCount && atCount && ledTwoRow) { const g2 = ledTwoRow.layout.rowGap ?? 0; ledMore2 = (n) => { if (n % 2) return null; const e = atCount(n / 2, 2, g2); return e?.positions?.length ? lay(e) : null; }; }   // 2열 자동 검토의 개수 늘리기(2026-11-21 사용자 2번)
     if (!r.feasible) { feasible = false; reason = keepCount ? `배치를 바꿔도 목표에서 멀어 LED ${totalLeds(cfg.current)}개를 유지 — Milky·형상으로 보완하세요` : r.reason; }
     // 폭 미달이면 위치/개수 단계에서 먼저 2열 검토(2026-11-21 사용자) — 1열 최선안을 빠르게 재서 폭이 목표 미달이면 2열 배치를 재고, 길이가 미달이면 2열 그대로 LED 를 늘림.
     // 2열이 더 나으면 2열로 이어서 다음 단계(높이·Milky)를 한 번만(끝에 2열만 따로 Milky 를 다시 찾던 것 = 시간 두 배·Milky 칸에 섞임 → 없앰). 1열 안은 지난 후보 표 대안
     let rowsBest = null, twoDone = false, rowsClash = null;   // rowsClash = 부품과 겹친 열 수(2026-11-25 사용자: 열 검토에 간섭검사) — 그보다 많은 열(더 바깥)은 안 봄
-    const clashOf = async (e) => { if (!io.clash) return false; try { return (await io.clash(e)) > 0; } catch { return false; } };   // 검사 실패 = 겹침 아님(기존과 같음)   // 열 검토에서 잰 지금 안(빠른 검토) — N열 검토가 이어서 씀 · twoDone = 2열 검토를 이미 함
+    const clashOf = async (e) => { if (!io.clash) return false; try { return (await io.clash(e)) > 0; } catch { return true; } };   // 열 검토에서 잰 지금 안(빠른 검토) — N열 검토가 이어서 씀 · twoDone = 2열 검토를 이미 함
     if (ledMore2 && obs.targetWid > 0 && !keepCount && !stop()) {
       const lenM = (s) => quickMargin({ ...s, Uwid: null }, obs), lab = (e) => e.layoutText ?? `LED ${totalLeds(e)}개`;
       const ut = (s) => `길이 균일도 ${fmtJudge(s.Ulen, obs.targetLen)}${s.Uwid == null ? '' : ` · 폭 균일도 ${fmtJudge(s.Uwid, obs.targetWid)}`}`;
@@ -598,7 +598,7 @@ export async function runAutoDesign(cfg, io) {
           await ladderUp(async (n) => {
             const L = ledMore2(n);
             if (!L) return null;
-            if (io.clash) { try { if (await io.clash({ ...e0, ...L }) > 0) return null; } catch { /* 검사 실패 = 겹침 아님으로 봄(기존 clashes 와 같음) */ } }
+            if (io.clash) { try { if (await io.clash({ ...e0, ...L }) > 0) return null; } catch { return null; } }
             io.progress?.('leds', 0.95, `2열 길이 미달 — LED ${n}개로 늘려 재확인`);
             const t = { design: { ...e0, ...L }, verified: await qv({ ...e0, ...L }) };
             tried2.push(t);
@@ -624,7 +624,7 @@ export async function runAutoDesign(cfg, io) {
     // N열(2026-11-25 사용자) — 폭이 아직 미달이면 2열에서 멈추지 않고 3열·4열…(cfg.rowsMax 까지) 계속. 열 수마다 길이가 모자라면 그 열 수 그대로 LED 를 늘림.
     // 열 간격은 앱이 정함(LED 몸체가 겹치지 않고 폭 안 · 없으면 gaps = [] → 더 못 넣음 = 멈춤). 더 나은 안만 받아들이고, 폭이 통과하면 멈춤
     // 먼 미달로 개수를 유지(keepCount)해도 폭이 미달이면 열 검토는 함(72-LED 링: 통째로 건너뛰었음) · 2열 검토가 안 돌았으면 2열부터
-    if (two && (cfg.rowsMax ?? 2) >= 3 && obs.targetWid > 0 && !rowsClash && !stop()) {
+    if (!cfg.fixedCount && two && (cfg.rowsMax ?? 2) >= 3 && obs.targetWid > 0 && !rowsClash && !stop()) {
       const lenM = (s) => quickMargin({ ...s, Uwid: null }, obs), lab = (e) => e.layoutText ?? `LED ${totalLeds(e)}개`, wShort = (v) => v.stats.Uwid != null && v.stats.Uwid < obs.targetWid;
       let best = rowsBest ?? { design: d, verified: await qv(d) };
       if (stop()) return halt();
@@ -651,7 +651,7 @@ export async function runAutoDesign(cfg, io) {
           await ladderUp(async (n) => {
             const L = moreK(n);
             if (!L) return null;
-            if (io.clash) { try { if (await io.clash({ ...e0, ...L }) > 0) return null; } catch { /* 검사 실패 = 겹침 아님(기존과 같음) */ } }
+            if (io.clash) { try { if (await io.clash({ ...e0, ...L }) > 0) return null; } catch { return null; } }
             io.progress?.('leds', 0.97, `${k}열 길이 미달 — LED ${n}개로 늘려 재확인`);
             const t = { design: { ...e0, ...L }, verified: await qv({ ...e0, ...L }) };
             tk.push(t);
@@ -672,6 +672,7 @@ export async function runAutoDesign(cfg, io) {
     }
   }
   // Downstream material and shape trials must use a buildable layout.
+  if (stages.leds && io.clash && cfg.stepMode && !stop()) io.progress?.('leds', 0.96, 'LED와 주변 부품의 간섭 확인 중');
   if (stages.leds && io.clash && cfg.stepMode && !stop() && await io.clash(d) > 0) {
     const candidates = ledAlts ?? [];
     let valid = null;
@@ -939,7 +940,7 @@ export async function runAutoDesign(cfg, io) {
   // 늘리기·줄이기 보조(2026-11-07): 열 수의 배수로 맞춤 · 부품과 겹치는 안(io.clash > 0)은 건너뜀 — 겹치는 안을 골라 '적용 불가' 가 되지 않게
   const twoRowFor = (dd, v) => (ledTwoRow && (dd.rows ?? 1) !== 2 && obs.targetWid > 0 && v?.stats?.Uwid != null && v.stats.Uwid < obs.targetWid ? ledTwoRow : null);
   const upTo = (n) => Math.ceil(n / ledRows) * ledRows, downTo = (n) => Math.floor(n / ledRows) * ledRows;
-  const clashes = async (e) => { if (!io.clash) return false; try { return (await io.clash(e)) > 0; } catch { return false; } };
+  const clashes = async (e) => { if (!io.clash) return false; try { return (await io.clash(e)) > 0; } catch { return true; } };
   if (!confirmed && (ledAlts?.length || ledMore)) {   // ② 재확인: 정밀 검증 미달이면 기저 순위의 다음 후보(같은 총수 → 다음 총수) 최대 2개 — 다른 필드(①③⑤④ 결과)는 그대로
     const tried = [{ design: d, verified }], scV = (v) => shapeScore({ ok: !v.stats.empty, stats: v.stats, eff: v.eff }, obs);
     for (const [i, L] of (quickMargin(verified.stats, obs) < 0 ? ledAlts ?? [] : []).slice(0, 2).entries()) {

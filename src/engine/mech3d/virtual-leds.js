@@ -26,13 +26,45 @@ export function stepRefEmitter(step) {
   const ex = new Set(step?.excluded ?? []);
   return (step?.emitters ?? []).find((e) => !e.needsCheck && !ex.has(e.part)) ?? null;
 }
+// 자동 배치만 사용한다. 현재 실장 상태를 기준으로 삼고, 원본 STEP이나
+// 기존 수동 배치를 읽을 때는 저장된 회전과 개별 높이 보정을 그대로 둔다.
+export function ledMounts(line, emitters, step = null) {
+  const ref = step && stepRefEmitter(step);
+  const sw = pos => line.toSW(...line.to2D(pos));
+  const [s0, w0] = ref ? sw(ref.pos) : [0, 0];
+  return emitters.map(e => {
+    const [s, w] = sw(e.pos);
+    const source = step?.virtual ? e.mount?.source ?? ref.part : e.part;
+    // 과거 파일에서 이미 돌아가 있던 몸체는 기존 자세만 재현한다.
+    const turn = step?.virtual ? e.mount?.turn ?? angle(line, e.s) - angle(line, s0) : 0;
+    const mount = { z: e.pos[2], axis: [...e.axis], ...(e.xAxis ? { xAxis: [...e.xAxis] } : {}),
+      ...(step ? { source, turn } : {}) };
+    return { s, w: w - w0, mount };
+  });
+}
+
+// 후보와 최종 배치 모두 해당 위치에서 가장 가까운 기존 LED의 자세를 그대로 복사한다.
+export function xyPositions(line, positions, mounts) {
+  if (!mounts?.length) throw new Error('XY 이동 기준 LED가 없습니다.');
+  return positions.map(point => {
+    const q = typeof point === 'number' ? { s: point } : point;
+    let best, min = Infinity;
+    for (const m of mounts) {
+      const ds = Math.abs(q.s - m.s), dw = (q.w ?? 0) - m.w;
+      const dist = (line.closed ? Math.min(ds, line.length - ds) : ds) ** 2 + dw ** 2;
+      if (dist < min) { min = dist; best = m; }
+    }
+    return { s: q.s, w: q.w ?? 0, dz: 0, mount: best.mount };
+  });
+}
+
 // count 0 = LED 몸체 없는 부품만(자동설계 ② 후보 지도). positions = s 또는 {s, w}(w = 기준 w0 에서의 오프셋) 목록을 직접(개수·피치·열 대신),
 // bodies false = 발광점만(part null). rows 2 → 같은 s 에 w0 − δ, w0 + δ(spec P4 §2.2b).
 // adjust = ledAdjust.items | null — 번호(배치 순서) k 의 LED 를 s+ds, 높이 h0+dz 로(spec m3-cad-ui §4a). 발광점 led = 번호
 export function virtualLayout({ parts, step, line, count, pitch = 0, positions = null, bodies = true, rows = 1, rowGap = 0, adjust = null }) {
   const em = stepRefEmitter(step);
   if (!em) throw new Error('가상 배치: 기준이 될 LED 가 없음 — LED 발광면을 먼저 지정하세요');
-  const ref = em.part, body = parts[ref], F = line.frame;
+  const ref = em.part, F = line.frame;
   const [x0, y0] = line.to2D(em.pos), [s0, w0] = line.toSW(x0, y0), base0 = line.to3D(x0, y0, 0);
   const h0 = dot([em.pos[0] - base0[0], em.pos[1] - base0[1], em.pos[2] - base0[2]], F.d), a0 = angle(line, s0);
   const ledSet = new Set(step.leds ?? []), keep = [], idx = new Map();
@@ -44,12 +76,20 @@ export function virtualLayout({ parts, step, line, count, pitch = 0, positions =
     const it = adjust?.[k0], s = it ? wrapS(line, q.s + it.ds) : q.s, dw = q.w;
     // 관측 라인 점에서 관측 방향 d 로 기준 LED 의 PCB 면(LED 축 ⟂, 기준 발광점을 지남)까지 → 높이 조정(dz)은 d 방향. 관측면과 PCB 가 평행이면 전과 같음.
     // 기울어 있으면(꺾인 확산판) 전에는 관측 좌표 높이 h0 를 그대로 써서 LED 가 PCB 면에서 위아래로 벗어났음(2열 한쪽이 PCB 속 — 간섭, 2026-10-30)
-    const [x, y] = line.fromSW(s, w0 + dw), pp = onPcb(line.to3D(x, y, h0), F.d, em), dz = (q.dz ?? 0) + (it ? it.dz : 0), p = [0, 1, 2].map((i) => pp[i] + dz * F.d[i]), da = angle(line, s) - a0, e = { s, pos: p, axis: rotDir(em.axis, F.d, da), xAxis: em.xAxis ? rotDir(em.xAxis, F.d, da) : em.xAxis };
+    const mount = q.mount, src = mount ? step.emitters.find(e => e.part === mount.source) : em;
+    if (!src) throw new Error('실장 기준 LED를 찾지 못했습니다.');
+    const [x, y] = line.fromSW(s, w0 + dw), pp = onPcb(line.to3D(x, y, h0), F.d, src);
+    if (mount) pp[2] = mount.z;
+    const dz = (q.dz ?? 0) + (it ? it.dz : 0), p = pp.map((v, i) => v + dz * F.d[i]);
+    const da = mount ? mount.turn : angle(line, s) - a0;
+    const e = mount ? { s, pos: p, axis: mount.axis, xAxis: mount.xAxis, mount }
+      : { s, pos: p, axis: rotDir(em.axis, F.d, da), xAxis: em.xAxis ? rotDir(em.xAxis, F.d, da) : em.xAxis };
     if (!bodies) { out.emitters.push({ part: null, ...e }); continue; }
-    const P = body.positions, Q = new Float32Array(P.length);
+    const body = parts[src.part], P = body.positions, Q = new Float32Array(P.length);
     for (let i = 0; i < P.length; i += 3) {
-      const r = rotateAbout([P[i], P[i + 1], P[i + 2]], em.pos, F.d, da);
-      Q[i] = r[0] - em.pos[0] + p[0]; Q[i + 1] = r[1] - em.pos[1] + p[1]; Q[i + 2] = r[2] - em.pos[2] + p[2];
+      const v = [P[i], P[i + 1], P[i + 2]];
+      const r = da ? rotateAbout(v, src.pos, F.d, da) : v;
+      for (let j = 0; j < 3; j++) Q[i + j] = r[j] + (p[j] - src.pos[j]);
     }
     const { bvh, ...rest } = body, k = out.parts.length;
     out.parts.push({ ...rest, positions: Q });

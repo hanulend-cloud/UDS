@@ -27,7 +27,7 @@ const card = (o) => autoCardHtml(o) + ['milky', 'leds', 'shape', 'housing', 'hei
 { const N = treeNodes(M, { node: 'part:0', line: { kind: 'line', closed: false, length: 116, width: 16 } });
   ok(N.map((n) => n.id).join() === 'obs,parts,part:0,part:1,light,leds', `트리 노드(관측면 맨 위): ${N.map((n) => n.id).join()}`);
   const obsN = N.shift();
-  ok(N[1].badge === 'Milky 3.0' && N[1].sel && N[1].child && N[2].badge.startsWith('불투명') && N[3].badge === '직접 배치' && N[4].label === 'LED ×10' && N[4].badge === '균등'
+  ok(N[1].badge === 'Milky 3.000' && N[1].sel && N[1].child && N[2].badge.startsWith('불투명') && N[3].badge === '직접 배치' && N[4].label === 'LED ×10' && N[4].badge === '균등'
     && obsN.badge === '116×16 mm', `배지: ${N.map((n) => n.badge).join(' | ')}`); }
 { const N = treeNodes({ ...M, light: defaultLight() }, { node: null, line: null });
   ok(!N.some((n) => n.id === 'leds') && /인식 중$/.test(N.find((n) => n.id === 'obs').badge) && N.find((n) => n.id === 'light').badge === '지정 안 함', '광원 없음 → LED 노드 없음, 라인 인식 중');
@@ -194,7 +194,7 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
   ok(Math.abs(overallFrac(hh, 'height', 0) - 50 / 160) < 1e-12 && Math.abs(overallFrac(hh, 'housing', 0.5) - 80 / 160) < 1e-12 && Math.abs(overallFrac(hh, 'milky', 0) - 90 / 160) < 1e-12, '전체 진행률: ⑤ 높이·④ 케이스 면(각 20)은 ② 와 ① 사이');
   { const lm = { leds: true, milky: true };   // Milky 는 마지막 — 위치 앞에 기준 Milky 단계 없음(2026-12-15)
     ok(overallFrac(lm, 'ledsRef', 0.5) === 0 && Math.abs(overallFrac(lm, 'leds', 0) - 15 / 120) < 1e-12 && Math.abs(overallFrac(lm, 'milky', 0) - 50 / 120) < 1e-12, '전체 진행률: 위치 → Milky(위치 앞 기준 Milky 단계 없음)'); }
-  ok(etaText(5000, 0.05) === '' && etaText(10000, 0.5) === '남은 약 10초' && etaText(1000, 1) === '', `남은 시간: 10% 이후만 (${etaText(10000, 0.5)})`); }
+  ok(etaText(5000, 0.05) === '' && etaText(10000, 0.5) === '' && etaText(1000, 1) === '', `남은 시간: 초기에는 보류 (${etaText(10000, 0.5)})`); }
 { const s = profileSvg([1, 2, NaN, 4], [3, 3, 3, 3]);
   ok((s.match(/<polyline/g) ?? []).length === 2 && s.includes('<svg') && profileSvg(null, [1]) === '' && profileSvg([], [1]) === '', '길이 프로파일 SVG: 선 2개 · 없으면 생략');
   const base = { parts: [{ material: { kind: 'milky' } }], light: { kind: 'manual' }, observe: { faces: [] } }, a = stageAvailability(base, { non25: [0] });
@@ -683,7 +683,7 @@ done();
   const ok5 = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) process.exitCode = 1; };
   const base = { unchanged: true, feasible: true, cur: { Ulen: 0.83, Uwid: 0.8 }, best: { Ulen: 0.83, Uwid: 0.8 }, targets: { len: 0.8, wid: 0.8 } };
   const a = resultLineHtml({ ...base, alt: { design: { milky: 2.47 }, milky: 2.47, Ulen: 0.84, Uwid: 0.8 } }), b = resultLineHtml(base);
-  ok5(!a.includes('data-ad="apply"') && a.includes('data-ad="applyAlt"') && a.includes('후보로 바꾸기 (Milky 2.47)<') && a.includes('84.0%') && a.includes('유지를 추천') && !b.includes('applyAlt'), '현재안 유지 + 찾은 후보 → 단추는 [후보로 바꾸기] 하나 · 이유 한 줄'); }
+  ok5(!a.includes('data-ad="apply"') && a.includes('data-ad="applyAlt"') && a.includes('후보로 바꾸기 (Milky 2.470)<') && a.includes('84.0%') && a.includes('유지를 추천') && !b.includes('applyAlt'), '현재안 유지 + 찾은 후보 → 단추는 [후보로 바꾸기] 하나 · 이유 한 줄'); }
 { const { etaText } = await import('../src/ui/m3/opt-dash.js');
   const H = [{ ph: 1e6, t: 0, noise: 0.1 }, { ph: 2e6, t: 5000, noise: 0.07 }, { ph: 3e6, t: 10000, noise: 0.0577 }];
   const e = etaText(H, 0.02);
@@ -842,11 +842,11 @@ done();
   const steps = [{ stage: 'milky', phase: 'ledsRef', rows: [row(9, 0.1, 0.1, 0.01)] }, { stage: 'leds' }, { stage: 'shape' },
     { stage: 'milky', phase: 'coarse', rows: [row(1, 0.6, 0.6, 0.11), row(3, 0.75, 0.7, 0.08), row(5, 0.8, 0.79, 0.05, false)] }, { stage: 'milky', phase: 'peak', precise: true, rows: [row(3, 0.78, 0.74, 0.081), row(3.5, 0.81, 0.8, 0.07)] }];
   const T = milkyTable(steps), h = milkyTableHtml(T, 3.5, { len: 0.8, wid: 0.8 });
-  const many = Array.from({ length: 80 }, (_, k) => row(+(0.25 + k * 0.025).toFixed(3), 0.5, 0.5, 0.1)), hm = milkyTableHtml(many, 1.43, {});
-  console.log((hm.match(/<tr/g) ?? []).length <= 14 && hm.includes('1.43 <span') && T.map((r) => `${r.milky}:${r.Ulen}`).join() === '1:0.6,3:0.78,3.5:0.81' && h.includes('data-ad="applyMilky" data-v="1"') && /class="sel"[^]*3\.50/.test(h) && h.includes('8.1%') && milkyTable([{ stage: 'shape' }]).length === 0 && milkyTable([...steps, { stage: 'guard' }]).length === 3
+  const many = Array.from({ length: 80 }, (_, k) => row(+(0.25 + k * 0.025).toFixed(3), 0.5, 0.5, 0.1)), hm = milkyTableHtml(many, 1.425, {});
+  console.log((hm.match(/<tr/g) ?? []).length <= 14 && hm.includes('1.425 <span') && T.map((r) => `${r.milky}:${r.Ulen}`).join() === '1:0.6,3:0.78,3.5:0.81' && h.includes('data-ad="applyMilky" data-v="1"') && /class="sel"[^]*3\.50/.test(h) && h.includes('8.1%') && milkyTable([{ stage: 'shape' }]).length === 0 && milkyTable([...steps, { stage: 'guard' }]).length === 3
     ? 'PASS Milky 조정 표(마지막 Milky 단계만·정밀 값 우선·믿는 행·적용 단추)' : (process.exitCode = 1, `FAIL Milky 조정 표 ${JSON.stringify(T)} ${h}`)); }
 { const { shapeText } = await import('../src/ui/m3/autodesign-panel.js');
-  ok(shapeText({ dt: 0, h: 0, R: 3, e: 0, c: 0, kL: [0, -0.5, -1, -0.5, 0], gm: 0.3 }) === '길이 두께 곡선 −1.00~+0.00 mm · 그 부품 Milky 0.30', '쐐기와 함께 낮춘 부품 Milky 도 표시(2026-12-15)');
+  ok(shapeText({ dt: 0, h: 0, R: 3, e: 0, c: 0, kL: [0, -0.5, -1, -0.5, 0], gm: 0.3 }) === '길이 두께 곡선 −1.00~+0.00 mm · 그 부품 Milky 0.300', '쐐기와 함께 낮춘 부품 Milky 도 표시(2026-12-15)');
   const t = shapeText({ dt: 0, h: 0, e: 0, c: 0, kL: [0.6, -0.23, -0.14, -0.23, 0.6], kW: [0, 0, 0] });
   console.log(t === '길이 두께 곡선 −0.23~+0.60 mm' ? 'PASS 형상 문구: 길이 두께 곡선(제어점 최소~최대) · 0 곡선 생략' : (process.exitCode = 1, `FAIL 형상 문구 ${t}`)); }
 { const { resultLineHtml } = await import('../src/ui/m3/autodesign-panel.js');
@@ -1245,7 +1245,7 @@ done();
   okB(pts.length === 10 && pts[0][0] === 0 && pts[0][1] === 2 && pts.some(([s, w]) => s === 10 && w === -1), `영역 테두리 점(링·실제 모양 그림용): ${pts.length}개`);
   okB(/regionOutline\(cv\._region/.test(rp) || /for \(const R of \[cv\._region, cv\._drag\]\)[\s\S]{0,300}regionOutline/.test(rp), '실제 모양·링 그림에도 선택 영역 표시');
   okB(/data-big-fit[^>]*>전체 보기/.test(rp) && !/>1:1</.test(rp), '1:1 → [전체 보기](확대했을 때만 켜짐)');
-  okB(/drawMap\(cv, v, dpr, hover, [^\n]*\n\s*else drawPlot/.test(rp), '그림 그리기 if/else 그대로(전체 보기 단추 갱신 줄이 끼어 1D 가 2D 로 그려지던 실수 막음)');
+  okB(/if \(kind === 'map'\) \{[^{}]*drawMap\(cv, preview [^\n]*\n\s*\}\s*else drawPlot/.test(rp), '그림 그리기 if/else 그대로(전체 보기 단추 갱신 줄이 끼어 1D 가 2D 로 그려지던 실수 막음)');
   okB(/data-big-max/.test(rp) && /maxRect/.test(rp), '광분포 시뮬레이션 창 [⤢ 크게]');
   okB(/#m3-run \{ display: none/.test(css) && /\.m3-big-hd \{[^}]*flex-wrap: wrap/.test(css), '하단 진행 줄 숨김 — 실행·중지는 창 머리(좁아도 줄바꿈으로 보임)');
 }
@@ -1805,7 +1805,7 @@ done();
   const T = await import('../src/ui/m3/feature-tree.js'), MT = await import('../src/engine/mech3d/materials.js');
   const parts = [MT.setPartMaterialParam(MT.setPartMaterial(MT.defaultPart(0, '부품 1', 1), 'milky'), 'milky', 2), MT.setPartMaterial(MT.defaultPart(1, '부품 2', 1), 'clear'), MT.setPartMaterial(MT.defaultPart(2, '하우징', 1), 'clear')];
   const N = T.treeNodes({ ...M, parts }, { node: null, line: null }), b = (id) => N.find((n) => n.id === id);
-  say(b('part:0').label === '부품 1' && b('part:0').badge === 'Milky 2.0' && b('part:1').label === '부품 2' && b('part:1').badge === '투명 PC 89%' && b('part:2').badge === '투명 89%', `부품 줄 = 도면 이름 + 소재 배지(바꾼 이름은 그대로): ${N.map((n) => `${n.label}/${n.badge}`).join(' | ')}`);
+  say(b('part:0').label === '부품 1' && b('part:0').badge === 'Milky 2.000' && b('part:1').label === '부품 2' && b('part:1').badge === '투명 PC 89%' && b('part:2').badge === '투명 89%', `부품 줄 = 도면 이름 + 소재 배지(바꾼 이름은 그대로): ${N.map((n) => `${n.label}/${n.badge}`).join(' | ')}`);
   const h = T.treeHtml({ ...M, parts }, { node: null, line: null });
   say(!/m3-tree-tip/.test(h) && /우클릭 = 그룹/.test(h), '트리 머리 안내 = 툴팁만');
   const { readFileSync } = await import('node:fs'), rd = (q) => readFileSync(new URL(q, import.meta.url), 'utf8'), mp = rd('../src/ui/mech3d-panel.js'), lp = rd('../src/ui/mech3d-light-panel.js');
@@ -1828,7 +1828,7 @@ done();
   say(/진행 24\.0%/.test(OD.factorBoardHtml({ tgLen: 0.8, tgWid: 0.8, tiles }, { milky: 2 }, null)), '실행 중 카드 = 진행 % 는 그대로');
   const S = { tgLen: 0.8, tgWid: 0.8, before: {}, tiles: Object.fromEntries(OD.STAGES.map(([k]) => [k, { status: 'off', evals: [] }])), seq: [], symNote: '대칭 길이 ½ 합침 · 약 ×2 빠름(빠른 검토)', t0: 0 };
   const mh = OD.monitorHtml(S, 13), st = mh.match(/<span class="mut od-simst"[^>]*>(.*?<\/span>)/);
-  say(st && !/대칭/.test(st[1]) && /탐색 후보 0개/.test(st[1]) && /title="[^"]*대칭 길이 ½ 합침/.test(mh), `진행 줄 = 시간 · 후보 수만, 대칭 안내는 툴팁: ${st?.[1]}`);
+  say(st && !/대칭/.test(st[1]) && /설계안 검토 중/.test(st[1]) && !/탐색 후보 0개/.test(st[1]) && /title="[^"]*대칭 길이 ½ 합침/.test(mh), `진행 줄 = 시간 · 후보 수만, 대칭 안내는 툴팁: ${st?.[1]}`);
   say(!/class="od-legend/.test(OD.chartHtml()) && /title="[^"]*최고 갱신[^"]*최종 판정/.test(OD.chartHtml()), '그래프 범례 줄 → 그래프 툴팁');
   const r = { feasible: false, reason: '목표 미달', targets: { len: 0.8, wid: 0.8 }, stages: { shape: true, milky: true }, cur: { milky: 2, Ulen: 0.65, Uwid: 0.62, eff: 0.43 }, best: { milky: 3.6, Ulen: 0.75, Uwid: 0.77, eff: 0.55 }, shape: { dt: 2, h: 0, R: 0.9 } };
   const rv = AP.resultViewHtml(r, {}), more = rv.match(/<details class="rs-more"[^>]*>([\s\S]*?)<\/details>/)?.[1] ?? '';
@@ -1965,16 +1965,16 @@ done();
   say(f2.items[0].v === '폭 양쪽 이동' && f2.off.join() === 'Milky,형상', `양쪽 이동 · 안 돌림 2개: ${f2.items[0].v} / ${f2.off}`);
   const cur = { count: 72, rows: 1, milky: 4, eff: 0.19 }, best = { count: 107, rows: 3, milky: 6.5, eff: 0.168, pitch: 6.3 };
   const pi = AP.partImpactText(cur, best);
-  say(pi === 'LED 72 → 321개 (×4.5) · LED PCB 새로 설계 · Milky 4.00 → 6.50', `부품 영향: ${pi}`);
-  say(AP.partImpactText({ count: 72, milky: 4 }, { count: 72, milky: 4 }) === '' && AP.partImpactText({ count: 72, milky: 4 }, { count: 72, milky: 5 }) === 'Milky 4.00 → 5.00', '바뀐 부품만');
-  say(AP.brightText(cur, best) === '밝기 ×3.9' && AP.brightText({ count: 72 }, best) === '', `밝기 비 = 효율 × LED 수: ${AP.brightText(cur, best)}`);
+  say(pi === 'LED 72 → 321개 (×4.5) · LED PCB 새로 설계 · Milky 4.000 → 6.500', `부품 영향: ${pi}`);
+  say(AP.partImpactText({ count: 72, milky: 4 }, { count: 72, milky: 4 }) === '' && AP.partImpactText({ count: 72, milky: 4 }, { count: 72, milky: 5 }) === 'Milky 4.000 → 5.000', '바뀐 부품만');
+  say(AP.brightText(cur, best) === '관측 광량 ×3.94' && AP.brightText({ count: 72 }, best) === '', `밝기 비 = 효율 × LED 수: ${AP.brightText(cur, best)}`);
   const sec = AP.mechSectionSvg(cur, best);
   say(/class="rs-sec"/.test(sec) && (sec.match(/class="rs-led"/g) ?? []).length === 4 && /1열 × 72/.test(sec) && /3열 × 107/.test(sec) && /Milky 6\.50/.test(sec), `기구 단면: LED 1 + 3 · 라벨: ${(sec.match(/class="rs-led"/g) ?? []).length}`);
   say(AP.runText({ n: 31, sec: 1080 }) === '탐색 후보 31개 · 정밀 검증 ✓ · 18분' && AP.runText(null) === '정밀 검증 ✓', `시뮬레이션 근거 줄: ${AP.runText({ n: 31, sec: 1080 })}`);
   const r = { feasible: false, reason: '목표 미달', targets: { len: 0.8, wid: 0.8 }, stages: { position: true, milky: true }, review: f, run: { n: 31, sec: 1080 },
     cur: { ...cur, Ulen: 0.505, Uwid: 0.126, thumb: t }, best: { ...best, Ulen: 0.802, Uwid: 0.496, thumb: t } };
   const h = AP.resultViewHtml(r, { hist: [{ label: 'x', Ulen: 0.8, Uwid: 0.49, eff: 0.17 }] });
-  say(/class="rs-ba"/.test(h) && (h.match(/class="rs-map"/g) ?? []).length === 2 && /50\.5%/.test(h) && /80\.2%/.test(h) && /밝기 ×3\.9/.test(h), '결과 = 빛 분포 이전/이후 + 값 + 밝기');
+  say(/class="rs-ba"/.test(h) && (h.match(/class="rs-map"/g) ?? []).length === 2 && /50\.5%/.test(h) && /80\.2%/.test(h) && /관측 광량 ×3\.94/.test(h), '결과 = 빛 분포 이전/이후 + 값 + 밝기');
   say(/class="rs-sec"/.test(h) && /class="rs-impact"/.test(h) && /data-ad="pvSwap"/.test(h) && /class="rs-flow"/.test(h) && /탐색 후보 31개/.test(h), '결과 = 기구 단면 · 부품 영향 · 3D 이전↔이후 · 검토 흐름 · 근거 줄');
   say(/폭 −30\.4%p/.test(h), '판정 옆 = 남은 차이');
   say(!/rs-fef|무엇을 바꿔서/.test(h), '결과 화면 긴 효과 표 없음');

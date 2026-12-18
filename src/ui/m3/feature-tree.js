@@ -9,7 +9,7 @@ const LINE_KIND = { line: '직선', circle: '원', path: '곡선' };
 export function partBadge(p) {
   const m = p.material, lab = PART_KINDS[m?.kind]?.label ?? '?';
   if (p.role === 'pcb' && p.finish?.R != null) return `PCB 면 ${Math.round(p.finish.R * 100)}%`;
-  if (m.kind === 'milky') return +m.milky > 0 ? `${lab} ${(+m.milky).toFixed(1)}` : `${lab} 0 · 투명`;   // Milky 0 = 확산 없음(투명)
+  if (m.kind === 'milky') return +m.milky > 0 ? `${lab} ${Number(m.milky).toFixed(3)}` : `${lab} 0 · 투명`;   // Milky 0 = 확산 없음(투명)
   if (m.kind === 'clear' || m.kind === 'whiteTrans') return `${lab} ${Math.round(m.T * 100)}%`;
   return p.finish?.R != null ? `${lab} ${Math.round(p.finish.R * 100)}%` : lab;
 }
@@ -17,7 +17,7 @@ export function partBadge(p) {
 export function partValue(p) {
   const m = p.material;
   if (p.role === 'pcb' && p.finish?.R != null) return `${Math.round(p.finish.R * 100)}%`;
-  if (m.kind === 'milky') return +m.milky > 0 ? (+m.milky).toFixed(1) : '0 · 투명';
+  if (m.kind === 'milky') return +m.milky > 0 ? Number(m.milky).toFixed(3) : '0 · 투명';
   if (m.kind === 'clear' || m.kind === 'whiteTrans') return `${Math.round(m.T * 100)}%`;
   return p.finish?.R != null ? `${Math.round(p.finish.R * 100)}%` : '';
 }
@@ -228,8 +228,22 @@ const svg = (d) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" 
 const GI = { obs: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>'), parts: svg('<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>'), light: svg('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>'),
   group: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>') };   // 그룹 = 폴더(2026-11-13)
 const renamable = (n) => n.id.startsWith('part:') || (n.id.startsWith('group:') && !n.auto);
-export function treeHead() {   // 그룹 단추는 우클릭 메뉴로 옮김(2026-10-30)
-  return '<div class="m3-h" title="클릭 = 속성 편집 · Ctrl+클릭 = 여러 개 · Shift+클릭 = 범위 · 우클릭 = 그룹 만들기·해제·이름 바꾸기">구성</div>';
+export function matchingParts(M, S, mode) {
+  const key = p => (p?.name ?? '').trim().replace(/(?:[:#]\d+|\.\d{3})$/, '').toLowerCase();
+  const selected = S?.node?.startsWith('part:') ? M.parts[+S.node.slice(5)] : null;
+  return (M?.parts ?? []).flatMap((p, i) => {
+    if (['light', 'pcb'].includes(p.role)) return [];
+    const ok = mode === 'auto' ? p.matAuto : mode === 'unset' ? p.material?.kind === 'opaque' && !p.reflMaterial && !p.matAuto
+      : mode === 'same' && key(selected) && key(selected) === key(p);
+    return ok ? ['part:' + i] : [];
+  });
+}
+export function treeHead(M, S) {   // 그룹 단추는 우클릭 메뉴로 옮김(2026-10-30)
+  const controls = [['unset', '미지정'], ['auto', '자동 소재'], ['same', '같은 이름']].map(([k, label]) => {
+    const n = matchingParts(M, S, k).length;
+    return n && (k !== 'same' || n > 1) ? `<button type="button" data-tact="select-${k}" title="해당 부품 모두 선택">${label} ${n}</button>` : '';
+  }).join('');
+  return '<div class="m3-h" title="클릭 = 속성 편집 · Ctrl+클릭 = 여러 개 · Shift+클릭 = 범위 · 우클릭 = 그룹 만들기·해제·이름 바꾸기">구성</div>' + (M?.importChord > 0 ? `<details><summary>메시 간격 ${Number(M.importChord)} mm</summary>대용량 도면이라 간격을 넓혔습니다. 곡면 해석값이 달라질 수 있습니다.</details>` : '') + (controls ? '<div class="m3-part-select">선택 ' + controls + '</div>' : '');
 }
 // 숨김 / 광선 추적 제외 / 둘 다 — 줄 모양으로 확실히 구분(2026-12-02 사용자): 숨김 = 흐림·기울임, 추적 제외 = ⊘ + 주황 취소선, 둘 다 = 모두. 마우스 올리면 상태 글
 const untrMark = (n) => n.strike && !n.id.startsWith('led:');

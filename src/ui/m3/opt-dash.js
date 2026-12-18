@@ -74,7 +74,7 @@ export function seqCounts(seq) {
 }
 export function stopTiles(S) { for (const t of Object.values(S?.tiles ?? {})) if (t.status === 'run' || t.status === 'wait') t.status = 'stop'; }
 // 항목 카드 한 줄 설명 — 무엇을 어디까지 바꾸는지(2026-11-12 평가)
-export const FB_DESC = { position: 'LED 개수·간격·폭 위치·높이를 바꿈 — 부품과 겹치는 안은 뺌', shape: '광경로 위 부품의 입광면 모양을 바꿈 — 최소 살두께는 지킴', milky: '확산도(Milky)를 0~10 안에서 찾음 — 10 = 빛 50% 가림(최대) · 5 = 25% 가림' };   // 눈금 A(2026-11-20)
+export const FB_DESC = { position: 'LED 개수·간격과 X·Y 위치를 조정합니다. 실장 방향과 Z 높이는 고정합니다.', shape: '광경로 위 부품의 입광면 모양을 바꿈 — 최소 살두께는 지킴', milky: '확산도(Milky)를 0~10 안에서 찾음 — 10 = 빛 50% 가림(최대) · 5 = 25% 가림' };   // 눈금 A(2026-11-20)
 const bdg = (k) => `<i class="fb-bdg" style="background:${FB_COL[k]}">${noOf(k)}</i>`;   // 그래프 배지와 같은 색·번호
 export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
   const tl = S?.tgLen ?? nw.tgLen, tw = S?.tgWid ?? nw.tgWid;
@@ -97,7 +97,7 @@ export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
     return `<div class="fb-card${on ? ' fb-on' : ' fb-off'}${t?.status === 'run' ? ' fb-run' : ''}" style="--fb:${FB_COL[k]}" title="${esc(txt)}">${head(box, chipC, chipT)}<div class="fb-in"><div class="fb-val"><span class="mut">지금</span> ${esc(nowTxt)}</div>${c?.opt ? `<div class="fb-opt">${c.opt}</div>` : ''}</div>${det}</div>`;
   };
   // 그래프는 오른쪽 모니터로(2026-10-30) — 여기는 입력(체크·옵션)과 상태만
-  const nowOf = { position: nw.leds ?? '–', housing: nw.housing ?? '–', shape: nw.shape ?? '원래 형상', milky: Number.isFinite(nw.milky) ? `Milky ${f2(nw.milky)}` : '확산 부품 없음' };
+  const nowOf = { position: nw.leds ?? '–', housing: nw.housing ?? '–', shape: nw.shape ?? '원래 형상', milky: Number.isFinite(nw.milky) ? `Milky ${nw.milky.toFixed(3)}` : '확산 부품 없음' };
   return `<div class="od-h" title="체크 = 이번에 최적화 · 🔒 = 적용해서 고정">설계 인자</div>
     <div class="fb-cards">${STAGES.map(([k, name]) => row(k, name, nowOf[k])).join('')}</div>
 `;
@@ -208,7 +208,7 @@ export function factorChartSvg(S, nw = {}, W = 240, H = 100) {
   return `<div class="od-sim2 one"><svg class="od-sim od-xy" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><title>시험한 후보 ${N}개 (가로 = 길이 균일도 · 세로 = 폭 균일도 · 오른쪽 위로 갈수록 좋음)${cutT}</title>${goal}${grid}${dots}${path}${upH}${badge}${mark}${final}${start}${legend}</svg></div>`;
 }
 // 최적화 타일 전후 사양표(순수) — b0 = 실행 전 사양(factorNow), best = 그 항목 최고 후보 { label, Ulen, Uwid }. 바뀐 칸 강조 · 목표 통과 ✓/✕
-const SPEC_NOW = { milky: (b) => (Number.isFinite(b.milky) ? `Milky ${f2(b.milky)}` : '–'), position: (b) => b.leds ?? '–', shape: (b) => b.shape ?? '원래 형상', housing: (b) => b.housing ?? '–' };
+const SPEC_NOW = { milky: (b) => (Number.isFinite(b.milky) ? `Milky ${b.milky.toFixed(3)}` : '–'), position: (b) => b.leds ?? '–', shape: (b) => b.shape ?? '원래 형상', housing: (b) => b.housing ?? '–' };
 export function beforeAfterHtml(k, b0, best, tl, tw, n = 0) {
   if (!best) return '<div class="mut od-tx">쓸 수 있는 후보 없음</div>';
   const pass = (v, t) => (Number.isFinite(v) && Number.isFinite(t) ? (v + 1e-9 >= t ? ' <b class="od-ok">✓</b>' : ' <b class="od-bad">✕</b>') : '');
@@ -287,7 +287,7 @@ export function monitorParts(S, sec = 0, { chart = true } = {}) {
   const est = busy && !fin0 && !!cur, kt = busy && !fin0 ? ' title="큰 숫자 = 지금까지 최고(빠른 계산 대략값 · 길이·폭 중 목표에 더 모자란 쪽 기준) — 끝나면 정밀 재계산 값으로 조금 바뀔 수 있음"' : '';
   // 균일도 = 그래프 아래(그래프를 읽고 바로 값 확인, 2026-11-13 사용자)
   const kpiH = `<div class="om-ct"><b>진행</b><span class="om-uh"${kt}>${kpi('길이 균일도', tl, cur?.Ulen ?? b0.Ulen, b0.Ulen, lastE?.Ulen, est, 'om-u1')}<i class="om-sl">/</i>${kpi('폭 균일도', tw, cur?.Uwid ?? b0.Uwid, b0.Uwid, lastE?.Uwid, est, 'om-u2')}${effK}</span></div>`;
-  return { main: `<div class="od-pct om-pct"><b>${pct}%</b><div class="od-bar od-bar-big" role="progressbar" aria-label="기구 최적화 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><span class="mut od-simst"${S.symNote ? ` title="${esc(S.symNote)}"` : ''}>${busy ? `${S.pauseAt ? '일시정지' : '진행'} ${mmss(sec)}` : S.failed ? '실패' : S.stopped ? '중지됨' : `끝남 ${mmss((S.endSec ?? sec))}`} · <span title="${nTip}">탐색 후보 ${nC.n}개</span>${busy && S.dev ? ` · ${esc(S.dev)}` : ''}</span></div>
+  return { main: `<div class="od-pct om-pct"><b>${pct}%</b><div class="od-bar od-bar-big" role="progressbar" aria-label="기구 최적화 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><span class="mut od-simst"${S.symNote ? ` title="${esc(S.symNote)}"` : ''}>${busy ? `${S.pauseAt ? '일시정지' : '진행'} ${mmss(sec)}` : S.failed ? '실패' : S.stopped ? '중지됨' : `끝남 ${mmss((S.endSec ?? sec))}`} · <span title="${nC.n ? nTip : '위치별 계산은 후보 설계 수에서 제외'}">${nC.n ? `탐색 후보 ${nC.n}개` : '설계안 검토 중'}</span>${busy && S.dev ? ` · ${esc(S.dev)}` : ''}</span></div>
     <div class="om-steps">${steps.join('<i class="om-ar">→</i>')}</div>
     <div class="om-say">${say}</div>
     ${chart ? kpiH + chartHtml() : ''}`, kpi: chart ? '' : kpiH };

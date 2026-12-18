@@ -87,7 +87,7 @@ export function createAdRunner({ ports, now: now0 = () => globalThis.performance
   // chunkN 기본 = Worker 마다 청크 2개쯤(후보당 광자가 적어도 모든 Worker 가 일하게)
   // crn(같은 난수 비교, 형상 후보용) = 시드 기준 — 청크 i 의 시드 crn+i · 크기 chunkN · 포트(쓰는 포트 i % 수) · 배치 i % batches 를 고정해
   // 후보마다 같은 광자 난수로 추적(후보 차이만 남음). 시간 제한·적응 청크 없음(N 전부)
-  async function trace(job, { N: N0, maxMs = Infinity, minN = 0, chunkN = Math.max(2000, Math.ceil(N0 / (2 * ports.length))), chunkMs = Math.min(500, maxMs / 5), batches = 8, rw = null, crn = null, keepRaw = false, resume = null, onProgress = null, firstN = null, until = null, untilMs = 2000 }) {   // until(배치들) → true 면 시간 한도 전에 멈춤(빠른 검토: 오차가 기준에 닿음) — 배치가 다 찬 뒤 untilMs 간격으로만 물어봄   // firstN = 시간 제한일 때 첫 청크 크기(빠른 검토 — 느린 장면에서 첫 청크가 한도를 넘지 않게)
+  async function trace(job, { N: N0, maxMs = Infinity, minN = 0, chunkN = Math.max(2000, Math.ceil(N0 / (2 * ports.length))), chunkMs = Math.min(500, maxMs / 5), batches = 8, rw = null, seedBase = null, crn = null, keepRaw = false, resume = null, onProgress = null, firstN = null, until = null, untilMs = 2000 }) {   // until(배치들) → true 면 시간 한도 전에 멈춤(빠른 검토: 오차가 기준에 닿음) — 배치가 다 찬 뒤 untilMs 간격으로만 물어봄   // firstN = 시간 제한일 때 첫 청크 크기(빠른 검토 — 느린 장면에서 첫 청크가 한도를 넘지 않게)
     const N = Math.ceil(N0);   // 광자 수는 정수(소수면 GPU 가 'offset is out of bounds' 로 꺼짐)
     await prepare(job);
     if (crn != null) return traceCrn(job, { N, chunkN, batches, rw, crn });
@@ -126,10 +126,10 @@ export function createAdRunner({ ports, now: now0 = () => globalThis.performance
       const m = Math.min(sizes.get(p) ?? size0, N - issued);
       let b = 0; for (let i = 1; i < batches; i++) if (bIss[i] < bIss[b]) b = i;   // 보낸 광자가 가장 적은 배치(고정 청크면 k % batches 와 같음)
       issued += m; bIss[b] += m; k++;
-      return { m, b };
-    }, async (p, { m, b }) => {
+      return { m, b, sample: seedBase == null ? undefined : seedBase++ };
+    }, async (p, { m, b, sample }) => {
         let size = sizes.get(p) ?? size0;
-        const t = now(), r = await send(job, { p, body: { N: m, ...(timed ? { cpuMax: MIN_CHUNK } : {}), ...(rw ? { rw } : {}) } });   // CPU 한도 = 최소 묶음(2026-11-21): GPU 가 꺼지면 어떤 크기든 돌려받아 CPU 속도로 다시 잼 — 예전 한도 chunkN(20만~100만)은 높은 Milky CPU 에서 100초를 넘겨 'Worker 응답 없음 (chunk 90초)'
+        const t = now(), r = await send(job, { p, seed: sample, body: { N: m, ...(timed ? { cpuMax: MIN_CHUNK } : {}), ...(rw ? { rw } : {}) } });   // CPU 한도 = 최소 묶음(2026-11-21): GPU 가 꺼지면 어떤 크기든 돌려받아 CPU 속도로 다시 잼 — 예전 한도 chunkN(20만~100만)은 높은 Milky CPU 에서 100초를 넘겨 'Worker 응답 없음 (chunk 90초)'
         // GPU 가 이 묶음 중에 멈춰 꺼짐 — Worker 가 큰 GPU 묶음을 CPU 로 통째 돌리지 않고 돌려보냄(돌리면 'Worker 응답 없음 (chunk 90초)', 2026-11-18 다른 PC).
         // 이 묶음은 세지 않고 CPU 크기로 이어 감(화면 계산 progressive 와 같은 규칙)
         if (r.gpuRetry) { issued -= m; bIss[b] -= m; k--; sizes.set(p, Math.min(size, MIN_CHUNK)); return; }
@@ -189,7 +189,7 @@ export function createAdRunner({ ports, now: now0 = () => globalThis.performance
       return Math.max(Math.min(N, minN), Math.min(N, Math.floor((done / ms) * Math.max(0, maxMs - ms) / left)));
     };
     await drive(ctl, () => { if (again.length) return again.shift(); if (next >= n) return null; const k = next++; return { k, m: size(n - k) }; }, async (p, { k, m }) => {
-        const r = await send(job, { p, body: { N: m, emitters: emitterSets[k], ...(rw ? { rw } : {}) } });
+        const r = await send(job, { p, seed: 8000001 + k, body: { N: m, emitters: emitterSets[k], ...(rw ? { rw } : {}) } });
         const src = rw ? r.rw.acc : r.acc, e = r.ledger.emitted > 0 ? r.ledger.emitted : m, mp = new Float32Array(src.length);
         for (let i = 0; i < src.length; i++) mp[i] = src[i] / e;
         maps[k] = mp; done += m; fin++;

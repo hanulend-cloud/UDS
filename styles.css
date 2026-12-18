@@ -1889,7 +1889,6 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 .m3-props [data-bulk] select { flex: 1; }
 .m3-props [data-bulk] .warn:empty { display: none; }
 .m3-props [data-bulk] button { padding: 6px; }
-@media (prefers-reduced-motion: reduce) { .m3-guide .gd-dot { animation: none !important; } }
 .gd-now, .gd-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .gd-next { flex: 0 1 auto; } .gd-now { flex: 0 2 auto; }
 .m3-guide em { font-style: normal; font-size: 11px; color: var(--m3-mut); margin-right: 3px; } .gd-next::before { content: '›'; color: var(--m3-mut); margin-right: 8px; }
 .m3-guide button { flex: none; font: inherit; font-weight: 600; padding: 2px 10px; border: 0; border-radius: 5px; background: var(--m3-acc); color: #fff; cursor: pointer; } #mech3d-wrap[data-theme="dark"] .m3-guide button { color: #0b1220; } .m3-guide button[hidden] { display: none; }
@@ -1910,3 +1909,15 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 .m3-wfine { display: inline-block; flex: none; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap; color: #3a2600; background: #ffd27a; text-shadow: none; cursor: help; }
 .m3-wfine[hidden] { display: none; }
 .m3-reshead .m3-sum-u > .m3-wfine { grid-column: 1 / -1; justify-self: end; }
+
+.m3-part-select { display:flex; gap:4px; align-items:center; flex-wrap:wrap; padding:3px 6px; font-size:12px; }
+.m3-part-select button { font-size:12px; padding:3px 5px; }
+.m3-props [data-bulk] button.primary { position:sticky; bottom:0; z-index:2; }
+#mech3d-wrap:has(.comparing-designs) .m3-res-h::before { content:"적용 중인 설계 · "; }
+#mech3d-wrap:has(.comparing-designs) .gd-now::before { content:"비교 결과 · "; }
+.m3-props .m3-goal { container-type:inline-size; }
+@container (max-width: 305px) {
+  .m3-goal .m3-obs-t tr { display:grid; grid-template-columns:1fr 1fr; }
+  .m3-goal .m3-obs-t tr > :first-child { grid-column:1/-1; }
+  .m3-goal .m3-obs-t :is(th,td) { white-space:normal; padding:2px; }
+}

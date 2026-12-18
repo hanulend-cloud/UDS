@@ -16,7 +16,7 @@ export function showStepLoad(file, { onCancel }) {
   const $ = (s) => el.querySelector(s), t0 = Date.now();
   $('.sl-info').open = false;
   el.hidden = false; $('.sl-name').textContent = file.name; $('.sl-empty').hidden = false;
-  let key = 'oc', frac = 0, since = Date.now(), note = '', list = [], closed = false, last = 0, realT = false;
+  let updated = t0, key = 'oc', frac = 0, since = Date.now(), note = '', list = [], closed = false, last = 0, realT = false;
   const estimated = (k) => k === 'read' || (k === 'transfer' && !realT);   // 부품(루트)별 진행이 오면 변환도 실제 값
   const paint = () => {
     if (closed) return;
@@ -26,7 +26,7 @@ export function showStepLoad(file, { onCancel }) {
     $('.sl-fill').style.width = `${last}%`;
     const s = Math.floor((Date.now() - t0) / 1000); $('.sl-time').textContent = `경과 ${s >= 60 ? `${Math.floor(s / 60)}분 ` : ''}${s % 60}초`;
     $('.sl-text').textContent = `${LOAD_LABEL[key] ?? ''}`;
-    $('.sl-note').textContent = [note, estimated(key) ? '이 단계의 진행률은 예상값입니다.' : ''].filter(Boolean).join(' · ');
+    $('.sl-note').textContent = [note, `최근 진행 신호 ${Math.floor((Date.now() - updated) / 1000)}초 전`, estimated(key) ? '이 단계의 진행률은 예상값입니다.' : ''].filter(Boolean).join(' · ');
     $('.sl-info').hidden = !$('.sl-note').textContent;
   };
   const tick = setInterval(paint, 500); paint();
@@ -35,7 +35,7 @@ export function showStepLoad(file, { onCancel }) {
   const close = () => { if (closed) return; closed = true; clearInterval(tick); el.hidden = true; clear(); };
   $('.sl-cancel').onclick = () => { close(); onCancel?.(); };
   return {
-    stage(k, f = 0, text = '') { if (k !== key) since = Date.now(); if (k === 'transfer' && f > 0) realT = true; key = k; frac = f; note = text; paint(); },
+    stage(k, f = 0, text = '') { updated = Date.now(); if (k !== key) since = Date.now(); if (k === 'transfer' && f > 0) realT = true; key = k; frac = f; note = text; paint(); },
     async preview(mesh) {
       list.push(mesh); $('.sl-empty').hidden = true;
       const v = await view(); if (closed) return;

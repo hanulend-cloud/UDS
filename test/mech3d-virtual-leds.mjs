@@ -97,4 +97,45 @@ ok(stepRefEmitter({ excluded: [1], emitters: [{ part: 0, needsCheck: true }, { p
   const v0 = virtualLayout({ parts, step, line: strip, count: 2, pitch: 40, rows: 2, rowGap: 2 }), g0 = Math.hypot(...v0.emitters[0].pos.map((c, k) => c - v0.emitters[1].pos[k]));
   ok(v0.emitters.every((e) => Math.abs(e.pos[2] - 2.5) < 1e-6) && Math.abs(g0 - 4) < 1e-6, '평행(기울지 않음) = 기존과 같음');
 }
+{
+  const { ledMounts, xyPositions } = await import('../src/engine/mech3d/virtual-leds.js');
+  const { manualLeds } = await import('../src/engine/mech3d/placement.js');
+  const { migrateMech3d } = await import('../src/engine/mech3d/defs.js');
+  const ring = recognizeLine([topFaceMesh(annulusTris(0, 0, 37, 43), 12)], faces, [0, 0, 1]);
+  const e = { part: 1, pos: [40, 0, 2.5], axis: [-1, 0, 0], xAxis: [0, 1, 0] };
+  const src = { leds: [1], pcb: 0, excluded: [], emitters: [e] };
+  const P = [pcb, boxMesh(39.5, -2, 1, 1, 4, 1.5)];
+  const targets = [0.05, 0.3, 0.55, 0.8].map(f => ({ s: ring.length * f, w: 0.5 }));
+  const mounts = ledMounts(ring, [e], src);
+  const positions = xyPositions(ring, targets, mounts);
+  const grid = virtualEmittersAt({ parts: P, step: src, line: ring, positions: xyPositions(ring, targets, mounts, true) });
+  const model = { light: { kind: 'step', step: { ...src, virtual: { positions } } }, parts: [] };
+  const saved = JSON.parse(JSON.stringify(model));
+  migrateMech3d(saved);
+  const stepSaved = saved.light.step;
+  const layout = stepLayoutOf({ parts: P, step: stepSaved, line: ring });
+  const equal = (a,b) => a.every((v,j) => Math.abs(v-b[j]) < 1e-6);
+  ok(!layout.err && layout.emitters.length === 4 && layout.emitters.every((q,i) =>
+    equal(q.pos, grid[i].pos) && equal(q.axis,e.axis) && equal(q.xAxis,e.xAxis) && q.pos[2] === e.pos[2] &&
+    equal(grid[i].axis,e.axis) && equal(grid[i].xAxis,e.xAxis)), 'XY 최적화 · 링 후보와 저장 후 발광축, X축, Z 높이 유지');
+  ok(layout.emitters.every(q => layout.parts[q.part].positions.every((v,j) =>
+    Math.abs(v - P[1].positions[j] - (q.pos[j%3] - e.pos[j%3])) < 1e-5)), 'XY 최적화 · 직사각형 LED 모든 꼭짓점이 회전 없이 동일한 벡터로 이동');
+  const again = ledMounts(ring, layout.emitters, stepSaved);
+  ok(again.every(q => q.mount.turn === 0 && q.mount.source === 1), '재최적화에서도 동일한 실장 방향 및 몸체');
+  const opp = { ...step, emitters: [step.emitters[0], { ...step.emitters[1], axis: [0, 0, -1], xAxis: [-1,0,0], pos: [60,3,3] }] };
+  const m = ledMounts(strip, opp.emitters, opp);
+  const mixed = [{ ...m[0], s:0 }, { ...m[1], s:100 }];
+  const targets3 = [5,10,95], simultaneous = xyPositions(strip, targets3, mixed);
+  ok(simultaneous.every((q,i) => q.mount === mixed[i < 2 ? 0 : 1].mount && q.mount === xyPositions(strip,[targets3[i]],mixed)[0].mount), '혼합 방향 LED 후보와 최종 배치의 원본 일치');
+  const two = xyPositions(strip, m.map(q => ({ s: q.s + 1, w: 0.4 })), m);
+  const moved = virtualLayout({ parts, step: opp, line: strip, positions: two });
+  ok(moved.emitters.every(q => {
+    const orig = opp.emitters[q.mount.source - 1];
+    return equal(q.axis,orig.axis) && equal(q.xAxis,orig.xAxis) && q.pos[2] === orig.pos[2];
+  }) && new Set(moved.emitters.map(q => q.mount.source)).size === 2, '서로 다른 실장 방향과 Z 높이를 개별 유지');
+  const manual = { count: 1, pcb: { kind: 'depth', depth: 7 }, side: 'left' };
+  const origin = manualLeds(ring, manual)[0];
+  const manualOut = manualLeds(ring, { ...manual, positions: xyPositions(ring, targets, ledMounts(ring,[origin])) });
+  ok(manualOut.every(q => equal(q.axis,origin.axis) && equal(q.xAxis,origin.xAxis) && q.pos[2] === origin.pos[2]), '직접 배치 측면 LED도 XY만 이동');
+}
 done();

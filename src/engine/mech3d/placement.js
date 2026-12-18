@@ -65,7 +65,7 @@ export function rowGapNeeds(cs, wc, gaps, minGap = 0) {
 }
 
 // 라인 위 (s, w) 한 곳의 LED — manualLeds 와 P4 ② 후보 위치가 같이 씀. w = 중심선 오프셋. 반환 { s, pos, axis, xAxis }
-export function ledAtS(line, s, { side = 'direct', pcb }, rt = null, w = 0) {
+export function ledAtS(line, s, { side = 'direct', pcb }, rt = null, w = 0, mount = null) {
   const F = line.frame;
   const [x, y] = line.fromSW(s, w), [tx, ty] = line.tangentAt(s);
   let pos, hitN = null;
@@ -82,6 +82,7 @@ export function ledAtS(line, s, { side = 'direct', pcb }, rt = null, w = 0) {
     hitN = hitN.map((v) => (sg * v) / nl);
     pos = [top[0] - h.t * F.d[0], top[1] - h.t * F.d[1], top[2] - h.t * F.d[2]];
   }
+  if (mount) return { s, pos: [pos[0], pos[1], mount.z], axis: mount.axis, xAxis: mount.xAxis };
   const T3 = [tx * F.u[0] + ty * F.v[0], tx * F.u[1] + ty * F.v[1], tx * F.u[2] + ty * F.v[2]];
   const left = [F.d[1] * T3[2] - F.d[2] * T3[1], F.d[2] * T3[0] - F.d[0] * T3[2], F.d[0] * T3[1] - F.d[1] * T3[0]];
   const axis = side === 'left' ? left : side === 'right' ? left.map((v) => -v) : hitN ?? F.d.slice();
@@ -138,11 +139,11 @@ export function normalizeLedPositions(line, positions, tol = 1e-4) {
 export function manualLeds(line, { count, pitch = 0, side = 'direct', pcb, rows = 1, rowGap = 0, positions = null }, rt = null, adjust = null) {
   if (pcb.kind === 'depth' && !(pcb.depth > 0)) throw new Error('PCB 깊이는 0 보다 커야 함');
   const ws = rowOffsets(rows, rows === 2 ? clampRowGap(line, rowGap) : 0), d = line.frame.d;
-  const SW = Array.isArray(positions) && positions.length ? normalizeLedPositions(line, positions).map((q) => [q.s, q.w]) : ledSPositions(line, count, pitch).flatMap((s) => ws.map((w) => [s, w]));
-  return SW.map(([s, w], i) => {
+  const SW = Array.isArray(positions) && positions.length ? normalizeLedPositions(line, positions).map((q) => [q.s, q.w, q.mount]) : ledSPositions(line, count, pitch).flatMap((s) => ws.map((w) => [s, w]));
+  return SW.map(([s, w, mount], i) => {
     const it = adjust?.[i];
-    if (!it || (!it.ds && !it.dz)) return ledAtS(line, s, { side, pcb }, rt, w);
-    const e = ledAtS(line, wrapS(line, s + it.ds), { side, pcb }, rt, w);
+    if (!it || (!it.ds && !it.dz)) return ledAtS(line, s, { side, pcb }, rt, w, mount);
+    const e = ledAtS(line, wrapS(line, s + it.ds), { side, pcb }, rt, w, mount);
     return { ...e, pos: e.pos.map((c, k) => c + it.dz * d[k]) };
   });
 }

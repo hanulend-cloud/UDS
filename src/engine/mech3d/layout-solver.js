@@ -136,7 +136,7 @@ function* solveLayoutSteps(args) {
   const rank = (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.margin - a.margin || b.eff - a.eff;
   let found = null, foundT = 0, timedOut = false;
   const pass = [], miss = [], spare = [], twos = [];
-  for (let T = 1; T <= nMax; T++) {
+  for (let T = args.fixedCount || 1; T <= (args.fixedCount || nMax); T++) {
     if (found && T > foundT + 1) break;
     if (now() - t0 > timeBudget) { timedOut = true; break; }
     const atT = [];

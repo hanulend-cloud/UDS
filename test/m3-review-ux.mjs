@@ -26,6 +26,12 @@ const avail = { milky: { ok: true }, leds: { ok: true }, shape: { ok: true, part
   ok((od.match(/seqCounts\(S\.seq/g) ?? []).length === 2, '진행 창과 결과 창이 같은 함수를 씀');
   ok(AP.runText({ n: 101, sec: 317, exp: { Ulen: 0.876, Uwid: 0.985 } }) === '탐색 후보 101개 · 정밀 검증 ✓ · 5분', AP.runText({ n: 101, sec: 317 }));
 }
+{
+  const { matchingParts } = await import('../src/ui/m3/feature-tree.js');
+  const p = { name: 'Cap:1', material: { kind:'opaque' } };
+  const find = mode => matchingParts({ parts: [p, {...p,name:'Cap:2',matAuto:true}, {...p,role:'light'}, {...p,role:'pcb'}] }, {node:'part:0'}, mode).join();
+  ok(find('unset') === 'part:0' && find('auto') === 'part:1' && find('same') === 'part:0,part:1', '미지정 · 자동 · 같은 이름 선택과 광원 제외');
+}
 const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok' } }, stages: { shape: true, milky: true }, review: { items: [{ k: 'shape', t: '형상', v: '후보 18개' }], off: [] }, run: { n: 101, sec: 317, exp: { Ulen: 0.876, Uwid: 0.985 } },
   cur: { count: 4, milky: 2, eff: 0.065, Ulen: 0.55, Uwid: 0.96, thumb: { w: 2, h: 1, v: [1, 0.5] } }, best: { count: 4, milky: 2.75, eff: 0.086, Ulen: 0.823, Uwid: 0.962, thumb: { w: 2, h: 1, v: [1, 0.9] }, shape: { part: 1, dt: 0, h: 0, e: -2, c: 0 } } };
 { // 탐색 예상값과 최종 검증값 · 목표 여유
@@ -40,10 +46,13 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
 }
 { // 항목별 판정 — 균일도 · 밝기 · 소재 · 기구
   const ck = (o) => Object.fromEntries(AP.resultChecks({ ...base, ...o }).map((x) => [x.k, `${x.cls}:${x.text}`]));
-  let c = ck({}); ok(c.uni === 'ok:균일도 통과' && /^todo:밝기 미확인/.test(c.lum) && !c.mat && c.mech === 'ok:부품 겹침 없음', JSON.stringify(c));
-  c = ck({ lum0: 1000, targetLum: 1200, matPending: 3, clash: 2 });
-  ok(/^ok:밝기 예상 1,?323 cd/.test(c.lum) && c.mat === 'todo:자동 소재 3개 확인 필요' && c.mech === 'bad:LED 2개 겹침', JSON.stringify(c));
-  ok(/^bad:밝기 예상/.test(ck({ lum0: 1000, targetLum: 1500 }).lum) && /^:밝기 예상/.test(ck({ lum0: 1000 }).lum), '목표 휘도 미달 · 목표 없음');
+  let c = ck({}); ok(c.uni === 'ok:균일도 통과' && /^todo:밝기 미확인/.test(c.lum) && !c.mat && c.mech === 'todo:LED 몸체 미검사', JSON.stringify(c));
+  const known = { best: { ...base.best, lum: 216 }, cur: { ...base.cur, lum: 174 } };
+  c = ck({ ...known, targetLum: 200, matPending: 3, clash: 2 });
+  ok(/^ok:밝기 예상 216 cd/.test(c.lum) && c.mat === 'todo:자동 소재 3개 확인 필요' && c.mech === 'bad:LED 간섭 2건', JSON.stringify(c));
+  ok(/^bad:밝기 예상/.test(ck({ ...known, targetLum: 220 }).lum) && /^:밝기 예상/.test(ck(known).lum), '목표 휘도 미달 · 목표 없음');
+  ok(AP.brightText(known.cur, known.best) === '평균 휘도 ×1.24' && /^todo:밝기 미확인/.test(ck({lum0:174}).lum), '관측 광량으로 휘도를 대체하지 않음');
+  ok(ck({inspection:{ state:'checked', existing:[] }}).mech === 'ok:LED 신규 간섭 없음' && ck({inspection:{ state:'failed' }, clash:1}).mech === 'bad:간섭 검사 실패', '검사 성공과 실패 구분');
   ok(ck({ targets: { ...base.targets, judge: { all: 'near' } } }).uni === 'near:균일도 목표 근처', '위 판정이 목표 근처면 여기도 근처');
   ok(/class="rs-ck"/.test(AP.resultViewHtml(base)), '결과 화면에 항목별 판정 줄');
 }
@@ -54,7 +63,7 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   ok(/같은 밝기 눈금/.test(AP.resultViewHtml(base)) && !/같은 밝기 눈금/.test(AP.resultViewHtml({ ...base, cur: { ...base.cur, eff: NaN } })), '눈금 기준을 적음');
 }
 { // 적용 직전 부품 영향에 형상 치수도
-  const t = AP.partImpactText(base.cur, base.best); ok(/형상 .*2\.00/.test(t) && /Milky 2\.00 → 2\.75/.test(t), `부품 영향: ${t}`);
+  const t = AP.partImpactText(base.cur, base.best); ok(/형상 .*2\.00/.test(t) && /Milky 2\.000 → 2\.750/.test(t), `부품 영향: ${t}`);
   ok(!/형상/.test(AP.partImpactText({ ...base.cur, shape: { dt: 0, h: 0, e: -2, c: 0 } }, base.best)), '이미 적용된 같은 형상이면 안 적음');
 }
 { // 하단 안내 — 통과는 균일도 기준임을 밝히고 휘도 목표 미달이면 저장을 권하지 않음
