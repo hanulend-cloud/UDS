@@ -1,5 +1,5 @@
 import { shapeLayout, axisTicks, facePixels, orientStep, orientShape, orientRev, orientIsId, ORIENT0 } from './map-shape.js';
-import { requiredFlux, fmtProg, needText, needShort, PREVIEW, lumFor } from './progressive.js';
+import { bothUniformitiesMet, requiredFlux, fmtProg, needText, needShort, PREVIEW, lumFor } from './progressive.js';
 import { mountSplit, mountHeightHandle } from './pane-split.js';
 import { clampRect, fitRect, winTop, dragBy, raiseWin, mountResizers, COLLAPSED_W, maxRect, DEF_RECT, flyWin, collapsedRect } from './monitor.js';
 import { simPct } from './opt-dash.js';
@@ -356,7 +356,7 @@ function wireHover(cv) {
 // 최저점 표시(값·위치), 마우스 위치 읽기. equal = 가로세로 같은 축척(실제 비율, 확대 창에서 선택). 모든 치수는 dpr 배
 // v = { G, map, leds:[{s,w}] } · cv._mapv 에 저장 → 마우스 읽기·확대 창이 다시 그림
 const MAP_PAD = { l: 40, r: 64, t: 8, b: 30 }, EXAG_MAX = 8, PIN_COLOR = '#ff8a1f';
-// 최저 위치 점(순수) — 빨간 작은 점(2026-11-17 사용자: 회색 → 더 작은 빨강), 반지름 = 그림의 짧은 변에 비례 1.5~3.5 px. 3D 관측면 표시도 같은 색
+// 2D 광량 분포에서 최저점은 파란 점, 최고점은 빨간 고리로 구분한다.
 // 1D 프로파일 제목 옆 균일도(순수, 2026-11-17 사용자) — kind '길이'|'폭', 색 = 판정(통과 ok · 근처 near · 미달 bad). 계산 초반(노이즈 5% 넘음)·값 없음 = 빈 글
 // 저·중화질 폭 안내(순수, 2026-12-16 사용자) — 칸보다 좁은 밝은 띠·어두운 띠가 보이면(stats.widFine). 판정·색은 그대로, 어림값은 툴팁에만
 export function fineWidthHint(st, tg) {
@@ -377,12 +377,18 @@ export function uniTagHtml(kind, st, tg, showFine = true) {
   const c = st.preview ? 'preview' : uVerdict(v, tg, se, st.relNoise);   // 미리보기 = 판정 색 없음
   return `<span class="m3-uni ${c}" title="${kind} 균일도 · 목표 ${fmtTg(tg)}"><b>${fmtJudge(v)}</b> <small>목표 ${fmtTg(tg)}</small></span>${showFine ? fineTag(L ? fineLengthHint(st, tg) : fineWidthHint(st, tg)) : ''}`;   // '길이/폭 균일도' 글씨는 뺌(2026-11-22 사용자 — 제목이 이미 길이 1D·폭 1D) · 숫자·목표는 그대로
 }
-export const MIN_COLOR = '#e5484d';
-// 최고점 = 빨간 고리(속 빔, 최저점과 같은 색·크기 — 2026-11-17 사용자) · 계산 초반(노이즈 5% 넘음)은 여기저기 옮겨 다녀서 숨김
-export const MAX_COLOR = MIN_COLOR;
+export const MIN_COLOR = '#1769ff';
+// 계산 초반에는 최고점의 위치가 불안정해 노이즈가 5% 이하일 때만 표시한다.
+export const MAX_COLOR = '#e5484d';
 export const showMax = (st) => !!st && !st.empty && st.relNoise <= 0.05;
 const mapMaxIdx = (G, map, mx) => { for (let k = 0; k < map.length; k++) if (G.valid[k] && map[k] === mx) return k; return -1; };
-function maxRing(x, px, py, r, dpr) { x.beginPath(); x.arc(px, py, r, 0, 2 * Math.PI); x.strokeStyle = MAX_COLOR; x.lineWidth = 2 * dpr; x.stroke(); }   // 빨간 선만, 안은 비움(2026-11-17 사용자 — 어두운 테두리가 채운 점처럼 보임) · 밝은 곳에서도 보이게 선 2 px
+function maxRing(x, px, py, r, dpr) {
+  // 빨간 배경에서도 고리가 보이도록 바깥쪽에 흰 테두리를 더한다.
+  x.beginPath(); x.arc(px, py, r + 1.4 * dpr, 0, 2 * Math.PI);
+  x.strokeStyle = '#ffffff'; x.lineWidth = 0.8 * dpr; x.stroke();
+  x.beginPath(); x.arc(px, py, r, 0, 2 * Math.PI);
+  x.strokeStyle = MAX_COLOR; x.lineWidth = 2 * dpr; x.stroke();
+}
 export const minDotR = (w, h, dpr = 1) => Math.max(1.5 * dpr, Math.min(3.5 * dpr, Math.min(w, h) * 0.02));
 // 지도 배치(순수) — 한 줄(가로 = 길이 s, 1D 프로파일과 같은 가로축). 길고 좁은 관측면(예: 440 × 5.5 mm)은 상자 높이를 다 쓰면
 // 폭이 수십 배 과장되므로 폭 확대를 EXAG_MAX 배까지만(띠 높이 최소 28 px) — 띠는 상자 가운데. (예전엔 여러 줄로 접었지만 1D 프로파일과 맞춰 보기 어려움)
@@ -693,7 +699,7 @@ export function drawMap(cv, v, dpr = 1, hover = null, equal = false) {
   colorBar(x, W, H, dpr, v);
   x.save(); x.beginPath(); x.rect(ox, oy, PW, rowH); x.clip();   // 확대 때 상자 밖으로 나간 표시는 자름
   if (v.showMax && mx > 0) { const kM = mapMaxIdx(G, map, mx); if (kM >= 0) { const [cs, cw] = mapCellSW(G, Math.floor(kM / G.nw), kM % G.nw), [px, py] = xy(cs, cw); maxRing(x, px, py, minDotR(PW, rowH, dpr), dpr); } }   // 최고점 = 빨간 고리(2026-11-17)
-  if (kMin >= 0) {   // 최저 위치 = 빨간 점만(글씨는 작은 그림을 가림, 2026-11-04) · 크기는 그림에 맞춤
+  if (kMin >= 0) {   // 최저 위치 = 파란 점만(글씨는 작은 그림을 가림, 2026-11-04) · 크기는 그림에 맞춤
     const i = Math.floor(kMin / G.nw), j = kMin % G.nw, [cs, cw] = mapCellSW(G, i, j), [px, py] = xy(cs, cw);
     x.beginPath(); x.arc(px, py, minDotR(PW, rowH, dpr), 0, 2 * Math.PI); x.fillStyle = MIN_COLOR; x.fill(); x.strokeStyle = '#ffffff'; x.lineWidth = 0.8 * dpr; x.stroke();
   }
@@ -778,6 +784,33 @@ export const mapMenuItems = (hasPin, onCell) => [
 // 1D 우클릭 메뉴 항목(순수)
 export const plotMenuItems = (title) => [{ k: 'csv', label: `${title} 데이터 CSV 저장` }, { k: 'png', label: '그래프 이미지 저장 (PNG)' }, { k: 'copy', label: '그래프 이미지 복사' }];
 // head = 판정·모드 띠·균일도 카드를 그릴 칸(2026-11-22 사용자 — 오른쪽 위 보드). 없으면 예전처럼 el 한 칸에 모두
+// 두 창의 공통 2D 도구는 한 곳에서 순서를 정한다.
+export function mapToolsHtml(large = false) {
+  const toolsId = large ? 'm3-big-map-tools' : 'm3-map-tools';
+  return `<button type="button" ${large ? 'data-big-lit' : 'data-r="lit"'} title="실제 비율 · 단색 시뮬레이션 · 노출 고정(1000 cd/m² 기준). 광속 미입력 시 가정값 사용" aria-pressed="false" aria-label="점등 보기">점등<span> 보기</span></button>
+    <label class="m3-map-eq" title="가로세로를 같은 축척으로 — 끄면 좁은 폭을 늘려 보여 줌"><input type="checkbox" ${large ? 'data-big-eq' : 'data-r="mapEq"'} aria-label="실제 비율"> 실제<span>비율</span></label>
+    <span class="m3-orient" data-orient-box><button type="button" data-orient="rot" title="2D 를 시계 방향으로 90° 돌림 — 링·실제 비율 그림이 돌아감(펼친 그림·1D 는 길이·폭 방향만 따라감)" aria-label="2D 돌리기">⟳<span> 회전</span></button>
+    <button type="button" data-orient="h" title="2D 좌우 뒤집기 — 1D·CSV 도 화면 방향대로" aria-label="2D 좌우 뒤집기">⇋</button>
+    <button type="button" data-orient="v" title="2D 상하 뒤집기 — 1D·CSV 도 화면 방향대로" aria-label="2D 상하 뒤집기">⇅</button>
+    <button type="button" data-orient="reset" title="돌리기·뒤집기 원래대로" aria-label="2D 방향 원래대로" disabled>↺</button></span>
+    <button type="button" class="m3-zoom" ${large ? 'data-big-pan' : 'data-r="pan"'} aria-pressed="false" aria-label="2D 화면 이동" title="이동 모드 · 드래그로 이동 · 휠로 확대/축소 · 더블클릭으로 화면 복원">✥<span> 이동</span></button>
+    <button type="button" class="m3-zoom" ${large ? 'data-big-more' : 'data-r="more"'} popovertarget="${toolsId}" title="색상과 해상도">화질<span> ▾</span></button>
+    <span class="m3-quality-menu" id="${toolsId}" popover="auto"><label>색상 ${PAL_SELECT(large ? 'data-big-pal' : 'data-r="pal"')}</label>
+    <label>해상도 <select ${large ? 'data-big-q' : 'data-r="quality"'} title="해상도(칸 크기) — 저 1.5 mm(빠름) · 중 1.0 mm(광선 ≈2배) · 고 0.5 mm(광선 ≈4배) · 직접 입력 = 길이×폭 · 2D·1D·균일도가 같은 해상도 · 관측면 상세 탭과 같은 값" aria-label="해상도">${qualityOptsHtml()}</select></label>
+    <span class="m3-resv" ${large ? 'data-big-resbox' : 'data-r="resbox"'} hidden> <input type="number" min="0.2" step="0.5" ${large ? 'data-big-resS' : 'data-r="resS"'} aria-label="해상도 길이 mm">×<input type="number" min="0.1" step="0.1" ${large ? 'data-big-resW' : 'data-r="resW"'} aria-label="해상도 폭 mm"> mm</span>
+    ${large ? `<label>광량 단위 <select data-big-unit title="2D 눈금·마우스 값·상단 칸 단위 — 휘도 cd/m²(정면 ±10° · 광속을 안 넣으면 1 lm 가정 ≈) · 100% 기준(가장 밝은 칸 = 100%). 색·판정은 그대로" aria-label="광량 단위"><option value="lum">cd/m²</option><option value="pct">100%</option></select></label>` : ''}</span>`;
+}
+
+function wireQualityMenu(more, tools) {
+  const place = () => {
+    const r = more.getBoundingClientRect();
+    tools.style.right = Math.max(6, window.innerWidth - r.right) + 'px';
+    tools.style.top = Math.max(6, Math.min(r.bottom + 4, window.innerHeight - 190)) + 'px';
+  };
+  tools.addEventListener('beforetoggle', e => { if (e.newState === 'open') place(); });
+  return () => { if (tools.matches(':popover-open')) place(); };
+}
+
 export function createResultsPanel(el, { onPalette = null, head = null, foot = null, anchor = () => null, onPreview = null, onOpt = null, onQuality = null, fileName = () => 'uds', onLeak = null, onBig = null, onCalc = null, calcBusy = () => false, onNote = null, kpi = null, onFlux = null, onRes = null } = {}) {   // kpi = 상단 띠의 균일도·광량·광효율 칸(2026-11-23 사용자 — 늘 보이게)
   const sig = claimEl(el);   // 다시 열면 옛 패널은 멈춤 — 옛 결과를 새 캔버스에 그리지 않게(2026-11-25)
   let effT = { key: null, t0: null };
@@ -792,7 +825,6 @@ export function createResultsPanel(el, { onPalette = null, head = null, foot = n
   const leakBtn = `<button type="button" class="m3-leak" data-r="leak" hidden title="누르면 3D 에서 가장 많이 새는 면을 강조"></button>`, leakHtml = foot ? '' : leakBtn;   // if (foot) 새는 빛은 맨 아래 줄로
   const topHtml = `
     <div class="m3-res-h">${head ? '' : '시뮬레이션 결과 '}<span class="m3-verdict" data-r="verdict" aria-live="polite"></span><button type="button" class="m3-next" data-r="next" hidden></button></div>
-    <div class="mut" data-r="lowPoint" hidden title="위치는 폭 평균 그래프 기준입니다. 균일도 판정에는 노이즈 보정을 적용해 그래프 최저값과 다를 수 있습니다."></div>
     <div class="m3-msg" data-r="msg" hidden></div>
     <div class="m3-mode idle" data-r="mode"><b data-r="model">계산 전</b><span class="m3-mode-t" data-r="modet"></span><span class="m3-effload" data-r="effl" hidden></span><button type="button" class="m3-pvbtn" data-r="pv" hidden></button></div>
     <div class="m3-sum">
@@ -804,8 +836,8 @@ export function createResultsPanel(el, { onPalette = null, head = null, foot = n
     </div>`;
   // 그림: 2D(위) · 길이 1D | 폭 1D(아래 좌우 나란히, 2026-11-22 사용자)
   const blkHtml = `
-    <div class="m3-blk"><div class="m3-t"><b class="m3-tt">2D 광량 <i class="m3-info" data-r="mapsub" tabindex="0">ⓘ</i></b><span><button type="button" data-r="lit" title="실제 비율 · 단색 시뮬레이션 · 노출 고정(1000 cd/m² 기준). 광속 미입력 시 가정값 사용" aria-pressed="false">점등 보기</button><label class="m3-map-eq" title="가로세로를 같은 축척으로 — 끄면 좁은 폭을 늘려 보여 줌"><input type="checkbox" data-r="mapEq"> 실제 비율</label>${PAL_SELECT('data-r="pal"')}<span class="m3-orient" data-orient-box><button type="button" data-orient="rot" title="2D 를 시계 방향으로 90° 돌림 — 링·실제 비율 그림이 돌아감(펼친 그림·1D 는 길이·폭 방향만 따라감)" aria-label="2D 돌리기">⟳</button><button type="button" data-orient="h" title="2D 좌우 뒤집기 — 1D·CSV 도 화면 방향대로" aria-label="2D 좌우 뒤집기">⇋</button><button type="button" data-orient="v" title="2D 상하 뒤집기 — 1D·CSV 도 화면 방향대로" aria-label="2D 상하 뒤집기">⇅</button><button type="button" data-orient="reset" title="돌리기·뒤집기 원래대로" aria-label="2D 방향 원래대로" disabled>↺</button></span> <select data-r="quality" title="해상도(칸 크기) — 저 1.5 mm(빠름) · 중 1.0 mm(광선 ≈2배) · 고 0.5 mm(광선 ≈4배) · 직접 입력 = 길이×폭 · 2D·1D·균일도가 같은 해상도 · 관측면 상세 탭과 같은 값" aria-label="해상도">${qualityOptsHtml()}</select><span class="m3-resv" data-r="resbox" hidden> <input type="number" min="0.2" step="0.5" data-r="resS" aria-label="해상도 길이 mm">×<input type="number" min="0.1" step="0.1" data-r="resW" aria-label="해상도 폭 mm"> mm</span>  <button type="button" class="m3-zoom" data-zoom="map" title="큰 창으로 보기" aria-label="2D 광량 분포 확대">⤢</button></span></div>
-      <div class="m3-gw"><canvas class="m3-g" data-r="map" width="600" height="200"></canvas></div></div>
+    <div class="m3-blk"><div class="m3-t"><b class="m3-tt">2D 광량 <i class="m3-info" data-r="mapsub" tabindex="0">ⓘ</i></b><span class="m3-map-actions">${mapToolsHtml()} <button type="button" class="m3-zoom" data-zoom="map" title="큰 창으로 보기" aria-label="2D 광량 분포 확대">⤢</button></span></div>
+      <div class="m3-gw m3-map-window"><canvas class="m3-g" data-r="map" width="600" height="200"></canvas></div></div>
     <div class="m3-blkrow"><div class="m3-blk"><div class="m3-t"><b class="m3-tt">길이 1D <i class="m3-info" data-r="psub" tabindex="0">ⓘ</i> <span data-r="uprof"></span></b><span><button type="button" class="m3-zoom" data-zoom="prof" title="큰 창으로 보기" aria-label="길이 프로파일 확대">⤢</button></span></div>
       <div class="m3-gw"><canvas class="m3-g" data-r="prof" width="600" height="150"></canvas></div></div>
     <div class="m3-blk"><div class="m3-t"><b class="m3-tt">폭 1D <i class="m3-info" data-r="wsub" tabindex="0">ⓘ</i> <span data-r="uwprof"></span></b><span><button type="button" class="m3-zoom" data-zoom="wprof" title="큰 창으로 보기" aria-label="폭 프로파일 확대">⤢</button></span></div>
@@ -832,8 +864,52 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
   let orient = ORIENT0, oKey = null, oMemo = { src: null, o: null, out: null };
   const orientedShape = (sh) => { if (oMemo.src !== sh || oMemo.o !== orient) oMemo = { src: sh, o: orient, out: orientShape(sh, orient) }; return oMemo.out; };
   const orientLabel = () => { if (orientIsId(orient)) return '처음 방향'; return [orient.rot ? `시계 ${orient.rot * 90}°` : '', orient.fh ? '좌우 뒤집음' : '', orient.fv ? '상하 뒤집음' : ''].filter(Boolean).join(' · '); };
-  const syncOrient = () => { for (const b of [el, big?.el]) b?.querySelectorAll('[data-orient-box]').forEach((x) => { const r = x.querySelector('[data-orient="reset"]'); r.disabled = orientIsId(orient); r.title = `돌리기·뒤집기 원래대로 — 지금: ${orientLabel()}`; x.classList.toggle('on', !orientIsId(orient)); }); };
-  const setOrient = (op) => { orient = orientStep(orient, op); syncOrient(); if (last) update(last); };
+  // 두 창은 방향을 공유하고 화면 이동과 확대는 각각 유지한다.
+  const syncOrient = () => { for (const b of [el, big?.el]) b?.querySelectorAll('[data-orient-box]').forEach((x) => { const r = x.querySelector('[data-orient="reset"]'); r.disabled = orientIsId(orient) && !(b === el ? mainPan : big?.pan)?.moved(); r.title = `방향·화면 원래대로 — 지금: ${orientLabel()}`; x.classList.toggle('on', !orientIsId(orient)); }); };
+  function wirePan(mapCanvas, panButton, onStart) {
+    let dragMap = null, scale = 1, dx = 0, dy = 0;
+    const moved = () => !!(dx || dy || scale !== 1);
+    function moveMap(x, y, zoom) {
+      scale = zoom;
+      const limit = (v, size) => Math.max(-size * scale / 2, Math.min(size * scale / 2, v));
+      dx = limit(x, mapCanvas.clientWidth);
+      dy = limit(y, mapCanvas.clientHeight);
+      mapCanvas.style.transform = moved() ? `translate(${dx}px,${dy}px) scale(${scale})` : '';
+      syncOrient();
+      if (mapCanvas === big?.cvs.map) big.el.querySelector('[data-big-fit]').disabled = !moved() && !mapCanvas._view && !mapCanvas._flat;
+    }
+    const activate = active => {
+      if (active) onStart?.();
+      panButton.setAttribute('aria-pressed', String(active));
+      mapCanvas.classList.toggle('moving', active);
+    };
+    panButton.onclick = () => activate(!mapCanvas.classList.contains('moving'));
+    mapCanvas.addEventListener('pointerdown', e => {
+      if (!mapCanvas.classList.contains('moving') || e.button !== 0 || !e.isPrimary) return;
+      dragMap = { x: e.clientX - dx, y: e.clientY - dy };
+      mapCanvas.setPointerCapture(e.pointerId);
+    });
+    mapCanvas.addEventListener('pointermove', e => {
+      if (dragMap && e.isPrimary) moveMap(e.clientX - dragMap.x, e.clientY - dragMap.y, scale);
+    });
+    mapCanvas.addEventListener('lostpointercapture', () => { dragMap = null; });
+    mapCanvas.addEventListener('click', e => {
+      if (mapCanvas.classList.contains('moving')) e.stopImmediatePropagation();
+    }, true);
+    mapCanvas.addEventListener('wheel', e => {
+      if (!mapCanvas.classList.contains('moving') || e.ctrlKey) return;
+      e.preventDefault();
+      const z = Math.max(1, Math.min(6, scale * (e.deltaY < 0 ? 1.2 : 1/1.2)));
+      const r = mapCanvas.getBoundingClientRect(), k = 1 - z / scale;
+      if (z === 1) moveMap(0, 0, 1);
+      else moveMap(dx + (e.clientX - r.left - r.width / 2) * k, dy + (e.clientY - r.top - r.height / 2) * k, z);
+    }, { passive: false });
+    mapCanvas.addEventListener('dblclick', () => moveMap(0, 0, 1));
+    return { moved, activate, reset: () => moveMap(0, 0, 1) };
+  }
+  const mainPan = wirePan(q('map'), q('pan'));
+  function resetPan() { mainPan.reset(); big?.pan?.reset(); }
+  const setOrient = (op) => { if (op === 'reset') resetPan(); orient = orientStep(orient, op); syncOrient(); if (last) update(last); };
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-orient]'); if (b) setOrient(b.dataset.orient); });
   const onPin = ([i, j], G) => { const s = (i + 0.5) * G.ds, w = G.w0 + (j + 0.5) * G.cell; pin = pin && Math.abs(pin.s - s) < G.ds / 2 && Math.abs(pin.w - w) < G.cell / 2 ? null : { s, w }; if (last) update(last); };
   const pinOff = () => { if (!pin) return; pin = null; if (last) update(last); };
@@ -906,16 +982,17 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     const v = VIEW[kind], dpr = dprNow();
     if (!v) { clearCanvas(cv); return; }
     if (kind === 'map') {
-      const preview = lit && v.shape && v.lumMax > 0 && cv !== big?.cvs.map;
+      const preview = (cv === big?.cvs.map ? big.lit : lit) && v.shape && v.lumMax > 0;
       drawMap(cv, preview ? { ...v, lit: true } : v, dpr, hover, preview || (cv === big?.cvs.map ? big.equal : mapEq));
     }
     else drawPlot(cv, v.curves, v.tg, v.opt, dpr, hover);
-    if (kind === 'map' && cv === big?.cvs.map) { const f = big.el.querySelector('[data-big-fit]'), on = !!(cv._view || cv._flat); if (f && f.disabled === on) { f.disabled = !on; f.title = on ? '확대를 풀고 전체 보기(더블클릭과 같음)' : '확대하면 켜짐 — 휠 = 확대 · 오른쪽 끌기 = 이동'; } }   // 1:1 → 전체 보기(2026-11-13 사용자: 확대 안 한 채 누르면 아무 일이 없어 고장처럼 보임)
+    if (kind === 'map' && cv === big?.cvs.map) { const f = big.el.querySelector('[data-big-fit]'), on = !!(cv._view || cv._flat || big.pan?.moved()); if (f && f.disabled === on) { f.disabled = !on; f.title = on ? '확대를 풀고 전체 보기(더블클릭과 같음)' : '확대하면 켜짐 — 휠 = 확대 · 오른쪽 끌기 = 이동'; } }   // 1:1 → 전체 보기(2026-11-13 사용자: 확대 안 한 채 누르면 아무 일이 없어 고장처럼 보임)
   };
   q('lit').onclick = () => {
     lit = !lit;
     q('lit').setAttribute('aria-pressed', String(lit));
-    q('lit').textContent = lit ? '색지도 보기' : '점등 보기';
+    q('lit').firstChild.textContent = lit ? '색지도' : '점등';
+    q('lit').setAttribute('aria-label', lit ? '색지도 보기' : '점등 보기');
     q('mapEq').checked = lit || mapEq;
     q('mapEq').disabled = q('pal').disabled = lit;
     paint('map', q('map'));
@@ -929,7 +1006,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
   const setUnit = (v) => { LUM_UNIT = v === 'pct' ? 'pct' : 'lum'; try { localStorage.setItem('uds.m3.lumUnit', LUM_UNIT); } catch {} if (last) update(last); else { paint('map', q('map')); paintBig(); } };
   q('mapEq').onchange = (e) => { mapEq = e.target.checked; try { localStorage.setItem('uds.m3.mapEq', mapEq ? '1' : '0'); } catch {} paint('map', q('map')); };
   const paintBig = () => {
-    if (!big) return;
+    if (!big || big.el.hidden) return;
     for (const k of KINDS) {
       const cv = big.cvs[k]; if (!cv.offsetParent) continue;   // 숨긴 그림(한 그림만 보기)은 건너뜀
       const [W, H] = canvasPx(cv, dprNow());
@@ -970,6 +1047,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     const P = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * (cv.width / r.width), (e.clientY - r.top) * (cv.height / r.height)]; };
     const full = (G) => fullView(mapViewG(G)), redraw = () => paint('map', cv);
     cv.addEventListener('wheel', (e) => {
+      if (cv.classList.contains('moving') || big.lit) return;
       unroll();   // 실제 비율이면 끄고 바로 이어서 확대(2026-11-12 — 예전엔 첫 휠은 끄기만 해서 '확대가 안 됨' 으로 보였음)
       const m = M(); if (!m) return; const B = mapBox(cv, m.v.G, m.dpr, m.equal), sw = B.at(...P(e)); if (!sw) return;
       e.preventDefault(); const F = full(m.v.G), v = zoomAt(cv._view ?? F, F, e.deltaY < 0 ? 1.25 : 0.8, sw[0], sw[1]);
@@ -978,6 +1056,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     let drag = null;
     cv.addEventListener('pointerdown', (e) => {
       // 오른쪽 끌기 = 이동(2026-11-12) · 왼쪽 끌기 = 영역(영역 선택 켰을 때만). 오른쪽을 끌지 않고 떼면 기존 저장 메뉴
+      if (cv.classList.contains('moving') || big.lit) return;
       const pan = e.button === 2; if (!(pan || (e.button === 0 && big.regMode))) return;
       // 오른쪽 누름은 실제로 끌 때만 링을 펼침(2026-11-19 사용자: 우클릭만 해도 링이 사각으로 바뀌어 보이는 그림 그대로 저장·복사를 못 함)
       if (pan && cv._mapv?.at) { drag = { lazy: true, p: P(e), pan: true, moved: false }; cv.setPointerCapture?.(e.pointerId); return; }
@@ -1018,15 +1097,31 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     if (big) paint('map', big.cvs.map);
     paint('map', q('map'));
   }
+  function hideBig() {
+    if (!big || big.el.hidden) return;
+    big.active = false;
+    big.el.querySelector('.m3-quality-menu:popover-open')?.hidePopover();
+    big.el.hidden = true;
+    onBig?.(null);
+  }
   function openBig() {
+    if (big?.el.hidden) {
+      big.el.hidden = false;
+      big.active = true;
+      raiseWin(big.el);
+      big.rs();
+      syncBig();
+      onBig?.(big.el.querySelector('[data-big-prog]'));
+      return;
+    }
     closeBig();
     const eq0 = defaultEqual(VIEW.map?.G);
     const ov = document.createElement('div');
     // 떠 있는 창(2026-11-02) — 기구 최적화 창처럼 머리 끌어 옮기기 · 모서리로 크기 · 접기. 뒤 화면을 막지 않음(열어 둔 채 설계·최적화). 위치·크기 = 보는 사람별, 접힘은 열 때마다 펼침
     const rect = fitRect(bigRectLoad(), innerWidth, innerHeight, winTop());
     ov.className = 'm3-big-in'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '광분포 시뮬레이션');
-    const cell = (k) => `<div class="m3-big-c" data-k="${k}"><div class="m3-big-ct"><b>${TITLE[k]}</b>${k === 'map' ? '' : `<span data-big-uni="${k}"></span>`}<span class="m3-big-sp"></span>${k === 'map' ? `<label class="m3-big-eq"><input type="checkbox" data-big-eq${eq0 ? ' checked' : ''}> 실제 비율</label>${PAL_SELECT('data-big-pal')}<select data-big-unit title="2D 눈금·마우스 값·상단 칸 단위 — 휘도 cd/m²(정면 ±10° · 광속을 안 넣으면 1 lm 가정 ≈) · 100% 기준(가장 밝은 칸 = 100%). 색·판정은 그대로" aria-label="광량 단위"><option value="lum">cd/m²</option><option value="pct">100%</option></select><span class="m3-orient" data-orient-box><button type="button" data-orient="rot" title="2D 를 시계 방향으로 90° 돌림 — 링·실제 비율 그림이 돌아감(펼친 그림·1D 는 길이·폭 방향만 따라감)" aria-label="2D 돌리기">⟳</button><button type="button" data-orient="h" title="2D 좌우 뒤집기 — 1D·CSV 도 화면 방향대로" aria-label="2D 좌우 뒤집기">⇋</button><button type="button" data-orient="v" title="2D 상하 뒤집기 — 1D·CSV 도 화면 방향대로" aria-label="2D 상하 뒤집기">⇅</button><button type="button" data-orient="reset" title="돌리기·뒤집기 원래대로" aria-label="2D 방향 원래대로" disabled>↺</button></span><button type="button" data-big-reg-on aria-pressed="false" title="켜 둔 동안 끌 때마다 새 영역 · 그 영역의 균일도를 아래 표로 비교 · 켠 채 클릭 = 영역 지움 · 끄면 영역 결과를 숨김(다시 켜면 보임) · 휠 = 확대 · 오른쪽 끌기 = 이동 · 더블클릭 = 전체 보기">▭ 영역 선택</button><button type="button" data-big-fit disabled title="확대하면 켜짐 — 휠 = 확대 · 오른쪽 끌기 = 이동">전체 보기</button>` : ''}<button type="button" data-big-one="${k}" title="이 그림만 화면 가득" aria-label="이 그림만 화면 가득">⤢</button></div><canvas class="m3-big-cv" data-big-cv="${k}"></canvas>${k === 'map' ? '<div class="m3-big-reg" data-big-reg hidden></div>' : ''}</div>`;
-    ov.innerHTML = `<div class="m3-big-hd" title="끌어서 옮기기"><b title="진행 현황 · 2D · 1D — 2D 클릭 = 그 점 기준 1D 곡선(주황) · 그림 우클릭 = 데이터·이미지 저장"><i class="m3-fl" data-big-step>4</i><span class="m3-tx">광분포 시뮬레이션</span><span class="m3-tx-s">광분포</span></b><span class="m3-mon-sum" data-big-sum></span><span class="m3-big-sp"></span><span class="m3-ctl" data-big-ctl></span><span class="m3-mode-chip" data-big-mode hidden></span><button type="button" class="m3-pvbtn" data-big-pv hidden></button><label class="m3-big-q">해상도 <select data-big-q aria-label="해상도">${qualityOptsHtml()}</select></label><span class="m3-resv" data-big-resbox hidden> <input type="number" min="0.2" step="0.5" data-big-resS aria-label="해상도 길이 mm">×<input type="number" min="0.1" step="0.1" data-big-resW aria-label="해상도 폭 mm"> mm</span><button type="button" data-big-max></button><button type="button" data-big-close title="Esc" aria-label="닫기">✕<span class="m3-tx"> 닫기</span></button></div>
+    const cell = (k) => `<div class="m3-big-c" data-k="${k}"><div class="m3-big-ct"><b>${TITLE[k]}</b>${k === 'map' ? '' : `<span data-big-uni="${k}"></span>`}<span class="m3-big-sp"></span>${k === 'map' ? `<span class="m3-map-actions">${mapToolsHtml(true)}</span><button type="button" data-big-reg-on aria-pressed="false" title="켜 둔 동안 끌 때마다 새 영역 · 그 영역의 균일도를 아래 표로 비교 · 켠 채 클릭 = 영역 지움 · 끄면 영역 결과를 숨김(다시 켜면 보임) · 휠 = 확대 · 오른쪽 끌기 = 이동 · 더블클릭 = 전체 보기" aria-label="영역 선택">▭ 영역<span> 선택</span></button><button type="button" data-big-fit disabled title="확대하면 켜짐 — 휠 = 확대 · 오른쪽 끌기 = 이동">전체 보기</button>` : ''}<button type="button" data-big-one="${k}" title="이 그림만 화면 가득" aria-label="이 그림만 화면 가득">⤢</button></div>${k === 'map' ? '<div class="m3-map-window">' : ''}<canvas class="m3-big-cv" data-big-cv="${k}"></canvas>${k === 'map' ? '</div><div class="m3-big-reg" data-big-reg hidden></div>' : ''}</div>`;
+    ov.innerHTML = `<div class="m3-big-hd" title="끌어서 옮기기"><b title="진행 현황 · 2D · 1D — 2D 클릭 = 그 점 기준 1D 곡선(주황) · 그림 우클릭 = 데이터·이미지 저장"><i class="m3-fl" data-big-step>4</i><span class="m3-tx">광분포 시뮬레이션</span><span class="m3-tx-s">광분포</span></b><span class="m3-mon-sum" data-big-sum></span><span class="m3-big-sp"></span><span class="m3-ctl" data-big-ctl></span><span class="m3-mode-chip" data-big-mode hidden></span><button type="button" class="m3-pvbtn" data-big-pv hidden></button><button type="button" data-big-max></button><button type="button" data-big-close title="Esc" aria-label="닫기">✕<span class="m3-tx"> 닫기</span></button></div>
       <div class="m3-big-grid"><div class="m3-big-prog" data-big-prog></div>${cell('map')}<div class="m3-big-row">${cell('prof')}${cell('wprof')}</div></div>`;
     (el.closest('#mech3d-wrap') ?? document.body).appendChild(ov);   // 설계 화면에 붙임(화면을 바꾸면 함께 숨음)
     const cvs = Object.fromEntries(KINDS.map((k) => [k, ov.querySelector(`[data-big-cv="${k}"]`)]));
@@ -1043,9 +1138,12 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     };
     // Esc = 이 창을 마지막으로 눌렀을 때만(뒤 화면에서 작업 중인 Esc 를 가로채지 않게)
     big = { el: ov, cvs, grid: ov.querySelector('.m3-big-grid'), focus: null, equal: eq0, min: false, active: true,
-      key: (e) => { if (e.key !== 'Escape' || !big.active) return; if (big.regMode) regOff(); else if (big.focus) setFocus(null); else closeBig(true); },
+      key: (e) => { if (e.key !== 'Escape' || !big.active || tools.matches(':popover-open')) return; if (big.regMode) regOff(); else if (big.focus) setFocus(null); else closeBig(true); },
       down: (e) => { big.active = ov.contains(e.target); },
       rs: () => { place(); paintBig(); } };
+    const tools = ov.querySelector('.m3-quality-menu');
+    const placeQuality = wireQualityMenu(ov.querySelector('[data-big-more]'), tools);
+    big.pan = wirePan(cvs.map, ov.querySelector('[data-big-pan]'), () => { if (big.regMode) regOff(); });
     syncOrient();
     document.addEventListener('keydown', big.key); document.addEventListener('pointerdown', big.down, true); window.addEventListener('resize', big.rs);
     ov.addEventListener('pointerdown', () => raiseWin(ov), true);
@@ -1059,16 +1157,28 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     ov.querySelector('[data-big-max]').onclick = () => setMax(!big.max || big.min); updMax();
     ov.addEventListener('click', (e) => {
       const one = e.target.closest('[data-big-one]'); if (one) { setFocus(big.focus === one.dataset.bigOne ? null : one.dataset.bigOne); return; }
-      if (e.target.closest('[data-big-reg-on]')) { if (big.regMode) regOff(); else { big.regMode = true; unroll(); showRegion(); paint('map', big.cvs.map); paint('map', q('map')); } return; }
+      if (e.target.closest('[data-big-reg-on]')) { if (big.regMode) regOff(); else { big.pan.activate(false); big.pan.reset(); if (big.lit) toggleLit(); big.regMode = true; unroll(); showRegion(); paint('map', big.cvs.map); paint('map', q('map')); } return; }
       { const b = e.target.closest('[data-orient]'); if (b) { setOrient(b.dataset.orient); return; } }
-      if (e.target.closest('[data-big-fit]')) { cvs.map._view = null; if (!big.regMode) cvs.map._flat = false; paint('map', cvs.map); return; }
+      if (e.target.closest('[data-big-fit]')) { big.pan.reset(); cvs.map._view = null; if (!big.regMode) cvs.map._flat = false; paint('map', cvs.map); return; }
     });
     ov.querySelector('[data-big-close]').onclick = () => closeBig(true);
     ov.querySelector('[data-big-q]').onchange = (e) => onQSel(e.target.value, null, ov.querySelector('[data-big-resS]'));
     wireRes(ov.querySelector('[data-big-resS]'), ov.querySelector('[data-big-resW]'));
     { const u = ov.querySelector('[data-big-unit]'); u.value = LUM_UNIT; ov.querySelector('[data-big-unit]').onchange = (e) => setUnit(e.target.value); }
     const bp = ov.querySelector('[data-big-pal]'); bp.value = paletteName(); bp.onchange = () => applyPal(bp.value);
-    const eq = ov.querySelector('[data-big-eq]'); eq.onchange = () => { big.equal = eq.checked; cvs.map._flat = false; paint('map', cvs.map); };
+    const eq = ov.querySelector('[data-big-eq]'); eq.checked = eq0; eq.onchange = () => { big.equal = eq.checked; cvs.map._flat = false; paint('map', cvs.map); };
+    const litBtn = ov.querySelector('[data-big-lit]');
+    function toggleLit() {
+      if (big.regMode) regOff();
+      big.lit = !big.lit;
+      litBtn.setAttribute('aria-pressed', String(big.lit));
+      litBtn.firstChild.textContent = big.lit ? '색지도' : '점등';
+      litBtn.setAttribute('aria-label', big.lit ? '색지도 보기' : '점등 보기');
+      eq.checked = big.lit || big.equal;
+      eq.disabled = bp.disabled = big.lit;
+      paint('map', cvs.map);
+    }
+    litBtn.onclick = toggleLit;
     wireMapHover(cvs.map); wireBigZoom(cvs.map); cvs.map._region = region; cvs.map._onPin = onPin; cvs.map._onPinOff = pinOff; cvs.map._onMenu = (e, c, cv) => mapMenu(e, c, cv); wireHover(cvs.prof); wireHover(cvs.wprof); cvs.prof._onMenu = plotMenu('prof'); cvs.wprof._onMenu = plotMenu('wprof');
     // 창 안 크기 조절: 2D ↕ 1D(높이) · 길이 1D ↔ 폭 1D(폭) — 끌기 막대(비율 기억). 창 자체 = 오른쪽 아래 모서리(CSS resize)
     const C = (k) => ov.querySelector(`.m3-big-c[data-k="${k}"]`);
@@ -1077,7 +1187,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     // 진행 그래프 칸 높이 = 따로 손잡이(2026-11-08) — 2D·1D 를 '이 그림만'으로 볼 때도 조절. 아래 그림이 최소 120px 은 남게
     { const pg = ov.querySelector('[data-big-prog]'); mountHeightHandle(pg, { key: 'uds.m3.bigProgH', min: 120, max: () => Math.max(120, big.grid.clientHeight - 140), onChange: () => paintBig() }); }
     mountSplit([C('prof'), C('wprof')], { key: 'uds.m3.bigH', dir: 'row', min: 160, onChange: () => paintBig() });
-    if (typeof ResizeObserver !== 'undefined') { big.ro = new ResizeObserver(() => paintBig()); big.ro.observe(ov); for (const k of KINDS) big.ro.observe(cvs[k]); }   // 그림 칸 자체 크기도(창 크기는 그대로인데 안쪽 칸이 커지면 다시 그리지 않아 늘어나 보였음, 2026-11-18)
+    if (typeof ResizeObserver !== 'undefined') { big.ro = new ResizeObserver(() => { placeQuality(); paintBig(); }); big.ro.observe(ov); for (const k of KINDS) big.ro.observe(cvs[k]); }   // 그림 칸 자체 크기도(창 크기는 그대로인데 안쪽 칸이 커지면 다시 그리지 않아 늘어나 보였음, 2026-11-18)
     setMin(false); raiseWin(ov); setFocus(null); syncBig(); showRegion(); onBig?.(ov.querySelector('[data-big-prog]'));
     flyWin(ov, anchor(), false);   // ④ 칩에서 펼쳐짐
   }
@@ -1099,7 +1209,8 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     b.onclick = () => onPreview?.(b.dataset.k);
   };
   const syncBig = () => {
-    if (!big) return;
+    if (!big || big.el.hidden) return;
+    big.el.querySelector('[data-big-lit]').disabled = !big.lit && !(VIEW.map?.shape && VIEW.map.lumMax > 0);
     syncQ(big.el.querySelector('[data-big-q]'), big.el.querySelector('[data-big-resbox]'), last?.observe ?? {});
     resInputs(big.el.querySelector('[data-big-resS]'), big.el.querySelector('[data-big-resW]'), last?.observe, last?.snap?.G ?? null, !!last?.snap?.stats?.preview);
     const su = big.el.querySelector('[data-big-sum]'), st0 = last?.snap?.stats, O = last?.observe, u = (t, v, g) => `<b class="${!st0?.preview && Number.isFinite(v) && Number.isFinite(g) ? (v + 1e-9 >= g ? 'ok' : 'bad') : ''}">${t} ${fmtJudge(v)}</b>`;
@@ -1142,7 +1253,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     for (const k of ['mapsub', 'wsub']) q(k).title = '';
     for (const k of ['avgg', 'ulg', 'uwg']) resetGauge(q(k));
     q('avgg').hidden = true;
-    q('lowPoint').hidden = true; q('lit').disabled = true;
+    q('lit').disabled = true;
     q('msg').hidden = false; q('msg').textContent = message || DEFAULT_GUIDE;
     q('verdict').textContent = ''; q('verdict').className = 'm3-verdict'; vCls = ''; q('next').hidden = true;
     modeSync(modeBand(null)); q('pv').hidden = true; kpiTip();
@@ -1159,27 +1270,19 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     for (const k of Object.keys(RATIO)) sizeCanvas(q(k), RATIO[k]);
     const dpr = dprNow();
     resInputs(q('resS'), q('resW'), observe, G, !!st.preview);   // 해상도 직접 입력(2026-11-26 사용자) — 관측면 상세 탭과 같은 값
-    const VG = mapViewG(fullG(G)); q('mapsub').title = `관측면 펼침 · s 0–${G.L.toFixed(0)} mm × w ${VG.w0.toFixed(1)}–${(VG.w0 + VG.nw * VG.cell).toFixed(1)} mm · 칸 사이는 이어 칠함 · 클릭 = 그 점 기준 1D 곡선`;
+    const VG = mapViewG(fullG(G)); q('mapsub').title = `빨간 고리 = 최고점 · 파란 점 = 최저점\n관측면 펼침 · s 0–${G.L.toFixed(0)} mm × w ${VG.w0.toFixed(1)}–${(VG.w0 + VG.nw * VG.cell).toFixed(1)} mm · 칸 사이는 이어 칠함 · 클릭 = 그 점 기준 1D 곡선`;
     const pm = finiteMax(st.profile), leds = args.leds ?? [];
     // 지정 점 → 칸 (화질·관측면이 바뀌어 밖이면 해제)
     const pi = pin ? Math.floor(pin.s / G.ds) : -1, pj = pin ? Math.floor((pin.w - G.w0) / G.cell) : -1;
     if (pin && !(pi >= 0 && pi < G.ns && pj >= 0 && pj < G.nw)) pin = null;
     const FG = fullG(G), mapF = st.mapAll ?? st.map, pp = pin ? pointProfiles(FG, mapF, pi, pj) : null, ring = G.closed ? '원주' : '길이', rad = G.closed ? '반경(폭)' : '폭';
-    { const k = JSON.stringify([observe?.faces ?? null, observe?.dir ?? null]); if (k !== oKey) { if (oKey != null && !orientIsId(orient)) { orient = ORIENT0; syncOrient(); } oKey = k; } }
+    { const k = JSON.stringify([observe?.faces ?? null, observe?.dir ?? null]); if (k !== oKey) { if (oKey != null) { orient = ORIENT0; resetPan(); } oKey = k; } }
     const rev = orientRev(args.shape ?? null, orient);   // 펼친 2D·1D·CSV 가 따라갈 길이·폭 방향
     tipWinS = G?.winS ?? null; VIEW.map = { G: FG, map: mapF, draw: smoothMap(FG, mapF, leds.map((p) => p.s)), leds, pin, smooth: true, shape: orientedShape(args.shape ?? null), rev, showMax: showMax(st) };
     { const ph = snap.photometry, real = ph?.lum != null && Number.isFinite(ph.lum), avg = real ? ph.lum : lumFor(ph, ASSUMED_FLUX); let mx = 0; for (let k = 0; k < mapF.length; k++) if (FG.valid[k] && mapF[k] > mx) mx = mapF[k];
       VIEW.map.meanFrac = mapMeanFrac(G, st.map, mx); VIEW.map.lumMax = avg > 0 && VIEW.map.meanFrac > 0 ? avg / VIEW.map.meanFrac : null; VIEW.map.lumAssumed = !real; }   // 2D 휘도 눈금(2026-11-24) — 최대 칸 휘도
     { const k = JSON.stringify([observe?.faces ?? null, observe?.dir ?? null]); if (k !== regKey) { if (regKey != null) { region = null; if (big) big.cvs.map._view = null; } regKey = k; } }
     q('lit').disabled = !lit && !(VIEW.map.shape && VIEW.map.lumMax > 0);
-    const low = q('lowPoint'), deficits = [];
-    if (snap.state === 'done' && st.Ulen < observe.targetLen && st.profile?.length) {
-      let ix = -1;
-      st.profile.forEach((v, i) => { if (Number.isFinite(v) && (ix < 0 || v < st.profile[ix])) ix = i; });
-      if (ix >= 0) deficits.push(`길이 ${((ix + 0.5) * G.L / st.profile.length).toFixed(1)} mm 부근 최저 · ${((observe.targetLen - st.Ulen) * 100).toFixed(1)}%p 부족`);
-    }
-    if (snap.state === 'done' && Number.isFinite(st.Uwid) && st.Uwid < observe.targetWid) deficits.push(`폭 ${((observe.targetWid - st.Uwid) * 100).toFixed(1)}%p 부족`);
-    low.hidden = !deficits.length; low.textContent = deficits.join(' / ');
     showRegion(snap, observe);
     VIEW.prof = plotView([{ ys: Array.from(st.profile, (v) => v / pm), color: '#1f6fd1', name: '폭 평균', band: st.relNoise ?? 0 }, ...(pp ? [{ ys: Array.from(pp.along), color: PIN_COLOR, name: `지정 점 w=${pin.w.toFixed(1)}` }] : [])], observe.targetLen, { x0: 0, x1: G.L, xl: 's (mm)', leds: leds.map((p) => p.s), ledsOrig: (args.ledsOrig ?? []).map((p) => p.s), rev: rev.s });
     q('psub').title = `${pin ? `폭 평균 + 지정 점(주황, ${ring} 방향) · 같은 점 다시 클릭 또는 바깥 클릭 = 해제` : '폭 평균 · 2D 클릭 = 그 점 기준 곡선 추가'} · 옅은 띠 = 계산 노이즈 범위 · 빨간 점선 = 목표 하한 · 곡선은 노이즈만 살짝 다듬어 그림(LED 리플 높이 유지) · 최저점·마우스 값·CSV·판정 = 원자료`;
@@ -1202,6 +1305,13 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
       gauge('uw', st.Uwid, observe.targetWid, st.seWid, st.relNoise, !!st.preview);
       q('wsub').title = `최저 창 s = ${st.sWorst.toFixed(1)} mm${pp ? ` · 지정 점 s = ${pin.s.toFixed(1)} mm(주황, ${rad} 방향)` : ''}`;
     }
+    // 상단 두 수치의 목표 도달 색만 통일한다. 오차 범위와 전체 판정은 유지한다.
+    if (['running', 'starting', 'pending'].includes(snap.state)) {
+      if (Number.isFinite(st.Ulen)) q('ul').classList.add('calculating');
+      if (st.win && Number.isFinite(st.Uwid)) q('uw').classList.add('calculating');
+    } else if (bothUniformitiesMet(st, observe, snap.state)) {
+      for (const key of ['ul', 'uw']) if (q(key).classList.contains('near')) q(key).classList.add('met');
+    }
     { const V = overallVerdict(st, observe, last?.snap?.state === 'running'); q('verdict').textContent = V.text; q('verdict').className = `m3-verdict ${V.cls}`; vCls = V.cls; syncNext(); }   // 요약 카드 종합 판정(길이·폭 judgeText 그대로)
     const lc = lumCard(st, snap.photometry, observe.targetLum, LUM_UNIT, VIEW.map?.meanFrac); { const t = LUM_UNIT === 'pct' ? '광량' : '휘도'; q('avgl').dataset.short = t; q('avgl').textContent = `평균 ${t}`; }
     renderLumValue(q('avg'), q('avgs'), lc);
@@ -1220,10 +1330,14 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
   }
   if (typeof ResizeObserver !== 'undefined') {
     let w0 = 0;
-    const ro = new ResizeObserver(() => { const c = q('map'), w = c.clientWidth ? `${c.clientWidth}x${c.clientHeight}` : 0; if (w && w !== w0) { w0 = w; if (last) update(last); } }); ro.observe(el); sig.addEventListener('abort', () => ro.disconnect());   // 폭·높이(아래 칸 높이 조절) 바뀌면 다시 그림
+    // 화질 메뉴가 열린 상태에서 패널 폭이 바뀌면 버튼 위치를 따라간다.
+    const placeTools = wireQualityMenu(q('more'), el.querySelector('#m3-map-tools'));
+    const ro = new ResizeObserver(() => { placeTools(); const c = q('map'), w = c.clientWidth ? `${c.clientWidth}x${c.clientHeight}` : 0; if (w && w !== w0) { w0 = w; if (last) update(last); } }); ro.observe(el);
+    ro.observe(q('resbox'));
+    sig.addEventListener('abort', () => ro.disconnect());   // 폭·높이(아래 칸 높이 조절) 바뀌면 다시 그림
   }
   clear();
   // 기구 최적화 진행률(null = 안 돎) — 판정 옆 단추 글만 고침(그래프는 다시 안 그림)
   const setOptRun = (f) => { const v = Number.isFinite(f) ? Math.round(f * 1000) / 1000 : null; if (v === optFrac) return; optFrac = v; syncNext(); };
-  return { update, closeBig, setOptRun, toggleBig: () => (big ? closeBig(true) : openBig()) };
+  return { update, closeBig, hideBig, setOptRun, toggleBig: () => (big && !big.el.hidden ? closeBig(true) : openBig()) };
 }

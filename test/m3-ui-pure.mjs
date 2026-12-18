@@ -27,7 +27,7 @@ const card = (o) => autoCardHtml(o) + ['milky', 'leds', 'shape', 'housing', 'hei
 { const N = treeNodes(M, { node: 'part:0', line: { kind: 'line', closed: false, length: 116, width: 16 } });
   ok(N.map((n) => n.id).join() === 'obs,parts,part:0,part:1,light,leds', `트리 노드(관측면 맨 위): ${N.map((n) => n.id).join()}`);
   const obsN = N.shift();
-  ok(N[1].badge === 'Milky 3.000' && N[1].sel && N[1].child && N[2].badge.startsWith('불투명') && N[3].badge === '직접 배치' && N[4].label === 'LED ×10' && N[4].badge === '균등'
+  ok(N[1].badge === 'Milky 3.00' && N[1].sel && N[1].child && N[2].badge.startsWith('불투명') && N[3].badge === '직접 배치' && N[4].label === 'LED ×10' && N[4].badge === '균등'
     && obsN.badge === '116×16 mm', `배지: ${N.map((n) => n.badge).join(' | ')}`); }
 { const N = treeNodes({ ...M, light: defaultLight() }, { node: null, line: null });
   ok(!N.some((n) => n.id === 'leds') && /인식 중$/.test(N.find((n) => n.id === 'obs').badge) && N.find((n) => n.id === 'light').badge === '지정 안 함', '광원 없음 → LED 노드 없음, 라인 인식 중');
@@ -218,8 +218,8 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
   ok(a.label === 'LED ×6' && a.badge === '자동 6개 피치 15' && b.badge === '자동 4개 균등' && c.label === 'LED ×3' && c.badge === '배치 편집', `배지: ${a.label} ${a.badge} / ${b.badge} / ${c.label} ${c.badge}`);
   const ln = { length: 100, closed: false, width: 6 };
   const h0 = stepLayoutRowHtml(st, ln, 2), h1 = stepLayoutRowHtml({ ...st, virtual: { positions: [] } }, ln), h2 = stepLayoutRowHtml({ ...st, emitters: [] }, ln), h3 = stepLayoutRowHtml(st, null);
-  ok(h0.includes('LED 2개 · STEP 원래 배치') && /data-lp-edit="add">\+ LED 추가/.test(h0) && /data-lp-edit="align"/.test(h0) && !/data-lp-edit="orig"/.test(h0), '배치 행: 원래 = 추가·같은 간격 · 원래대로 없음');
-  ok(h1.includes('STEP 에서 편집한 배치') && /data-lp-edit="orig">STEP 원래대로/.test(h1), '배치 행: 편집 → STEP 원래대로');
+  ok(h0.includes('LED 2개 · STEP 원래 배치') && /data-lp-edit="add" title="가장 넓은 빈자리에 추가합니다">\+ LED 추가/.test(h0) && /data-lp-edit="align"/.test(h0) && !/data-lp-edit="orig"/.test(h0), '배치 행: 원래 = 추가·같은 간격 · 원래대로 없음');
+  ok(h1.includes('STEP 에서 편집한 배치') && /data-lp-edit="orig">도면 배치 복원/.test(h1), '편집한 LED 배치를 도면 배치로 복원');
   ok(/data-lp-edit="add" disabled title="LED 발광면을 먼저 지정하세요"/.test(h2) && /data-lp-edit="add" disabled title="관측면을 먼저/.test(h3), '발광면·라인 없으면 편집 비활성 + 이유');
   ok(/data-lp-edit="add" disabled/.test(stepLayoutRowHtml({ ...st, emitters: [{ part: 3 }] }, ln)) && /data-lp-edit="add" disabled/.test(stepLayoutRowHtml({ ...st, emitters: [{ part: 1, needsCheck: true }] }, ln)), '편집 활성 = 엔진 기준 규칙(제외·확인 필요 발광점만 → 비활성)');
   ok(stepLayoutRowHtml({ ...st, virtual: { count: 6, pitch: 15 } }, ln).includes('기구 최적화 배치 6개 피치 15mm'), '배치 행: 기구 최적화 균등 배치 표시');
@@ -505,7 +505,7 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
 { // Milky 표 적용 단추 값 = 표 값 그대로(1.525 가 1.52 로 반올림되면 줄을 못 찾았음)
   const { milkyTableHtml } = await import('../src/ui/m3/autodesign-panel.js');
   const h = milkyTableHtml([{ milky: 1.025, Ulen: 0.7, Uwid: 0.8, eff: 0.2 }, { milky: 1.525, Ulen: 0.7, Uwid: 0.8, eff: 0.2 }, { milky: 2.5, Ulen: 0.7, Uwid: 0.8, eff: 0.2 }], 2.5, {});
-  ok(h.includes('data-v="1.525"') && h.includes('data-v="1.025"'), '버튼 값이 표 값과 정확히 같음');
+  ok(h.includes('<td>1.53</td>') && h.includes('<td>1.03</td>') && h.includes('data-v="1.525"') && h.includes('data-v="1.025"'), '버튼 값이 표 값과 정확히 같음');
 }
 
 { // 상세 검토 = 의미 있는 후보만(2026-12-15 사용자) — 1%p 이상 좋아진 후보와 ★, 나머지는 접어 둠
@@ -550,11 +550,11 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
   const { STAGES, monitorHtml, applyProgress } = await import('../src/ui/m3/opt-dash.js');
   const T = () => ({ status: 'wait', frac: 0, evals: [], text: '' }), mk = () => ({ tiles: Object.fromEntries(STAGES.map(([k]) => [k, T()])), seq: [], tgLen: 0.8, tgWid: 0.8, cur: null, note: '', before: { Ulen: 0.7, Uwid: 0.7, eff: 0.66 } });
   const S = mk(); applyProgress(S, 'ledsRef', 0.4, '위치 계산용 기준 Milky 찾기 (Milky 1.5)');
-  const chip = (h) => h.match(/<b>기준 Milky<\/b><span>([^<]*)<\/span>/)?.[1];
+  const chip = (h) => h.match(/<b>기준 Milky<\/b>.*?class="om-sv"[^>]*>([^<]*)<\/span>/)?.[1];
   ok(S.refFrac === 0.4 && S.tiles.position.status === 'wait' && chip(monitorHtml(S, 5)) === '40.0%' && /위치 계산용 기준 Milky/.test(monitorHtml(S, 5)), `기준 Milky 찾기 = 진행 줄 따로 칸(① 위치는 대기): ${chip(monitorHtml(S, 5))}`);
   ok(/<b>현재안<\/b><span>✓<\/span>/.test(monitorHtml(S, 5)), '다음 단계로 넘어가면 현재안 = 완료(후보가 아직 없어도)');
   applyProgress(S, 'leds', 0, 'LED 후보 위치 추적');
-  ok(chip(monitorHtml(S, 5)) === '✓' && !chip(monitorHtml(mk(), 5)), '위치 계산이 시작되면 기준 Milky = 완료 · 그 단계가 없으면 칸 없음');
+  ok(chip(monitorHtml(S, 5)) === '완료' && !chip(monitorHtml(mk(), 5)), '위치 계산이 시작되면 기준 Milky = 완료 · 그 단계가 없으면 칸 없음');
   const E = mk(); E.seq = [{ k: 'milky', label: 'Milky 2', Ulen: 0.85, Uwid: 0.84, eff: 0.6 }];
   const eh = monitorHtml(E, 5), effTxt = eh.match(/<span class="om-ue" title="([^"]*)">효율 ([^<]*)</)?.slice(1).reverse();   // 2026-11-17: 그래프 제목 줄 · 시작→변화 = 마우스
   ok(effTxt?.[0] === '≈60.0%' && /시작 66\.0%/.test(effTxt[1]) && /▼6\.0%p/.test(effTxt[1]), `진행 중 광 효율 = 지금까지 최고안의 대략값: ${effTxt?.[0]} ${effTxt?.[1]}`);
@@ -600,8 +600,8 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
 }
 { // 2D 최저 위치 점: 그림 크기에 맞춤, 2~5 px
   const { minDotR, MIN_COLOR, MAX_COLOR, showMax } = await import('../src/ui/m3/results-panel.js');
-  ok(MAX_COLOR === MIN_COLOR && showMax({ relNoise: 0.02 }) && !showMax({ relNoise: 0.08 }) && !showMax(null) && !showMax({ empty: true, relNoise: 0.01 }), '최고점 = 빨간 고리(최저점과 같은 색, 2026-11-17) · 노이즈 5% 넘으면 숨김');
-  ok(minDotR(40, 30) === 1.5 && minDotR(100, 100) === 2 && minDotR(800, 400) === 3.5 && minDotR(800, 400, 2) === 7 && MIN_COLOR === '#e5484d', `최저 점 = 더 작은 빨간 점(2026-11-17 사용자): ${minDotR(40, 30)} ${minDotR(100, 100)} ${minDotR(800, 400)} ${MIN_COLOR}`);
+  ok(MAX_COLOR === '#e5484d' && showMax({ relNoise: 0.02 }) && !showMax({ relNoise: 0.08 }) && !showMax(null) && !showMax({ empty: true, relNoise: 0.01 }), '최고점 = 빨간 고리 · 노이즈 5% 넘으면 숨김');
+  ok(minDotR(40, 30) === 1.5 && minDotR(100, 100) === 2 && minDotR(800, 400) === 3.5 && minDotR(800, 400, 2) === 7 && MIN_COLOR === '#1769ff', `최저점 = 파란 점: ${minDotR(40, 30)} ${minDotR(100, 100)} ${minDotR(800, 400)} ${MIN_COLOR}`);
 }
 { // 광원·LED 우클릭 메뉴
   const { treeCtxItems } = await import('../src/ui/m3/feature-tree.js');
@@ -662,8 +662,8 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
   const tiles = Object.fromEntries(STAGES.map(([k]) => [k, { status: 'off', evals: [] }])); tiles.milky = { status: 'run', frac: 0.4, evals: [] }; tiles.shape = { status: 'done', frac: 1, evals: [] };
   const h = factorBoardHtml({ tgLen: 0.8, tgWid: 0.8, tiles }, { locked: { position: {} }, on: {} }, (k) => ({ on: k === 'shape', box: `<input type="checkbox" data-ad="${k}">`, opt: '', why: '' }));
   ok((h.match(/class="fb-card[ "]/g) ?? []).length === 3 && (h.match(/class="fb-head"/g) ?? []).length === 3 && h.includes('st-lock') && h.includes('st-run') && h.includes('st-done') && h.indexOf('fb-head') < h.indexOf('fb-in') && (h.match(/class="fb-sw"/g) ?? []).length === 2, '세 항목 같은 상자 · 상태 표시');
-  const m = monitorHtml({ tgLen: 0.8, tgWid: 0.8, seq: [], before: {}, tiles, curFrac: 0.37 }, 3); ok(m.includes('<b>현재안</b><span>37%</span>'), '현재안 계산 %');
-  const v = monitorHtml({ tgLen: 0.8, tgWid: 0.8, seq: [{ k: 'milky', Ulen: 0.7, Uwid: 0.7 }], before: {}, tiles, verFrac: 0.5 }, 3); ok(v.includes('<b>검증</b><span>50.0%</span>'), '검증 %');
+  const m = monitorHtml({ tgLen: 0.8, tgWid: 0.8, seq: [], before: {}, tiles, curFrac: 0.37 }, 3); ok(m.includes('<b>현재안</b><span></span></div><span class="om-sv" title="37.0%">37.0%</span>'), '현재안 계산 %');
+  const v = monitorHtml({ tgLen: 0.8, tgWid: 0.8, seq: [{ k: 'milky', Ulen: 0.7, Uwid: 0.7 }], before: {}, tiles, verFrac: 0.5 }, 3); ok(v.includes('<b>검증</b><span></span></div><span class="om-sv" title="50.0%">50.0%</span>'), '검증 %');
 }
 { // 추적 중 진행 알림
   const R = (await import('../src/ui/m3/autodesign-run.js')).createAdRunner({ ports: [{ send: async (m) => (m.type === 'scene' ? { ready: true } : { acc: new Float64Array(4).fill(1), cnt: new Uint32Array(4), ledger: { emitted: 1, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 }, ms: 1 }) }] }); const seen = []; await R.trace({ sceneKey: 'pg', scene: { G: { ns: 2, nw: 2 } } }, { N: 40000, chunkN: 10000, batches: 2, onProgress: (f) => seen.push(f) });
@@ -683,7 +683,7 @@ done();
   const ok5 = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) process.exitCode = 1; };
   const base = { unchanged: true, feasible: true, cur: { Ulen: 0.83, Uwid: 0.8 }, best: { Ulen: 0.83, Uwid: 0.8 }, targets: { len: 0.8, wid: 0.8 } };
   const a = resultLineHtml({ ...base, alt: { design: { milky: 2.47 }, milky: 2.47, Ulen: 0.84, Uwid: 0.8 } }), b = resultLineHtml(base);
-  ok5(!a.includes('data-ad="apply"') && a.includes('data-ad="applyAlt"') && a.includes('후보로 바꾸기 (Milky 2.470)<') && a.includes('84.0%') && a.includes('유지를 추천') && !b.includes('applyAlt'), '현재안 유지 + 찾은 후보 → 단추는 [후보로 바꾸기] 하나 · 이유 한 줄'); }
+  ok5(!a.includes('data-ad="apply"') && a.includes('data-ad="applyAlt"') && a.includes('후보로 바꾸기 (Milky 2.47)<') && a.includes('84.0%') && a.includes('유지를 추천') && !b.includes('applyAlt'), '현재안 유지 + 찾은 후보 → 단추는 [후보로 바꾸기] 하나 · 이유 한 줄'); }
 { const { etaText } = await import('../src/ui/m3/opt-dash.js');
   const H = [{ ph: 1e6, t: 0, noise: 0.1 }, { ph: 2e6, t: 5000, noise: 0.07 }, { ph: 3e6, t: 10000, noise: 0.0577 }];
   const e = etaText(H, 0.02);
@@ -843,10 +843,10 @@ done();
     { stage: 'milky', phase: 'coarse', rows: [row(1, 0.6, 0.6, 0.11), row(3, 0.75, 0.7, 0.08), row(5, 0.8, 0.79, 0.05, false)] }, { stage: 'milky', phase: 'peak', precise: true, rows: [row(3, 0.78, 0.74, 0.081), row(3.5, 0.81, 0.8, 0.07)] }];
   const T = milkyTable(steps), h = milkyTableHtml(T, 3.5, { len: 0.8, wid: 0.8 });
   const many = Array.from({ length: 80 }, (_, k) => row(+(0.25 + k * 0.025).toFixed(3), 0.5, 0.5, 0.1)), hm = milkyTableHtml(many, 1.425, {});
-  console.log((hm.match(/<tr/g) ?? []).length <= 14 && hm.includes('1.425 <span') && T.map((r) => `${r.milky}:${r.Ulen}`).join() === '1:0.6,3:0.78,3.5:0.81' && h.includes('data-ad="applyMilky" data-v="1"') && /class="sel"[^]*3\.50/.test(h) && h.includes('8.1%') && milkyTable([{ stage: 'shape' }]).length === 0 && milkyTable([...steps, { stage: 'guard' }]).length === 3
+  console.log((hm.match(/<tr/g) ?? []).length <= 14 && hm.includes('1.43 <span') && T.map((r) => `${r.milky}:${r.Ulen}`).join() === '1:0.6,3:0.78,3.5:0.81' && h.includes('data-ad="applyMilky" data-v="1"') && /class="sel"[^]*3\.50/.test(h) && h.includes('8.1%') && milkyTable([{ stage: 'shape' }]).length === 0 && milkyTable([...steps, { stage: 'guard' }]).length === 3
     ? 'PASS Milky 조정 표(마지막 Milky 단계만·정밀 값 우선·믿는 행·적용 단추)' : (process.exitCode = 1, `FAIL Milky 조정 표 ${JSON.stringify(T)} ${h}`)); }
 { const { shapeText } = await import('../src/ui/m3/autodesign-panel.js');
-  ok(shapeText({ dt: 0, h: 0, R: 3, e: 0, c: 0, kL: [0, -0.5, -1, -0.5, 0], gm: 0.3 }) === '길이 두께 곡선 −1.00~+0.00 mm · 그 부품 Milky 0.300', '쐐기와 함께 낮춘 부품 Milky 도 표시(2026-12-15)');
+  ok(shapeText({ dt: 0, h: 0, R: 3, e: 0, c: 0, kL: [0, -0.5, -1, -0.5, 0], gm: 0.3 }) === '길이 두께 곡선 −1.00~+0.00 mm · 그 부품 Milky 0.30', '쐐기와 함께 낮춘 부품 Milky 도 표시(2026-12-15)');
   const t = shapeText({ dt: 0, h: 0, e: 0, c: 0, kL: [0.6, -0.23, -0.14, -0.23, 0.6], kW: [0, 0, 0] });
   console.log(t === '길이 두께 곡선 −0.23~+0.60 mm' ? 'PASS 형상 문구: 길이 두께 곡선(제어점 최소~최대) · 0 곡선 생략' : (process.exitCode = 1, `FAIL 형상 문구 ${t}`)); }
 { const { resultLineHtml } = await import('../src/ui/m3/autodesign-panel.js');
@@ -1070,6 +1070,12 @@ done();
   okG(open.some((n) => n.id === 'leds') && !/LED ×/.test(open.find((n) => n.id === 'light').badge), '펼치면 LED 줄이 따로 보이고 배지엔 개수 없음');
   okG(tn(M, { node: 'leds', line: null }).some((n) => n.id === 'leds'), 'LED 를 고르면(3D·트리) 광원이 접혀 있어도 펼쳐 보임');
   const H = th(M, { node: null, line: null });
+  const part = { ...M.parts[0], role: 'part', material: { kind: 'opaque' }, reflMaterial: null, matAuto: false };
+  const design = { ...M, groups: [], parts: [{ ...part, name: 'Cap:1' }, { ...part, name: 'Cap:2', matAuto: true }] };
+  const shown = th(design, { node: 'part:0' });
+  okG(!/select-(auto|unset)/.test(shown) && shown.includes('data-tact="select-same"'), '트리에서는 같은 이름 선택만 유지');
+  okG(!th(design, { node: 'parts' }).includes('m3-part-select'), '소재 지정은 부품 속성의 두 탭에서만 제공');
+  okG(!th(design, { fold: { parts: true } }).includes('m3-part-select') && !hd(design).includes('data-tact'), '부품을 접으면 선택 메뉴도 숨김');
   okG(/m3-node[^"]* g0[^"]*"[^>]*data-node="obs"/.test(H) && /class="m3-gi[^"]*"/.test(H) && hd().includes('구성'), 'HTML: 묶음 줄(g0) · 아이콘 · 제목 구성');
 }
 { // 결과 요약 카드 종합 판정(2026-11-12 화면 다시 그리기 5단계) — judgeText 를 그대로 묶음(숫자·판정 규칙 안 바뀜)
@@ -1301,11 +1307,11 @@ done();
   setCtl(box, { run: true, runLabel: '▶ 최적화 시작' }, () => {});
   okI(box.btn.run.innerHTML === '▶<span class="m3-tx"> 최적화 시작</span>', `실행 단추도 아이콘 + 글씨: ${box.btn.run.innerHTML}`);
 }
-{ // 설계 인자 카드 머리: ⓘ 가 생겨 칸이 5개 — 진행 칩이 다음 줄 18px 칸으로 밀려 배경 밖으로 넘침(2026-11-13 사용자)
+{ // 설계 인자 머리의 체크, 이름, 도움말, 진행 칩을 같은 줄에 배치
   const css = (await import('node:fs')).readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   const g = css.match(/\.fb-head \{[^}]*grid-template-columns: ([^;]+);/)?.[1] ?? '';
-  const ok = g.trim().split(/\s+(?![^(]*\))/).length === 5 && /\.fb-head \.od-chip \{[^}]*grid-column: 5/.test(css);
-  console.log(`${ok ? 'PASS' : 'FAIL'} 카드 머리 칸 5개 · 진행 칩 = 같은 줄 오른쪽 끝 (${g})`); if (!ok) process.exitCode = 1;
+  const ok = g.trim().split(/\s+(?![^(]*\))/).length === 4 && /\.fb-head \.od-chip \{[^}]*grid-column: 4/.test(css);
+  console.log(`${ok ? 'PASS' : 'FAIL'} 카드 머리 칸 4개 · 진행 칩 = 같은 줄 오른쪽 끝 (${g})`); if (!ok) process.exitCode = 1;
 }
 { // 2026-11-15 사용자: 진행 줄 상자에 단계별 걸린 시간 · ① 위치 → ① 위치/개수 · 그래프에 '어떤 항목이 균일도를 올렸는지'(최고 갱신 표시 + 항목별 올린 폭)
   const { STAGES, applyProgress, pushEvals, monitorHtml, factorChartSvg, closePhase } = await import('../src/ui/m3/opt-dash.js');
@@ -1325,6 +1331,9 @@ done();
   say(/현재안<\/b><span>✓ <i class="om-tm"[^>]*>1:02<\/i>/.test(m) && /기준 Milky<\/b><span>✓ <i class="om-tm"[^>]*>0:38<\/i>/.test(m) && /① 위치\/개수<\/b><span>✓.*?<i class="om-tm"[^>]*>6:15<\/i>/.test(m) && /검증<\/b><span>[^<]*<i class="om-tm"[^>]*>1:20<\/i>/.test(m), '진행 줄 상자에 단계별 걸린 시간');
   closePhase(S, 700000); S.ended = true; S.endSec = 700;
   say(S.tm.verify === 180000 && /검증<\/b><span>✓ <i class="om-tm"[^>]*>3:00<\/i>/.test(monitorHtml(S, 700)), `끝나면 검증 시간 확정 (${S.tm.verify})`);
+  const doneHtml = monitorHtml({...S, final:{Ulen:.831, Uwid:.862}}, 700);
+  const rows = [...doneHtml.matchAll(/<span class="om-sv"[^>]*>([^<]*)<\/span>/g)].map(row=>row[1]);
+  say(rows[0]==='44.0% / 12.0%' && rows.at(-1)==='83.1% / 86.2%' && rows.includes('76.6% / 18.3%'), '진행 상자 둘째 줄에 현재안·후보·최종 길이와 폭 표시');
   const g = factorChartSvg(S, S.before, 700, 200);
   say((g.match(/class="od-up"/g) ?? []).length === 4, `최고가 갱신된 자리마다 표시 — 4개 (${(g.match(/class="od-up"/g) ?? []).length})`);
   say(/① 위치\/개수 · 폭 위치 −1 mm · 길이 60\.0% → 76\.6% · 폭 15\.0% → 18\.3%/.test(g), '표시에 마우스를 올리면 항목 · 바꾼 것 · 길이·폭 변화');
@@ -1562,14 +1571,20 @@ done();
   say(/\.m3-mon\s*\{[^}]*--m3-acc:\s*var\(--step-opt\)/.test(css) && /\.m3-big-in\s*\{[^}]*--m3-acc:\s*var\(--step-sim\)/.test(css), '② 창 안 강조색 = 창 색(탭 등)');
   say(/\.fb-card \.od-chip\.st-run\s*\{[^}]*background:\s*var\(--m3-acc/.test(css) && !/\.fb-card \.od-chip\.st-run\s*\{[^}]*#1f6fd1/.test(css), '② 계산 중 칩도 창 강조색');
   const dk = (sel) => css.split('}').some((r) => { const [h, b = ''] = r.split('{'); return h.trim().endsWith('[data-theme="dark"] ' + sel) && /background:\s*(var\(--m3-(panel|head)\)|color-mix\(in srgb, var\(--fb\) \d+%, var\(--m3-panel\)\))/.test(b); });
-  say(dk('.fb-card') && dk('.fb-card.fb-off') && dk('.fb-card.fb-on'), '③ 다크 테마 인자 카드(꺼짐·켜짐 포함) = 어두운 바탕');
+  say(dk('.fb-card') && dk('.fb-card .fb-head') && !/\.fb-card(?:\.fb-\w+)?\s*\{[^}]*background:[^;]*var\(--fb\b/.test(css), '인자 카드 본문은 공통 배경 유지');
+  const tints = [...css.matchAll(/\.fb-card\.fb-on \.fb-head\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--fb\) (\d+)%, var\(--m3-head\)\)/g)];
+  say(tints.length === 2 && tints.every(m => +m[1] > 0 && +m[1] <= 25), '두 테마 모두 선택한 인자 제목에만 옅은 색 적용');
 }
 { // 2026-11-18 사용자: 설계 인자 색 = 창 색(파랑·주황)·판정 색(초록·빨강)과 겹치지 않게 — ① 위치 청록 · ③ 형상 보라 · ② Milky 핑크(3D·메뉴의 Milky 부품 색)
   const say = (c, t) => { console.log(`${c ? 'PASS' : 'FAIL'} ${t}`); if (!c) process.exitCode = 1; };
   const fs = await import('fs'), od = fs.readFileSync('src/ui/m3/opt-dash.js', 'utf8'), ap = fs.readFileSync('src/ui/m3/autodesign-panel.js', 'utf8');
-  for (const [src, nm] of [[od, '최적화 카드·진행 그래프'], [ap, '결과 화면']]) {
-    say(src.includes("position: ") && src.includes("'#0d9488'") && src.includes("'#7c3aed'") && src.includes("'#db2777'") && !/#f59e0b|#a855f7|#3b82f6/i.test(src), `${nm} 인자 색 = 청록·보라·핑크`);
-  }
+  const { FB_COL } = await import('../src/ui/m3/opt-dash.js');
+  const colors = ['position','shape','milky'].map(k=>FB_COL[k]);
+  say(new Set(colors).size===3 && colors.every(hex=>{
+    // RGB 채널 차이로 원색 회귀 방지
+    const channels = hex.slice(1).match(/../g).map(x=>parseInt(x,16));
+    return Math.max(...channels)-Math.min(...channels)<=75;
+  }) && !od.includes('class="fb-dot"') && ['position','shape','milky'].every(k=>ap.includes('FB_COL.'+k)), '그래프와 결과의 저채도 인자 색 공유 · 카드 머리 색 점 제거');
 }
 { // 2026-11-18 사용자: 미리보기(광효율 1% 미만 · 칸 3 mm · 노이즈 2%) 결과는 합격/불합격 판정을 하지 않음
   const say = (c, t) => { console.log(`${c ? 'PASS' : 'FAIL'} ${t}`); if (!c) process.exitCode = 1; };
@@ -1667,8 +1682,16 @@ done();
   say(/class="m3-blkrow"/.test(rp) && /mountSplit\(\[q\('map'\)\.closest\('\.m3-blk'\), el\.querySelector\('\.m3-blkrow'\)\], \{ key: 'uds\.m3\.resSplit2', dir: 'col', min: 110, init: \[2, 1\]/.test(rp), '2D : 1D 줄 = 2 : 1');
   say(/mountSplit\(\[\.\.\.el\.querySelectorAll\('\.m3-blkrow > \.m3-blk'\)\], \{ key: 'uds\.m3\.resSplitH', dir: 'row'/.test(rp), '길이 1D | 폭 1D 좌우 나란히(폭 끌어 조절)');
   say(/if \(head\) head\.innerHTML = topHtml/.test(rp) && /el\.innerHTML = head \? blkHtml : topHtml \+ blkHtml/.test(rp), '판정·모드·카드 = head 칸(없으면 예전처럼 한 칸)');
+  say(!rp.includes('data-r="lowPoint"') && rp.includes('data-r="next"'), '결과판은 부족량 설명 줄 없이 다음 작업 버튼 유지');
+  const { mapToolsHtml } = await import('../src/ui/m3/results-panel.js');
+  for (const large of [false, true]) {
+    const bar = mapToolsHtml(large);
+    const order = large ? ['data-big-lit','data-big-eq','data-orient="rot"','data-big-pan','화질','data-big-pal','data-big-q','data-big-resbox','data-big-unit']
+      : ['data-r="lit"','data-r="mapEq"','data-orient="rot"','data-r="pan"','화질','data-r="pal"','data-r="quality"','data-r="resbox"'];
+    say(order.every((key, i) => bar.indexOf(key) > (i ? bar.indexOf(order[i-1]) : -1)), '2D 도구 순서와 화질 메뉴 ' + (large ? '④' : '메인'));
+  }
   say(/head\.onclick = el\.onclick/.test(rp), '보드 칸의 [다음 할 일] 단추도 동작');
-  say(/data-s="step">4<\/i>\$\{plots \? '시뮬레이션 결과' : '광분포 시뮬레이션'\}<span class="m3-ad-sp">/.test(od), '보드 제목 = 시뮬레이션 결과(보드 칸이 있을 때)');
+  say(/data-s="step">4<\/i>\$\{plots \? '광분포 시뮬레이션 결과' : '광분포 시뮬레이션'\}<span class="m3-ad-sp">/.test(od), '보드 제목 = 광분포 시뮬레이션 결과(보드 칸이 있을 때)');
   const pl = od.slice(od.indexOf('plots.innerHTML'), od.indexOf('plots.innerHTML') + 600);
   say(pl.length > 100 && /계산 추이/.test(pl) && /광경로/.test(pl) && /od-simplot/.test(pl) && !/<details/.test(pl), '계산 추이·광경로 = 늘 보임(접는 칸 아님)');
   say(/q\('avgs'\)\.classList\.toggle\('m3-unit', lc\.ratio == null\)/.test(rp) && /\.m3-reshead \.m3-sum-c > \.s\.m3-unit\s*\{\s*display:\s*none/.test(css), '보드: 광량 보조 줄은 밝기 목표가 있을 때만("최대 대비" 는 툴팁)');
@@ -1805,7 +1828,7 @@ done();
   const T = await import('../src/ui/m3/feature-tree.js'), MT = await import('../src/engine/mech3d/materials.js');
   const parts = [MT.setPartMaterialParam(MT.setPartMaterial(MT.defaultPart(0, '부품 1', 1), 'milky'), 'milky', 2), MT.setPartMaterial(MT.defaultPart(1, '부품 2', 1), 'clear'), MT.setPartMaterial(MT.defaultPart(2, '하우징', 1), 'clear')];
   const N = T.treeNodes({ ...M, parts }, { node: null, line: null }), b = (id) => N.find((n) => n.id === id);
-  say(b('part:0').label === '부품 1' && b('part:0').badge === 'Milky 2.000' && b('part:1').label === '부품 2' && b('part:1').badge === '투명 PC 89%' && b('part:2').badge === '투명 89%', `부품 줄 = 도면 이름 + 소재 배지(바꾼 이름은 그대로): ${N.map((n) => `${n.label}/${n.badge}`).join(' | ')}`);
+  say(b('part:0').label === '부품 1' && b('part:0').badge === 'Milky 2.00' && b('part:1').label === '부품 2' && b('part:1').badge === '투명 PC 89%' && b('part:2').badge === '투명 89%', `부품 줄 = 도면 이름 + 소재 배지(바꾼 이름은 그대로): ${N.map((n) => `${n.label}/${n.badge}`).join(' | ')}`);
   const h = T.treeHtml({ ...M, parts }, { node: null, line: null });
   say(!/m3-tree-tip/.test(h) && /우클릭 = 그룹/.test(h), '트리 머리 안내 = 툴팁만');
   const { readFileSync } = await import('node:fs'), rd = (q) => readFileSync(new URL(q, import.meta.url), 'utf8'), mp = rd('../src/ui/mech3d-panel.js'), lp = rd('../src/ui/mech3d-light-panel.js');
@@ -1965,8 +1988,8 @@ done();
   say(f2.items[0].v === '폭 양쪽 이동' && f2.off.join() === 'Milky,형상', `양쪽 이동 · 안 돌림 2개: ${f2.items[0].v} / ${f2.off}`);
   const cur = { count: 72, rows: 1, milky: 4, eff: 0.19 }, best = { count: 107, rows: 3, milky: 6.5, eff: 0.168, pitch: 6.3 };
   const pi = AP.partImpactText(cur, best);
-  say(pi === 'LED 72 → 321개 (×4.5) · LED PCB 새로 설계 · Milky 4.000 → 6.500', `부품 영향: ${pi}`);
-  say(AP.partImpactText({ count: 72, milky: 4 }, { count: 72, milky: 4 }) === '' && AP.partImpactText({ count: 72, milky: 4 }, { count: 72, milky: 5 }) === 'Milky 4.000 → 5.000', '바뀐 부품만');
+  say(pi === 'LED 72 → 321개 (×4.5) · LED PCB 새로 설계 · Milky 4.00 → 6.50', `부품 영향: ${pi}`);
+  say(AP.partImpactText({ count: 72, milky: 4 }, { count: 72, milky: 4 }) === '' && AP.partImpactText({ count: 72, milky: 4 }, { count: 72, milky: 5 }) === 'Milky 4.00 → 5.00', '바뀐 부품만');
   say(AP.brightText(cur, best) === '관측 광량 ×3.94' && AP.brightText({ count: 72 }, best) === '', `밝기 비 = 효율 × LED 수: ${AP.brightText(cur, best)}`);
   const sec = AP.mechSectionSvg(cur, best);
   say(/class="rs-sec"/.test(sec) && (sec.match(/class="rs-led"/g) ?? []).length === 4 && /1열 × 72/.test(sec) && /3열 × 107/.test(sec) && /Milky 6\.50/.test(sec), `기구 단면: LED 1 + 3 · 라벨: ${(sec.match(/class="rs-led"/g) ?? []).length}`);
@@ -2015,13 +2038,15 @@ done();
   say(a.value === 'mid' && !a.custom && /직접 입력/.test(a.label) && b.value === 'custom' && b.custom && b.label === '직접 2×1 mm' && c.custom && c.label === '직접 자동×0.5 mm', `드롭다운 값: ${a.value} / ${b.label} / ${c.label}`);
   const h = qualityOptsHtml();
   say(/value="low"/.test(h) && /value="high"/.test(h) && /value="custom"/.test(h), '드롭다운 = 저·중·고 + 직접 입력');
-  say(/data-r="resbox" hidden/.test(rp) && /data-big-resbox/.test(rp), '직접 입력 칸은 직접 입력을 고를 때만(작은 화면·큰 창 모두)');
+  const tools = (await import('../src/ui/m3/results-panel.js')).mapToolsHtml;
+  say(/data-r="resbox" hidden/.test(tools()) && /data-big-resbox hidden/.test(tools(true)), '직접 입력 칸은 직접 입력을 고를 때만(작은 화면·큰 창 모두)');
   say(/onQuality: \(v\) => A\.store\.update\('observe', \(m\) => \{ m\.observe\.quality = v; m\.observe\.cellS = null; m\.observe\.cellW = null; \}\)/.test(app), '프리셋 고르면 직접 해상도 지움'); }
 
 // 2D 단위(휘도 cd/m² · 100%) 고르기 = 큰 창(팝업)에만(2026-11-26 사용자) — 메인 2D 제목줄엔 없음, 기능은 그대로(기억값 공유)
 { const rp = (await import('node:fs')).readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8');
   const say = (c, m) => console.log(c ? `PASS ${m}` : (process.exitCode = 1, `FAIL ${m}`));
-  say(!/data-r="unit"/.test(rp) && /PAL_SELECT\('data-big-pal'\)\}<select data-big-unit/.test(rp) && /\[data-big-unit\]'\)\.onchange/.test(rp), '단위 고르기 = 큰 창 2D 그림의 색상 고르기 바로 옆'); }
+  const { mapToolsHtml } = await import('../src/ui/m3/results-panel.js');
+  say(!mapToolsHtml().includes('data-big-unit') && mapToolsHtml(true).includes('<select data-big-unit') && rp.includes("querySelector('[data-big-unit]').onchange"), '광량 단위는 큰 창의 화질 메뉴에서 변경'); }
 { // 광 효율 뜻(2026-11-30 사용자: 효율이 무엇 기준인지 설명) — 툴팁에 기준(관측면 빛 ÷ LED 방출, 확산면 = 모든 각도)
   const { readFileSync } = await import('node:fs'), rp = readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8');
   const t = rp.match(/data-u="eff"[^>]*title="([^"]*)"/)?.[1] ?? '';

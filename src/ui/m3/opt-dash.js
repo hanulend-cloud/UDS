@@ -1,4 +1,4 @@
-import { fmtJudge, fmtTg, fmtDp, flU, fmtChance, chanceGrade } from '../../engine/mech3d/tally.js';
+import { fmtJudge, fmtMilky, fmtTg, fmtDp, flU, fmtChance, chanceGrade } from '../../engine/mech3d/tally.js';
 import { fmtProg } from './progressive.js';
 import { judgeStats, uVerdict } from '../../engine/mech3d/tally.js';
 // 아래 칸 대시보드 — ① 기구 최적화 진행(6 항목 타일) ② 시뮬레이션 진행현황(수렴 그래프).
@@ -59,7 +59,7 @@ export function evalSparkSvg(evals, tgLen, tgWid, bestIdx = -1, w = 220, h = 70)
 // 설계 인자 현황판(순수, 왼쪽 창 맨 아래) — S = 최적화 상태(null = 실행 전), nw = 지금 설계 { milky, milkyCap, leds, shape, on:{milky,position,shape}, Ulen, Uwid, tgLen, tgWid }
 // 그래프 1개에 인자 3개: 시험 순서대로 후보의 길이 균일도(실선)·폭 균일도(점선)를 인자 색으로 · 목표선(빨강) · 지금 설계(회색) · 최고 후보(노란 원)
 // 아래 인자별 한 줄(상태 · 지금 → 최고). 그래프는 .fb-plot 자리의 실제 크기로 factorChartSvg 가 그림(스크롤 없이 칸에 맞춤)
-const FB_COL = { milky: '#db2777', position: '#0d9488', shape: '#7c3aed', housing: '#10b981' };
+export const FB_COL = { milky: '#a26b7c', position: '#438180', shape: '#7c72a3', housing: '#54856b' };
 // cfg(k) → { on, box(체크 상자), opt(설정 html), why } — 줄 앞에서 바로 켜고 끔(2026-10-29, 최적화 타일에서 옮김). 없으면 표시만
 // 중지 — 돌던 항목은 '중지됨'(진행 % 가 남아 아직 도는 것처럼 보이지 않게, 2026-11-12)
 // 계산 실패(예외) — 멈춤으로 두고 이유를 남김(전에는 '진행 중' 으로 남아 시간이 계속 올라갔음, 2026-11-16)
@@ -81,7 +81,7 @@ export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
   const P = S?.seq?.length ? bestPath(S, S.before ?? {}) : null;
   const row = (k, name, nowTxt) => {
     // 고정 = 적용까지 마친 항목 — 다음 실행에서 건드리지 않음. [다시 최적화] = 고정 풀고 다시 체크
-    const dot = `<i class="fb-dot" style="background:${FB_COL[k]}"></i>`, head = (lead, chipC, chipT) => `<div class="fb-head">${lead}${dot}<b class="fb-name">${name}</b>${FB_DESC[k] ? `<span class="fb-i" title="${FB_DESC[k]}">ⓘ</span>` : ''}${chipT ? `<span class="od-chip ${chipC}">${chipT}</span>` : ''}</div>`;   // 한 줄 설명 = ⓘ 에 마우스(2026-11-12 사용자: 회색 글이 많아 정신없음)
+    const head = (lead, chipC, chipT) => `<div class="fb-head">${lead}<b class="fb-name">${name}</b>${FB_DESC[k] ? `<span class="fb-i" title="${FB_DESC[k]}">ⓘ</span>` : ''}${chipT ? `<span class="od-chip ${chipC}">${chipT}</span>` : ''}</div>`;   // 한 줄 설명 = ⓘ 에 마우스(2026-11-12 사용자: 회색 글이 많아 정신없음)
     const tb = keyTableHtml(S?.tiles?.[k], tl, tw, k, P && bigChg(P, k) ? k : ''), nEv = (S?.tiles?.[k]?.evals ?? []).length;   // 항목 상세 검토 = 상자 바로 아래 펼치는 표(2026-11-17 사용자)
     const det = tb ? `<details class="fb-det" data-keep="det-${k}"><summary>상세 검토 <span class="mut">후보 ${nEv}개</span>${S?.selected?.[k] ? ` · 최종안 ${esc(S.selected[k])}` : ''}${P && bigChg(P, k) ? `<span class="fb-gx" data-ev="${k}" title="${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')} — 그래프의 ${noOf(k)} = 이 안(아래 표의 ★ 줄)">탐색 최고 ${bdg(k)}${P.gain[k] ? `길이 ${dp(P.gain[k][0])} · 폭 ${dp(P.gain[k][1])}%p ` : ''}<span class="mut">${esc(stageBest(S.tiles[k], tl, tw)?.label ?? '')}</span></span>` : ''}</summary>${tb}</details>` : '';
     const R = res?.(k);   // 결과 화면(2026-11-08) — 같은 자리 상자에 이전 → 이후 · 효과(설정·진행·결과에서 인자 위치가 그대로)
@@ -97,7 +97,7 @@ export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
     return `<div class="fb-card${on ? ' fb-on' : ' fb-off'}${t?.status === 'run' ? ' fb-run' : ''}" style="--fb:${FB_COL[k]}" title="${esc(txt)}">${head(box, chipC, chipT)}<div class="fb-in"><div class="fb-val"><span class="mut">지금</span> ${esc(nowTxt)}</div>${c?.opt ? `<div class="fb-opt">${c.opt}</div>` : ''}</div>${det}</div>`;
   };
   // 그래프는 오른쪽 모니터로(2026-10-30) — 여기는 입력(체크·옵션)과 상태만
-  const nowOf = { position: nw.leds ?? '–', housing: nw.housing ?? '–', shape: nw.shape ?? '원래 형상', milky: Number.isFinite(nw.milky) ? `Milky ${nw.milky.toFixed(3)}` : '확산 부품 없음' };
+  const nowOf = { position: nw.leds ?? '–', housing: nw.housing ?? '–', shape: nw.shape ?? '원래 형상', milky: Number.isFinite(nw.milky) ? `Milky ${fmtMilky(nw.milky)}` : '확산 부품 없음' };
   return `<div class="od-h" title="체크 = 이번에 최적화 · 🔒 = 적용해서 고정">설계 인자</div>
     <div class="fb-cards">${STAGES.map(([k, name]) => row(k, name, nowOf[k])).join('')}</div>
 `;
@@ -208,7 +208,7 @@ export function factorChartSvg(S, nw = {}, W = 240, H = 100) {
   return `<div class="od-sim2 one"><svg class="od-sim od-xy" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><title>시험한 후보 ${N}개 (가로 = 길이 균일도 · 세로 = 폭 균일도 · 오른쪽 위로 갈수록 좋음)${cutT}</title>${goal}${grid}${dots}${path}${upH}${badge}${mark}${final}${start}${legend}</svg></div>`;
 }
 // 최적화 타일 전후 사양표(순수) — b0 = 실행 전 사양(factorNow), best = 그 항목 최고 후보 { label, Ulen, Uwid }. 바뀐 칸 강조 · 목표 통과 ✓/✕
-const SPEC_NOW = { milky: (b) => (Number.isFinite(b.milky) ? `Milky ${b.milky.toFixed(3)}` : '–'), position: (b) => b.leds ?? '–', shape: (b) => b.shape ?? '원래 형상', housing: (b) => b.housing ?? '–' };
+const SPEC_NOW = { milky: (b) => (Number.isFinite(b.milky) ? `Milky ${fmtMilky(b.milky)}` : '–'), position: (b) => b.leds ?? '–', shape: (b) => b.shape ?? '원래 형상', housing: (b) => b.housing ?? '–' };
 export function beforeAfterHtml(k, b0, best, tl, tw, n = 0) {
   if (!best) return '<div class="mut od-tx">쓸 수 있는 후보 없음</div>';
   const pass = (v, t) => (Number.isFinite(v) && Number.isFinite(t) ? (v + 1e-9 >= t ? ' <b class="od-ok">✓</b>' : ' <b class="od-bad">✕</b>') : '');
@@ -243,21 +243,26 @@ export function monitorParts(S, sec = 0, { chart = true } = {}) {
   const tl = S.tgLen, tw = S.tgWid, ok = (e) => !e.vf && e.ok !== false && Number.isFinite(e.Ulen);   // 정밀 검증 점(vf)은 그래프에만 — 지표는 후보에서
   let best = null; for (const e of S.seq ?? []) if (ok(e) && (!best || scoreOf(e, tl, tw) > scoreOf(best, tl, tw))) best = e;
   const busy = S.ended == null && !S.stopped, fin0 = S.final;
-  const step = (cls, name, sub) => `<div class="om-st om-${cls}"><b>${name}</b><span>${sub}</span></div>`;
-  const uv = (e) => (e && Number.isFinite(e.Ulen) ? ` <i class="om-sv">${e.est ? '≈' : ''}${fmtJudge(e.Ulen)}/${fmtJudge(e.Uwid)}</i>` : '');   // 단계 최고(길이/폭) — 현황표 대신 상자 안에(2026-11-08)
+  // 첫 줄은 단계와 시간, 둘째 줄은 길이 / 폭 또는 계산 상태.
+  const step = (cls, name, phase, status, value) => {
+    const uv = Number.isFinite(value?.Ulen)
+      ? `${value.est ? '≈' : ''}${fmtJudge(value.Ulen)} / ${Number.isFinite(value.Uwid) ? fmtJudge(value.Uwid) : '–'}` : '';
+    const label = cls === 'done' ? '✓' : uv ? status : '';
+    return `<div class="om-st om-${cls}"><div class="om-caption"><b>${name}</b><span>${label}${phase ? tm(phase) : ''}</span></div><span class="om-sv" title="${uv ? '길이 / 폭 균일도' : status}">${uv || status || '–'}</span></div>`;
+  };
   const curDone = !busy || S.seq?.length || S.refFrac != null || S.cur || S.verFrac != null;   // 다음 단계로 넘어갔으면 완료(기준 Milky 찾기는 후보 수에 안 들어감)
   const tm = (p) => { const ms = (S.tm?.[p] ?? 0) + (S.ph === p && busy ? Math.max(0, S.t0 + sec * 1000 - S.phT) : 0); return ms >= 500 ? ` <i class="om-tm" title="이 단계에 걸린 시간">${fmtMs(ms)}</i>` : ''; };   // 단계별 걸린 시간(분:초)
-  const steps = [step(curDone ? 'done' : 'run', '현재안', (curDone ? '✓' : `${Math.round((S.curFrac ?? 0) * 100)}%`) + tm('current'))];
-  if (S.refFrac != null) steps.push(S.cur || !busy ? step('done', '기준 Milky', `✓${tm('ref')}`) : step('run', '기준 Milky', `${fmtProg(S.refFrac * 100)}%${tm('ref')}`));
+  const steps = [step(curDone ? 'done' : 'run', '현재안', 'current', curDone ? '완료' : fmtProg((S.curFrac ?? 0) * 100)+'%', S.before)];
+  if (S.refFrac != null) steps.push(S.cur || !busy ? step('done', '기준 Milky', 'ref', '완료') : step('run', '기준 Milky', 'ref', fmtProg(S.refFrac*100)+'%'));
   for (const [k, name] of STAGES) {
     const t = S.tiles[k];
-    if (S.locked?.[k] && t.status === 'off') steps.push(step('lock', name, '고정 ✓'));
-    else if (t.status === 'run') steps.push(step('run', name, `${fmtProg(t.frac * 100)}%${tm(k)}`));
-    else if (t.status === 'done') steps.push(step('done', name, `✓${uv(stageBest(t, tl, tw))}${tm(k)}`));
-    else if (t.status === 'wait') steps.push(step('wait', name, '대기'));
-    else if (t.status === 'stop') steps.push(step('wait', name, `${S.failed ? '실패' : '중지됨'}${tm(k)}`));
+    if (S.locked?.[k] && t.status === 'off') steps.push(step('lock', name, null, '고정 ✓'));
+    else if (t.status === 'run') steps.push(step('run', name, k, fmtProg(t.frac * 100)+'%', stageBest(t, tl, tw)));
+    else if (t.status === 'done') steps.push(step('done', name, k, '완료', stageBest(t, tl, tw)));
+    else if (t.status === 'wait') steps.push(step('wait', name, null, '대기'));
+    else if (t.status === 'stop') steps.push(step('wait', name, k, S.failed ? '실패' : '중지됨'));
   }
-  steps.push(S.ended != null ? step('done', '검증', `✓${tm('verify')}`) : busy && S.verFrac != null ? step('run', '검증', `${fmtProg(S.verFrac * 100)}%${tm('verify')}`) : step('wait', '검증', ''));
+  steps.push(S.ended != null ? step('done', '검증', 'verify', '완료', fin0) : busy && S.verFrac != null ? step('run', '검증', 'verify', fmtProg(S.verFrac*100)+'%') : step('wait', '검증', null, '대기'));
   const b0 = S.before ?? {};
   // 방금 시험한 후보(작은 글씨) — 큰 숫자는 시작값 포함 '지금까지 최고'라 흔들리지 않음(2026-11-12 평가)
   const lastE = busy ? [...(S.seq ?? [])].reverse().find(ok) : null;
@@ -614,7 +619,7 @@ export function createSimDash(el, { onCtl = null, bar = null, plots = null, path
     // 틀은 한 번만 만들고 칸마다 바뀐 것만 고침 — 계산 중 갱신이 잦아도 단추 클릭·접는 칸이 끊기지 않게
     if (bar && !el.querySelector('.od-simh')) {   // 상태줄 모드: 카드 = 제목 + 접는 칸
       let open = false; try { open = localStorage.getItem('uds.m3.simPlots') === '1'; } catch {}
-      el.innerHTML = `<div class="od-h od-simh"><i class="m3-fl" data-s="step">4</i>${plots ? '시뮬레이션 결과' : '광분포 시뮬레이션'}<span class="m3-ad-sp"></span><span class="mut od-simst" data-s="st"></span>${plots ? '<button type="button" data-s="detail" aria-expanded="false" aria-controls="m3-progress-info m3-insight">계산 상세</button>' : ''}</div>
+      el.innerHTML = `<div class="od-h od-simh"><i class="m3-fl" data-s="step">4</i>${plots ? '광분포 시뮬레이션 결과' : '광분포 시뮬레이션'}<span class="m3-ad-sp"></span><span class="mut od-simst" data-s="st"></span>${plots ? '<button type="button" data-s="detail" aria-expanded="false" aria-controls="m3-progress-info m3-insight">계산 상세</button>' : ''}</div>
         <div class="od-bar od-cardbar off" data-s="cbar" title="계산 오차가 목표에 닿으면 100%"><i></i></div>${plots ? `<div class="od-pline" id="m3-progress-info" data-s="pline"></div>
         <details class="od-diag" data-s="diag" hidden><summary data-s="diagh"></summary><div data-s="diagb"></div></details>` : `
         <details class="od-more od-plots"${open ? ' open' : ''}><summary title="계산 오차(목표 점선까지 내려가면 계산 끝) · 길이·폭 균일도가 광선 수에 따라 어떻게 변했는지">계산 추이</summary><div class="od-simbox"><div class="od-simplot" data-s="svg"></div></div></details>
@@ -641,7 +646,9 @@ export function createSimDash(el, { onCtl = null, bar = null, plots = null, path
         <details class="od-more"><summary><span data-s="sum">광경로</span></summary><div data-s="paths"></div></details>`;
     }
     const set = (k, html) => { const n = Q(`[data-s="${k}"]`); if (n && n.innerHTML !== html) n.innerHTML = html; };
-    set('st', esc(bar ? (plots ? simShortState(state, reason, stopped, busy) : cTxt) : sTxt));   // 보드 카드 = 상태만(진행 %·대칭은 아래 진행 한 줄·툴팁, 2026-11-23) · 그 밖 = 진행 % 포함
+    const complete = !busy && state === 'done' && ['converged', 'adopted', 'restored'].includes(reason);
+    const status = bar ? (plots ? simShortState(state, reason, stopped, busy) : cTxt) : sTxt;
+    set('st', (plots && complete ? '<b class="od-check" aria-hidden="true">✓</b> ' : '') + esc(status));   // 보드 카드 = 상태만(진행 %·대칭은 아래 진행 한 줄·툴팁, 2026-11-23) · 그 밖 = 진행 % 포함
     { const n = el.querySelector('[data-s="st"]'); if (n) n.title = [simStateText(state, reason, stopped, busy, err), symNote(sym)].filter(Boolean).join(' · '); }
     { const n = el.querySelector('[data-s="pline"]'); if (n) {   // 진행 한 줄 — 진행률 · 오차 → 목표 · 경과 · 남은 시간(2026-11-23 사용자)
       const t0 = H[0]?.t, now = state === 'running' ? performance.now() : last?.t, el2 = reason === 'restored' || !Number.isFinite(t0) ? NaN : (now - t0) / 1000;
@@ -649,7 +656,7 @@ export function createSimDash(el, { onCtl = null, bar = null, plots = null, path
       if (n.textContent !== t) n.textContent = t; n.title = [t, symNote(sym), row].filter(Boolean).join(' · '); } }
     { const cb = el.querySelector('[data-s="cbar"]'); if (cb) { cb.classList.toggle('off', !(state === 'running' || state === 'paused') || busy); cb.firstElementChild.style.width = `${pctT}%`; } }   // 좁은 칸에서 … 로 잘려도 전체 문구를 볼 수 있게
     el.classList.toggle('sim-done', state === 'done');
-    setStepMark(el.querySelector('[data-s="step"]'), 4, state === 'done');
+    if (!plots) setStepMark(el.querySelector('[data-s="step"]'), 4, state === 'done');
     setCtl((bar ?? el).querySelector('[data-sim-ctl]'), simCtl({ state, stopped }, busy), (k) => onCtl?.(k));
     if (bar) {
       const B = (k) => bar.querySelector(`[data-b="${k}"]`), bt = (k, t) => { const n = B(k); if (n && n.textContent !== t) n.textContent = t; };

@@ -2,6 +2,7 @@
 // 노드 id: 'parts' | 'part:i' | 'light' | 'leds' | 'obs' | 'contacts'. 클릭 → h.onNode(id)
 import { pcbAllOff, partNames, matLabel, isDefaultPartName } from '../../engine/mech3d/materials.js';
 import { PART_KINDS } from '../../engine/mech3d/materials.js';
+import { fmtMilky } from '../../engine/mech3d/tally.js';
 import { badgeStyle } from './part-look.js';
 
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -9,7 +10,7 @@ const LINE_KIND = { line: '직선', circle: '원', path: '곡선' };
 export function partBadge(p) {
   const m = p.material, lab = PART_KINDS[m?.kind]?.label ?? '?';
   if (p.role === 'pcb' && p.finish?.R != null) return `PCB 면 ${Math.round(p.finish.R * 100)}%`;
-  if (m.kind === 'milky') return +m.milky > 0 ? `${lab} ${Number(m.milky).toFixed(3)}` : `${lab} 0 · 투명`;   // Milky 0 = 확산 없음(투명)
+  if (m.kind === 'milky') return +m.milky > 0 ? `${lab} ${fmtMilky(+m.milky)}` : `${lab} 0 · 투명`;   // Milky 0 = 확산 없음(투명)
   if (m.kind === 'clear' || m.kind === 'whiteTrans') return `${lab} ${Math.round(m.T * 100)}%`;
   return p.finish?.R != null ? `${lab} ${Math.round(p.finish.R * 100)}%` : lab;
 }
@@ -17,7 +18,7 @@ export function partBadge(p) {
 export function partValue(p) {
   const m = p.material;
   if (p.role === 'pcb' && p.finish?.R != null) return `${Math.round(p.finish.R * 100)}%`;
-  if (m.kind === 'milky') return +m.milky > 0 ? Number(m.milky).toFixed(3) : '0 · 투명';
+  if (m.kind === 'milky') return +m.milky > 0 ? fmtMilky(+m.milky) : '0 · 투명';
   if (m.kind === 'clear' || m.kind === 'whiteTrans') return `${Math.round(m.T * 100)}%`;
   return p.finish?.R != null ? `${Math.round(p.finish.R * 100)}%` : '';
 }
@@ -238,17 +239,18 @@ export function matchingParts(M, S, mode) {
     return ok ? ['part:' + i] : [];
   });
 }
-export function treeHead(M, S) {   // 그룹 단추는 우클릭 메뉴로 옮김(2026-10-30)
-  const controls = [['unset', '미지정'], ['auto', '자동 소재'], ['same', '같은 이름']].map(([k, label]) => {
-    const n = matchingParts(M, S, k).length;
-    return n && (k !== 'same' || n > 1) ? `<button type="button" data-tact="select-${k}" title="해당 부품 모두 선택">${label} ${n}</button>` : '';
-  }).join('');
-  return '<div class="m3-h" title="클릭 = 속성 편집 · Ctrl+클릭 = 여러 개 · Shift+클릭 = 범위 · 우클릭 = 그룹 만들기·해제·이름 바꾸기">구성</div>' + (M?.importChord > 0 ? `<details><summary>메시 간격 ${Number(M.importChord)} mm</summary>대용량 도면이라 간격을 넓혔습니다. 곡면 해석값이 달라질 수 있습니다.</details>` : '') + (controls ? '<div class="m3-part-select">선택 ' + controls + '</div>' : '');
+export function treeHead(M) {
+  return '<div class="m3-h" title="클릭 = 속성 편집 · Ctrl+클릭 = 여러 개 · Shift+클릭 = 범위 · 우클릭 = 그룹 만들기·해제·이름 바꾸기">구성</div>' + (M?.importChord > 0 ? `<details><summary>메시 간격 ${Number(M.importChord)} mm</summary>대용량 도면이라 간격을 넓혔습니다. 곡면 해석값이 달라질 수 있습니다.</details>` : '');
+}
+
+function partSelectionHtml(M, S) {
+  const n = matchingParts(M, S, 'same').length;
+  return n > 1 ? `<div class="m3-part-select"><button type="button" data-tact="select-same" title="같은 이름의 부품을 모두 선택합니다.">같은 이름 ${n}</button></div>` : '';
 }
 // 숨김 / 광선 추적 제외 / 둘 다 — 줄 모양으로 확실히 구분(2026-12-02 사용자): 숨김 = 흐림·기울임, 추적 제외 = ⊘ + 주황 취소선, 둘 다 = 모두. 마우스 올리면 상태 글
 const untrMark = (n) => n.strike && !n.id.startsWith('led:');
 const nodeState = (n) => [n.eye === 'off' ? '숨김' : '', untrMark(n) ? '광선 추적 제외' : ''].filter(Boolean).join(' · ');
-export const treeHtml = (M, S, lay, leds) => `${treeHead(M, S)}${treeNodes(M, S, lay, leds).map((n) => `<div class="m3-node ${n.chg ? 'chg ' : ''}${n.child ? 'child' : ''} d${n.depth ?? 0}${n.id.startsWith('group:') ? ' grp' : ''} ${n.sel ? 'sel' : ''} ${n.eye === 'off' ? 'hid' : ''}${n.strike ? ' untr' : ''}${n.grp0 ? ' g0' : ''}" role="button" tabindex="0"${n.sel ? ' aria-current="true"' : ''}${nodeState(n) ? ` title="${nodeState(n)}"` : ''} data-node="${esc(n.id)}">${n.grp0 && !n.fold ? '<span class="m3-fold" aria-hidden="true"></span>' : caret(n)}${n.icon ? `<span class="m3-gi gi-${n.icon}" aria-hidden="true">${GI[n.icon]}</span>` : ''}${eyeHtml(n)}${n.gicon ? `<span class="m3-gi gi-group" aria-hidden="true" title="그룹">${GI.group}</span>` : ''}${untrMark(n) ? '<span class="m3-untr-ic" aria-hidden="true">⊘</span>' : ''}<span class="m3-lbl"${renamable(n) ? ' data-lbl title="더블클릭: 이름 바꾸기"' : ''}>${esc(n.label)}</span> <span class="${n.child && !n.id.startsWith('group:') ? `m3-badge k-${esc(n.kind)}` : 'b'}"${n.grp0 ? ` title="${esc(n.tip ?? n.badge)}"` : ''}${n.bstyle ? ` style="background:${n.bstyle.bg};color:${n.bstyle.fg}"` : ''}>${esc(n.badge)}</span></div>`).join('')}`;
+export const treeHtml = (M, S, lay, leds) => `${treeHead(M)}${treeNodes(M, S, lay, leds).map((n) => `<div class="m3-node ${n.chg ? 'chg ' : ''}${n.child ? 'child' : ''} d${n.depth ?? 0}${n.id.startsWith('group:') ? ' grp' : ''} ${n.sel ? 'sel' : ''} ${n.eye === 'off' ? 'hid' : ''}${n.strike ? ' untr' : ''}${n.grp0 ? ' g0' : ''}" role="button" tabindex="0"${n.sel ? ' aria-current="true"' : ''}${nodeState(n) ? ` title="${nodeState(n)}"` : ''} data-node="${esc(n.id)}">${n.grp0 && !n.fold ? '<span class="m3-fold" aria-hidden="true"></span>' : caret(n)}${n.icon ? `<span class="m3-gi gi-${n.icon}" aria-hidden="true">${GI[n.icon]}</span>` : ''}${eyeHtml(n)}${n.gicon ? `<span class="m3-gi gi-group" aria-hidden="true" title="그룹">${GI.group}</span>` : ''}${untrMark(n) ? '<span class="m3-untr-ic" aria-hidden="true">⊘</span>' : ''}<span class="m3-lbl"${renamable(n) ? ' data-lbl title="더블클릭: 이름 바꾸기"' : ''}>${esc(n.label)}</span> <span class="${n.child && !n.id.startsWith('group:') ? `m3-badge k-${esc(n.kind)}` : 'b'}"${n.grp0 ? ` title="${esc(n.tip ?? n.badge)}"` : ''}${n.bstyle ? ` style="background:${n.bstyle.bg};color:${n.bstyle.fg}"` : ''}>${esc(n.badge)}</span></div>${n.id === 'parts' && n.fold === 'open' ? partSelectionHtml(M, S) : ''}`).join('')}`;
 // 작은 우클릭 메뉴(화면 고정 위치) — 바깥 클릭·Esc·창 벗어남 = 닫기
 // 3D 우클릭 보기 항목(순수, 2026-11-30 사용자: 이 부품에 맞춤 · 시점 바꾸기) — 구분선 아래 붙임. 지금 시점(반대 시점 포함)은 뺌
 const NAV_VIEWS = [['top', '평면 (XY)', ['top', 'bottom']], ['front', '정면 (XZ)', ['front', 'back']], ['side', '측면 (YZ)', ['side', 'side2']], ['iso', '등각', ['iso']]];

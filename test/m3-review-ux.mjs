@@ -4,7 +4,8 @@ import * as AP from '../src/ui/m3/autodesign-panel.js';
 import { seqCounts } from '../src/ui/m3/opt-dash.js';
 import { guideOf } from '../src/ui/m3/guide.js';
 import { stepState } from '../src/ui/m3/command-bar.js';
-import { nextAction } from '../src/ui/m3/results-panel.js';
+import { bothUniformitiesMet } from '../src/ui/m3/progressive.js';
+import { nextAction, overallVerdict } from '../src/ui/m3/results-panel.js';
 import { ok, done } from './mech3d-util.mjs';
 const avail = { milky: { ok: true }, leds: { ok: true }, shape: { ok: true, parts: [1] }, housing: { ok: false }, height: { ok: false } };
 
@@ -60,7 +61,7 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   for (const html of [AP.resultViewHtml(base), AP.resultViewHtml(null, { applied: base })]) {
     const sides = [...html.matchAll(/<section class="rs-side" data-side="(before|after)"([^]*?)<\/section>/g)];
     ok(sides.map(m => m[1]).join() === 'before,after' && sides.every(m => /class="rs-map"[^]*class="rs-bav"[^]*class="rs-sec"/.test(m[2]))
-      && sides[0][2].includes('Milky 2.000') && sides[1][2].includes('Milky 2.750'), '이전·이후 각 열에 해당 설계의 2D 분포, 균일도, 단면 표시');
+      && sides[0][2].includes('Milky 2.00') && sides[1][2].includes('Milky 2.75'), '이전·이후 각 열에 해당 설계의 2D 분포, 균일도, 단면 표시');
   }
 }
 { // 빛 분포 이전/이후 = 같은 밝기 눈금(밝기 비로 맞춤)
@@ -70,7 +71,7 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   ok(/같은 밝기 눈금/.test(AP.resultViewHtml(base)) && !/같은 밝기 눈금/.test(AP.resultViewHtml({ ...base, cur: { ...base.cur, eff: NaN } })), '눈금 기준을 적음');
 }
 { // 적용 직전 부품 영향에 형상 치수도
-  const t = AP.partImpactText(base.cur, base.best); ok(/형상 .*2\.00/.test(t) && /Milky 2\.000 → 2\.750/.test(t), `부품 영향: ${t}`);
+  const t = AP.partImpactText(base.cur, base.best); ok(/형상 .*2\.00/.test(t) && /Milky 2\.00 → 2\.75/.test(t), `부품 영향: ${t}`);
   ok(!/형상/.test(AP.partImpactText({ ...base.cur, shape: { dt: 0, h: 0, e: -2, c: 0 } }, base.best)), '이미 적용된 같은 형상이면 안 적음');
 }
 { // 하단 안내 — 통과는 균일도 기준임을 밝히고 휘도 목표 미달이면 저장을 권하지 않음
@@ -99,5 +100,12 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   const html=AP.resultViewHtml({...base,section});
   ok(html.includes('두께 1.00 mm') && html.includes('최대 3.00 mm') && html.includes('점선은 이전') &&
     !html.includes('기구 단면 개념도'),'실제 삼각형 교차로 이전·이후 단면 및 두께 표시');
+}
+{
+  const obs = { targetLen:.8, targetWid:.85 };
+  const s = { Ulen:.801, Uwid:.91, seLen:.01, seWid:.01, win:[0,10], relNoise:.01 };
+  const met = (change, state='done') => bothUniformitiesMet({...s,...change},obs,state);
+  ok(met({}) && met({Ulen:.8,Uwid:.85}) && overallVerdict(s,obs).cls==='near', '두 수치 목표 이상이면 상단 파랑 통일 · 근처 판정 보존');
+  ok(!met({Ulen:.799}) && !met({Uwid:.849}) && !met({win:null}) && !met({preview:true}) && !met({relNoise:.06}) && !met({},'running'), '미달·미리보기·판정 보류는 색 통일 제외');
 }
 done();

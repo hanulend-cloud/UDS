@@ -1,12 +1,11 @@
 // 기구 최적화 카드 — spec P4 §3. 체크 5개(①~⑤) · ③·④ 대상 부품 · [실행]/[중지] · 진행 · 현재|최적 비교 · [적용][취소][되돌리기][STEP]
-import { fmtJudge, fmtTg, fmtDp, flU, passChance, CHANCE_MAYBE } from '../../engine/mech3d/tally.js';
-import { histTableHtml } from './opt-dash.js';
+import { fmtJudge, fmtMilky, fmtTg, fmtDp, flU, passChance, CHANCE_MAYBE } from '../../engine/mech3d/tally.js';
+import { FB_COL, histTableHtml } from './opt-dash.js';
 import { shapeCasesHtml } from './shape-cases.js';
 import { stepRefEmitter } from '../../engine/mech3d/virtual-leds.js';   // 가상 배치 기준 LED(엔진과 같은 규칙)
 import { setPartFinish } from '../../engine/mech3d/materials.js';
 import { FINISH_GRADES, gradeOf, DEFAULT_FINISH_CATALOG } from '../../engine/mech3d/housing-led.js';
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const fmtMilky = v => Number.isFinite(v) ? v.toFixed(3) : '–';
 const f2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '–');
 
 // Milky 상한 입력 — 0.5~10 으로 자름(눈금 A: 10 = 50% 가림). 빈칸·0·음수·NaN = null(기본값)
@@ -268,7 +267,7 @@ export function appliedHtml(applied) {
 // el 에 카드를 그리고 이벤트를 h 로 넘긴다. state = { avail, sel, running, result, names, canRevert, noLine, milkyPart }
 // 실행 중 카드 구조가 같으면 진행 막대·문구만 바꿈(갱신마다 innerHTML 을 다시 만들지 않게)
 // '현재안 유지'인데 시험한 후보가 있으면(차이가 노이즈 수준·더 나쁨) [후보로 바꾸기] — 후보 값을 함께 보임. [적용] = 추천안이 있을 때만, 이때는 숨김(같은 뜻의 단추 둘로 헷갈림, 2026-11-02)
-const altBtn = (r) => (r.unchanged && r.alt ? `<button type="button" data-ad="applyAlt" title="추천은 지금 설계 유지 — 그래도 찾은 후보로 바꾸려면 누름">후보로 바꾸기${r.alt.milky != null ? ` (Milky ${(+r.alt.milky).toFixed(3)})` : ''}</button>` : '');
+const altBtn = (r) => (r.unchanged && r.alt ? `<button type="button" data-ad="applyAlt" title="추천은 지금 설계 유지 — 그래도 찾은 후보로 바꾸려면 누름">후보로 바꾸기${r.alt.milky != null ? ` (Milky ${fmtMilky(+r.alt.milky)})` : ''}</button>` : '');
 const altNote = (r) => (r.unchanged && r.alt ? `<div class="m3-rlim">찾은 후보 길이 ${fmtJudge(r.alt.Ulen)} · 폭 ${fmtJudge(r.alt.Uwid)} (지금 ${fmtJudge(r.cur?.Ulen)} · ${fmtJudge(r.cur?.Uwid)}) — 지금보다 뚜렷이 낫지 않아 지금 설계 유지를 추천</div>` : '');
 const applyBtn = (r, clashTitle) => (r.unchanged ? '' : r.clash > 0 ? `<button type="button" class="m3-off" data-ad="applyBlocked" title="${clashTitle}">적용</button>` : `<button type="button" data-ad="apply">적용</button>`);
 // Milky 조정 표(2026-10-29) — 마지막 ① Milky 단계 기록(뒤에서부터 연속 'milky' 단계, ② 기준 'ledsRef' 제외)의 Milky 별 길이 균일도·폭 균일도·광 효율.
@@ -290,7 +289,7 @@ export function milkyTableHtml(rows, chosen, tg = {}) {
   rows = rows.filter((r) => pick.has(r));
   const pm = (v, t) => (Number.isFinite(v) && Number.isFinite(t) ? (v + 1e-9 >= t ? ' <b class="ok">✓</b>' : ' <b class="bad">✕</b>') : '');
   const tr = (r) => { const sel = Math.abs(r.milky - chosen) < 0.0005;
-    return `<tr${sel ? ' class="sel"' : ''}><td>${r.milky.toFixed(3)}${sel ? ' <span class="mut">최적</span>' : ''}</td><td>${fmtJudge(r.Ulen)}${pm(r.Ulen, tg.len)}</td><td>${fmtJudge(r.Uwid)}${pm(r.Uwid, tg.wid)}</td><td>${Number.isFinite(r.eff) ? `${(r.eff * 100).toFixed(1)}%` : '–'}</td><td>${sel ? '' : `<button type="button" data-ad="applyMilky" data-v="${r.milky}">적용</button>`}</td></tr>`; };
+    return `<tr${sel ? ' class="sel"' : ''}><td>${fmtMilky(r.milky)}${sel ? ' <span class="mut">최적</span>' : ''}</td><td>${fmtJudge(r.Ulen)}${pm(r.Ulen, tg.len)}</td><td>${fmtJudge(r.Uwid)}${pm(r.Uwid, tg.wid)}</td><td>${Number.isFinite(r.eff) ? `${(r.eff * 100).toFixed(1)}%` : '–'}</td><td>${sel ? '' : `<button type="button" data-ad="applyMilky" data-v="${r.milky}">적용</button>`}</td></tr>`; };
   return `<details class="m3-mtab"><summary>Milky 조정 <span class="mut" title="낮추면 광 효율↑ · 균일도↓ (다른 인자는 최적안 그대로의 추정)">— 낮추면 효율↑ · 균일도↓</span></summary>
     <table class="m3-cmp m3-cmp-s"><tr><th>Milky</th><th>길이 균일도</th><th>폭 균일도</th><th>광 효율</th><th></th></tr>${rows.map(tr).join('')}</table></details>`;
 }
@@ -301,7 +300,7 @@ export function peekText(pk) {
   if (!pk) return '';
   const b = pk.best;
   if (!b) return `참고: Milky ${pk.cap} 초과로 대략 계산해 봐도 균일도가 더 오르지 않음 — 확산도로는 여기까지`;
-  return `참고: Milky ${b.milky}이면 길이 약 ${Math.round(b.Ulen * 100)}%${b.Uwid == null ? '' : ` · 폭 약 ${Math.round(b.Uwid * 100)}%`}, 광 효율 약 ${Math.round(b.eff * 100)}% (대략값 · 최적화에는 쓰지 않음)`;
+  return `참고: Milky ${fmtMilky(b.milky)}이면 길이 약 ${Math.round(b.Ulen * 100)}%${b.Uwid == null ? '' : ` · 폭 약 ${Math.round(b.Uwid * 100)}%`}, 광 효율 약 ${Math.round(b.eff * 100)}% (대략값 · 최적화에는 쓰지 않음)`;
 }
 export function loweredText(l, unchanged = false) {
   if (!l) return '';
@@ -428,7 +427,7 @@ function changeTableHtml(r, effects) {
 // 짧은 글(2026-11-08) — 상자 안 글자 수 제한. 넘치면 … + 마우스 올리면 전체
 export const clip = (t, n = 22) => { const s = String(t ?? ''); return s.length > n ? `<span title="${esc(s)}">${esc(s.slice(0, n - 1))}…</span>` : esc(s); };
 const ledShort = (x, stepN) => x.rowCounts ? x.layoutText : (x?.stepOrig !== false && stepN != null && !x?.layoutText ? `LED ${x?.count ?? stepN}개` : `${x?.rows >= 2 ? `${x.rows}열×` : ''}${x?.count ?? '?'}개${x?.pitch > 0 ? ` · ${(+x.pitch).toFixed(1)}mm` : ''}`);
-const FB = { position: ['① 위치/개수', '#0d9488'], shape: ['③ 형상', '#7c3aed'], milky: ['② Milky', '#db2777'] };   // 2026-11-18 사용자: 창 색(파랑·주황)·판정 색과 안 겹치게 · Milky = 3D·메뉴의 Milky 부품 색(핑크)
+const FB = { position: ['① 위치/개수', FB_COL.position], shape: ['③ 형상', FB_COL.shape], milky: ['② Milky', FB_COL.milky] };
 // 인자별 결과(설계 인자 상자에 넣음) — { chg, chip(바뀜/그대로/고정/안 돌림), body(이전 → 이후, 짧게), eff(효과 ≈) } | null
 export function factorResult(x, effects, locked = {}, k) {
   if (!x || !FB[k]) return null;

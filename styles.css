@@ -891,9 +891,13 @@ body.booting::after { content: "불러오는 중…"; position: fixed; left: 50%
 /* 광원·LED 속성의 [LED 자동 선택] — 기본 방법이라 강조 */
 .m3-primary { font-weight: 600; background: var(--m3-acc, #1f6fd1) !important; color: #fff !important; border-color: var(--m3-acc, #1f6fd1) !important; }
 /* 기구 최적화 모니터(오른쪽, 2026-10-30) — 진행 줄 · 지표 3개 · 그래프 · 기록 */
-.om-steps { display: flex; align-items: stretch; gap: 3px; margin: 4px 0 8px; flex-wrap: wrap; }
-.om-st { flex: 1 1 0; min-width: 64px; border-radius: 6px; padding: 4px 6px; text-align: center; font-size: 11.5px; border: 1px solid var(--m3-line); color: var(--m3-mut); display: flex; flex-direction: column; line-height: 1.3; }
-.om-st b { font-weight: 600; white-space: nowrap; }
+.om-steps { display: flex; align-items: stretch; gap: 3px; margin: 3px 0 5px; flex-wrap: wrap; }
+.om-st { flex: 1 1 130px; min-width: 0; border-radius: 5px; padding: 3px 5px; text-align: center; font-size: 11.5px; border: 1px solid var(--m3-line); color: var(--m3-mut); display: flex; flex-direction: column; line-height: 1.3; }
+.om-caption { display: flex; justify-content: center; gap: 5px; align-items: baseline; white-space: nowrap; }
+.om-caption > span { font-size: 10.5px; }
+.om-caption > span:empty { display: none; }
+.om-st b { font-weight: 600; }
+.om-st .om-sv { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .om-done { background: rgba(46,139,87,.12); border-color: rgba(46,139,87,.4); color: var(--m3-ok); }
 .om-run { background: var(--m3-accbg); border-color: var(--m3-acc); color: var(--m3-acc); box-shadow: 0 0 0 1px var(--m3-acc) inset; }
 .om-lock { background: rgba(128,128,128,.12); color: var(--m3-mut); }
@@ -1099,12 +1103,12 @@ input.m3-pending { outline: 2px solid #f79009; outline-offset: -1px; background:
 .m3-big-grid > .m3-big-c, .m3-big-grid > .m3-big-row { min-height: 60px; }
 .m3-big-ct b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .m3-big-ct button, .m3-big-ct label { flex: none; white-space: nowrap; }
 /* 설계 인자 = 상자: 머리(체크 · 색 · 이름 · 상태) + 내용(지금 값 · 설정). 체크·상태 위치와 모양은 네 항목 모두 같게 */
-.fb-card { flex: none; margin: 0 0 7px; border: 1px solid #cfd5e0; border-left: 4px solid var(--fb, #888); border-radius: 8px; background: #fff; color: #20262f; overflow: hidden; }   /* 밝은 카드 — 어두운 테마에서도 글자 진하게 */
-.fb-head { display: grid; grid-template-columns: 18px 9px minmax(0, max-content) minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 6px 8px; background: color-mix(in srgb, var(--fb, #888) 13%, #fff); color: #20262f; }
+.fb-card { flex: none; margin: 0 0 7px; border: 1px solid #cfd5e0; border-radius: 6px; background: #fff; color: #20262f; overflow: hidden; }
+.fb-head { display: grid; grid-template-columns: 18px minmax(0, max-content) minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 6px 8px; background: #f1f4f7; border-bottom: 1px solid var(--m3-line); color: #20262f; }
 .fb-in { padding: 5px 8px 6px 8px; font-size: 11.5px; color: #20262f; }
 .fb-card.fb-off .fb-head { background: #f1f3f7; } .fb-card.fb-off .fb-in { opacity: .6; }
 .fb-sw { justify-content: center; margin: 0; width: 18px; }
-.fb-sw input { width: 16px; height: 16px; accent-color: var(--fb, #1f6fd1); color-scheme: light; }
+.fb-sw input { width: 16px; height: 16px; accent-color: #566f87; color-scheme: light; }
 .fb-sw input:disabled { cursor: default; opacity: .55; }
 .fb-lk { width: 18px; font-size: 13px; text-align: center; }
 .fb-val { grid-column: auto; }
@@ -1272,7 +1276,7 @@ select[data-r="pal"], select[data-big-pal] { margin-left: 8px; }   /* 색 표 �
 .rs-sec .rs-arr { stroke: var(--m3-mut); fill: none; stroke-width: 1.2; }
 .rs-impact { margin-top: 6px; padding: 5px 8px; border-radius: 6px; font-size: 12px; color: var(--m3-warn); background: color-mix(in srgb, var(--m3-warn) 12%, transparent); }
 .rs-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 10px; margin-bottom: 8px; border-radius: 6px; font-size: 12px; background: color-mix(in srgb, var(--m3-mut) 10%, transparent); }
-.rs-flow .rs-fa { color: var(--m3-mut); } .rs-flow .rs-cp { color: #0d9488; } .rs-flow .rs-cs { color: #7c3aed; } .rs-flow .rs-cm { color: #db2777; }
+.rs-flow .rs-fa { color: var(--m3-mut); } .rs-flow .rs-cp { color: #438180; } .rs-flow .rs-cs { color: #7c72a3; } .rs-flow .rs-cm { color: #a26b7c; }
 .rs-lim { color: var(--m3-mut); font-size: 12px; }
 .rs-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
 .rs-card { background: rgba(127,127,160,.08); border-radius: 8px; padding: 8px 10px; font-size: 12px; }
@@ -1347,30 +1351,21 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .m3-big-prog .od-pct { gap: 8px; }
 .od-capr { flex: none; margin: 0 !important; color: var(--m3-mut, #6b7385); }
 .m3-big-grid .m3-hsplit, .m3-big-grid[data-focus] .m3-psplit.m3-hsplit { display: block; }   /* 진행 그래프 높이 손잡이 = 한 그림만 볼 때도 */
-/* 설계 인자 상자 강조(2026-11-08): 체크(이번에 최적화) = 상자 테두리·바탕을 인자 색으로, 진행 중 = 깜빡이지 않는 굵은 테두리 */
-.fb-card.fb-on { border-color: var(--fb); background: color-mix(in srgb, var(--fb) 9%, #fff); box-shadow: 0 0 0 1px var(--fb); }
-.fb-card.fb-on .fb-head { background: color-mix(in srgb, var(--fb) 16%, #fff); }
-.fb-card.fb-run { box-shadow: 0 0 0 2px var(--fb), 0 2px 8px color-mix(in srgb, var(--fb) 35%, transparent); }
-
 /* 설정에서는 범위 선택 후 개별 인자 조정 */
 .m3-mon[data-mode="set"] #m3-auto { order: -1; }
 .m3-mon[data-mode="set"] .m3-ad-scope button[aria-pressed="true"]::before { content: "✓ 선택 "; }
 .fb-eff { margin-top: 3px; font-size: 11.5px; color: var(--m3-ok); }
 .m3-mon[data-mode="run"] .om-kpi { margin: 2px 0 8px; }
-/* 인자 강조 차이 크게 · 상자 크기 고정(2026-11-08) */
+/* 선택한 인자의 제목만 옅게 채우고 진행 중인 단계는 주황 선으로 구분한다. */
+.fb-card.fb-on .fb-head { background: color-mix(in srgb, var(--fb) 14%, var(--m3-head)); }
 .m3-mon .fb-cards { align-items: stretch; }
 .m3-mon .fb-cards .fb-card { min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; }
 .m3-mon .fb-cards .fb-card .fb-in { flex: 1; }
-.fb-card.fb-off { border: 1px dashed #c3c9d4 !important; border-left: 4px solid #c3c9d4 !important; background: #f6f7f9 !important; box-shadow: none !important; }
-.fb-card.fb-off .fb-head { background: transparent !important; color: #8a93a6; }
-.fb-card.fb-off .fb-head .fb-dot { background: #c3c9d4 !important; }
-.fb-card.fb-off .fb-in { opacity: .55; }
-.fb-card.fb-on { border: 2px solid var(--fb) !important; border-left-width: 6px !important; background: color-mix(in srgb, var(--fb) 14%, #fff) !important; box-shadow: 0 2px 10px color-mix(in srgb, var(--fb) 30%, transparent) !important; }
-.fb-card.fb-on .fb-head { background: var(--fb) !important; color: #fff; }
-.fb-card.fb-on .fb-head .fb-name { color: #fff; }
-.fb-card.fb-on .fb-head .fb-dot { background: #fff !important; }
-.fb-card.fb-on .fb-head .od-chip { background: #fff !important; color: #20262f !important; border-color: transparent !important; }
-.fb-card.fb-run { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fb) 45%, transparent), 0 2px 10px color-mix(in srgb, var(--fb) 35%, transparent) !important; }
+.fb-card.fb-off { border-style: dashed; }
+.fb-card.fb-off .fb-head { color: var(--m3-mut); }
+.fb-card.fb-off .fb-in { opacity: .78; }
+.fb-card.fb-run .fb-head { box-shadow: inset 3px 0 var(--m3-acc); }
+.fb-card.fb-on:not(.fb-run) .fb-head .od-chip { background: transparent; color: inherit; border-color: var(--m3-line); }
 /* 길이·폭·효율 카드 = 세 화면 같은 크기, 낮게 */
 .m3-mon .rs-cards, .m3-mon .om-kpi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; }
 .m3-mon .rs-card, .m3-mon .om-k { height: 54px; box-sizing: border-box; padding: 5px 10px; border-radius: 8px; background: rgba(127,127,160,.08); font-size: 11.5px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; }
@@ -1399,7 +1394,7 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .m3-node.g0 > .m3-lbl { flex: none; white-space: nowrap; }
 .m3-node.g0.sel > .b { background: transparent; color: inherit; }
 /* 위쪽 작업 단계 막대 한 줄 — 높이·상태색 통일(통과 초록·미달 빨강·주의 주황) */
-.m3-cmd { flex-wrap: nowrap; overflow-x: auto; min-height: 48px; box-sizing: border-box; }
+.m3-cmd { flex-wrap: wrap; overflow: visible; min-height: 48px; box-sizing: border-box; }
 .m3-cmd .m3-step { min-height: 36px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .m3-cmd .m3-step i { width: 20px; height: 20px; font-size: 11.5px; }
 .m3-cmd .m3-step.done i { background: var(--m3-ok); }
@@ -1485,7 +1480,6 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 #mech3d-wrap .mut, header .mut { color: var(--m3-mut, var(--ui-mut)); }
 /* 밝은 카드(설계 인자) 안은 어두운 테마에서도 밝은 바탕 — 흐린 글도 진하게 */
 .fb-card { --m3-mut: #5f6b7e; }
-.fb-card.fb-off .fb-head { color: #5f6b7e; }
 /* 어두운 테마: 밝은 강조색·초록 바탕 위 글자는 어둡게(흰 글자는 대비 3:1 미만) */
 #mech3d-wrap[data-theme="dark"] .m3-views button.on,
 #mech3d-wrap[data-theme="dark"] .m3-fl,
@@ -1522,7 +1516,7 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 #mech3d-wrap[data-theme="dark"] .m3-cmd .m3-flow i { color: #0b1220; }
 .m3-cmd .m3-flow { position: relative; box-shadow: inset 3px 0 0 var(--step); }   /* 왼쪽 단계 색 줄(테두리는 다크 단추 규칙이 덮어써서 그림자로) */
 .m3-cmd .m3-flow.win-open { box-shadow: inset 3px 0 0 var(--step), inset 0 -3px 0 var(--step); background: color-mix(in srgb, var(--step) 14%, transparent); outline: none; }   /* 창이 열려 있음(aria-pressed=true — 다크 단추 규칙 밖) */
-.m3-cmd .m3-flow.win-open::after { content: '▾'; position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); color: var(--step); font-size: 11px; line-height: 1; pointer-events: none; }
+.m3-cmd .m3-flow.win-open::after { content: '▾'; position: absolute; left: 50%; bottom: -6px; line-height: 1; transform: translateX(-50%); color: var(--step); font-size: 11px; line-height: 1; pointer-events: none; }
 .m3-big-in, .m3-mon { background: var(--m3-panel); border: 1px solid color-mix(in srgb, var(--win-tint) 40%, var(--m3-edge)); box-shadow: 0 12px 32px rgba(16,24,40,.16), 0 2px 6px rgba(16,24,40,.06); }   /* 심플 — 본문은 무늬 없이, 색은 머리줄 윗선·번호 원에만 */
 .m3-big-hd, .m3-mon-hd { background: color-mix(in srgb, var(--win-tint) 7%, var(--m3-panel)); border-bottom-color: color-mix(in srgb, var(--win-tint) 22%, var(--m3-edge)); box-shadow: inset 0 3px 0 var(--win-tint); }
 #mech3d-wrap[data-theme="dark"] .m3-big-hd, #mech3d-wrap[data-theme="dark"] .m3-mon-hd { background: color-mix(in srgb, var(--win-tint) 12%, var(--m3-head)); }
@@ -1588,7 +1582,7 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .m3-mon.min .m3-mon-sp, .m3-big-in.min .m3-big-sp { flex: 0 0 4px; }
 .m3-tx-s { display: none; }   /* 접은 창의 짧은 창 이름 */
 .m3-mon.min .m3-tx-s, .m3-big-in.min .m3-tx-s { display: inline; }
-.fb-head .od-chip { grid-column: 5; }   /* ⓘ 가 없어도 칩은 같은 줄 오른쪽 끝(2026-11-13: 칩이 다음 줄로 밀려 배경 밖으로 넘침) */
+.fb-head .od-chip { grid-column: 4; }   /* ⓘ 가 없어도 칩은 같은 줄 오른쪽 끝(2026-11-13: 칩이 다음 줄로 밀려 배경 밖으로 넘침) */
 .om-kpi-host .om-kpi { margin: 8px 0 4px; }
 
 /* 기구 최적화 창 정리(2026-11-17 사용자) — 항목 = 한 줄에 하나(아래 상세 표가 넓게) · 균일도 = 그래프 제목 오른쪽 */
@@ -1655,12 +1649,9 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 #mech3d-wrap[data-theme="dark"] .rs-more-in { background: var(--m3-panel); border-color: var(--m3-edge); }
 #mech3d-wrap[data-theme="dark"] .rs-more > summary { border-color: var(--m3-edge); }
 #mech3d-wrap[data-theme="dark"] .fb-card .fb-head, #mech3d-wrap[data-theme="dark"] .fb-card .fb-in { color: var(--ui-text, #d8dee9); }
-#mech3d-wrap[data-theme="dark"] .fb-card .fb-head { background: color-mix(in srgb, var(--fb, #888) 16%, var(--m3-panel)); }
-#mech3d-wrap[data-theme="dark"] .fb-card.fb-off { background: var(--m3-head) !important; border-color: #3a4558 !important; border-left-color: #3a4558 !important; }
-#mech3d-wrap[data-theme="dark"] .fb-card.fb-off .fb-head { color: #8e98ab !important; }
-#mech3d-wrap[data-theme="dark"] .fb-card.fb-off .fb-head .fb-dot { background: #3a4558 !important; }
-#mech3d-wrap[data-theme="dark"] .fb-card.fb-on { background: color-mix(in srgb, var(--fb) 12%, var(--m3-panel)) !important; }
-#mech3d-wrap[data-theme="dark"] .fb-card.fb-on .fb-head { background: var(--fb) !important; color: #fff; }
+#mech3d-wrap[data-theme="dark"] .fb-card .fb-head { background: var(--m3-head); }
+#mech3d-wrap[data-theme="dark"] .fb-card.fb-on .fb-head { background: color-mix(in srgb, var(--fb) 21%, var(--m3-head)); }
+#mech3d-wrap[data-theme="dark"] .fb-card.fb-off .fb-head { color: #aeb7c7; }
 #mech3d-wrap[data-theme="dark"] .fb-card .od-chip.st-off { background: #2c3546; color: #aeb7c7; }
 #mech3d-wrap[data-theme="dark"] .fb-card .od-chip.st-wait { background: transparent; color: #aeb7c7; border-color: #4a5568; }
 #mech3d-wrap[data-theme="dark"] .fb-sw input { color-scheme: dark; }
@@ -1763,7 +1754,49 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .m3-blkrow > .m3-blk { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 5px 7px; }
 .m3-blkrow > .m3-blk > .m3-gw { flex: 1 1 0; min-height: 0; display: flex; }
 .m3-blkrow > .m3-psplit.row { margin: 0 -9px; }
-.m3-blkrow .m3-t { flex-wrap: wrap; row-gap: 0; }
+.m3-res .m3-blk > .m3-t { flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 3px; }
+.m3-res > .m3-blk { container-type: inline-size; }
+.m3-map-window { overflow: clip; }
+.m3-map-window .moving { cursor: grab; touch-action: none; }
+.m3-map-window .moving:active { cursor: grabbing; }
+.m3-map-actions { display: inline-flex; align-items: center; gap: 4px; }
+.m3-map-actions :is(.m3-orient,.m3-zoom) { margin-left: 0; }
+.m3-map-actions button { border: 1px solid var(--m3-line); border-radius: 4px; padding: 0 5px; height: 22px; font-size: 12px; cursor: pointer; }
+.m3-map-actions button span, .m3-map-actions .m3-map-eq span { color: inherit; }
+#mech3d-wrap .m3-map-actions button[aria-pressed=true] { background: var(--m3-accbg); color: var(--m3-acc); border-color: var(--m3-acc); }
+.m3-quality-menu > label { display: grid; grid-template-columns: 55px 1fr; align-items: center; width: 100%; }
+.m3-quality-menu select { min-width: 0; }
+@container (max-width: 472px) {
+  .m3-map-actions button span { display: none; }
+  .m3-map-actions button { padding-inline: 3px; }
+}
+@container (max-width: 370px) {
+  .m3-map-actions, .m3-map-actions .m3-orient, .m3-map-actions .m3-map-eq { gap: 1px; }
+  .m3-map-actions input[type=checkbox] { margin: 0; }
+  .m3-map-actions .m3-map-eq span, .m3-res > .m3-blk .m3-info { display: none; }
+  .m3-map-actions button { padding-inline: 2px; min-width: 18px; font-size: 11.5px; }
+}
+@container (max-width: 300px) {
+  .m3-res > .m3-blk > .m3-t { padding-inline: 2px; font-size: 11px; }
+  .m3-map-actions button { padding-inline: 1px; min-width: 16px; font-size: 11px; }
+}
+.m3-quality-menu:popover-open {
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: min(288px, 95vw);
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center; white-space: normal;
+  padding: 12px; background: var(--m3-panel); color: var(--m3-headtx); font: inherit;
+  border: 1px solid var(--m3-line); border-radius: 8px; box-shadow: 0 4px 16px #0003;
+}
+.m3-blkrow > .m3-blk { container-type: inline-size; }
+@container (max-width: 226px) {
+  .m3-blkrow .m3-uni { margin-left: 0; }
+  .m3-blkrow .m3-uni small { display: none; }
+}
+@container (max-width: 162px) {
+  .m3-blkrow .m3-t .m3-info { display: none; }
+  .m3-blkrow .m3-t .m3-tt, .m3-blkrow .m3-uni b { font-size: 11px; }
+  .m3-blkrow .m3-t .m3-zoom { padding: 0 2px; min-width: 0; }
+  .m3-blkrow .m3-blk > .m3-t { padding-inline: 3px; }
+}
 @media (max-width: 1024px) { .m3-right > .m3-dash { flex: none !important; } .m3-blkrow > .m3-psplit { display: none; } .m3-res > .m3-blkrow { flex-direction: column; gap: 6px; } }
 
 /* 새는 빛 · 광경로 = 화면 맨 아래 줄 한 줄(2026-11-22 사용자: 더 심플하게) — 보드에는 계산 추이만 넓게 */
@@ -1797,7 +1830,11 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .m3-kpi .m3-sum .s, .m3-kpi .m3-sum .m3-gauge { display: none; }
 .m3-kpi .m3-sum-x { padding: 0 !important; }
 .m3-kpi .m3-sum-x:not(:has(:not([hidden]))) { display: none; }
-.m3-simcard .od-simh { flex-wrap: nowrap; overflow: hidden; }
+.m3-simcard .od-simh { flex-wrap: nowrap; overflow: hidden; padding: 2px 0 2px 3px; }
+.m3-simcard .od-simh .m3-fl { flex: none; line-height: 1; }
+.m3-simcard .od-simh .od-check { color: var(--m3-ok, #279b65); }
+.m3-simcard .od-simh button { flex: none; }
+.m3-big-in[hidden] { display: none; }
 .m3-simcard .od-simst { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-weight: 400; }
 .m3-simcard .od-pline { height: 18px; line-height: 18px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--m3-mut); font-variant-numeric: tabular-nums; }
 main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
@@ -1812,9 +1849,12 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 #mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u { background: #2b3441; border-color: #46505f; }   /* 길이·폭 균일도 = 흰 글씨 + 진한 파랑 글자 테두리(2026-11-23 사용자), 판정은 칸 바탕색: 통과 파랑 · 미달 빨강 · 근처/계산 중 주황 */
 #mech3d-wrap .m3-kpi .m3-sum-u :is(.l, .v) { color: #b9c3cf; }   /* 판정 전(보통) = 차분한 회청색 칸 · 옅은 글씨, 테두리 글자 없음(2026-11-24 사용자) */
 #mech3d-wrap .m3-kpi .m3-sum-u:has(> .v:is(.ok, .bad, .near, .busy)) :is(.l, .v) { color: #fff; text-shadow: -1px -1px 0 #08195a, 1px -1px 0 #08195a, -1px 1px 0 #08195a, 1px 1px 0 #08195a, 0 0 3px #08195a; }
-#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.bad) { background: #e8193f; }
-#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.ok) { background: #1d6cf0; }
-#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.near), #mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.busy) { background: #e08600; }
+#mech3d-wrap { --uniform-run: #168259; --uniform-ok: #1d6cf0; --uniform-bad: #e8193f; --uniform-check: #e08600; }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.bad) { background: var(--uniform-bad); }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.near.met),
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.ok) { background: var(--uniform-ok); }
+#mech3d-wrap .m3-kpi .v.near.met::before { content: "≈"; margin-right: 2px; }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.near), #mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.busy) { background: var(--uniform-check); }
 /* 가정 휘도(광속 미입력, 2026-11-23) — 회색·기울임 + 클릭하면 LED 광속 입력 */
 .m3-sum .v.assumed { opacity: .7; font-style: italic; }
 .m3-sum-c:has(> .v.assumed) { cursor: pointer; }
@@ -1824,11 +1864,16 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 /* 상단 띠 한 줄 고정(2026-11-23 사용자: 계산 중 결과 칸이 다음 줄로 내려갔다 올라오며 화면이 위아래로 움직임) — 자리가 모자라면 ⑤ 상태 글만 말줄임(전체 글은 툴팁) */
 @media (min-width: 1260px) {   /* 더 좁으면 결과 칸은 늘 둘째 줄(계산 중·끝 같음) — 단계 칸이 옆으로 숨지 않게 */
   .m3-cmdrow { flex-wrap: nowrap; }
-  .m3-cmdrow > .m3-cmd { flex: 1 1 auto; min-width: 0; }
+  .m3-cmdrow > .m3-cmd { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
   .m3-cmdrow > .m3-cmd > * { flex-shrink: 0; }
-  .m3-cmdrow > .m3-cmd > .m3-flow { flex-shrink: 1; min-width: 0; }
+  .m3-cmdrow > .m3-cmd > .m3-flow { flex-shrink: 1; min-width: max-content; }
+  .m3-cmdrow > .m3-cmd > .m3-flow[data-c="opt"] { min-width: 9em; }
   .m3-cmdrow > .m3-cmd > .m3-flow[data-c="sim"] { flex-shrink: 0; }   /* ④ 진행률은 안 잘리게 */
   .m3-cmdrow > .m3-cmd > .m3-flow .m3-fs { font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 1260px) and (max-width: 1359px) {
+  .m3-cmdrow .m3-arrow { display: none; }
+  .m3-cmdrow .m3-step [data-tgt] { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-width: 1259px) { .m3-cmdrow > .m3-cmd { flex-basis: 100%; } }   /* 좁으면 결과 칸은 늘 둘째 줄 — 글 길이에 따라 올라갔다 내려갔다 하지 않게 */
 
@@ -1884,15 +1929,29 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 .m3-guide { display: flex; align-items: center; gap: 10px; padding: 3px 12px; min-width: 0; flex: 0 1 auto; max-width: 75%; font-size: 12.5px; border-right: 1px solid var(--m3-line); --gd: #8a94a6; }
 .m3-guide:empty { display: none; }
 .m3-foot > .m3-insight { flex-shrink: 50; min-width: 0; overflow: hidden; flex-wrap: nowrap; white-space: nowrap; } .m3-foot > .m3-guide ~ .m3-status { flex: 1 1 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-wrap: nowrap; }   /* 자리가 좁으면 안내가 먼저 — 나머지가 줄어듦(한 줄 유지) */
-.m3-guide[data-st="run"] { --gd: #3f8cff; } .m3-guide[data-st="ok"] { --gd: #2fa866; } .m3-guide[data-st="near"] { --gd: #d9962a; } .m3-guide[data-st="bad"] { --gd: #e0524a; } .m3-guide[data-st="todo"] { --gd: #f08030; }
+.m3-guide[data-st="run"] { --gd: var(--uniform-run); }
+.m3-guide[data-st="near"] { --gd: var(--uniform-check); }
+/* 계산 중에만 초록. 최적화 결과 확인이나 정지 상태에서 이전 판정 색을 가리지 않는다. */
+#mech3d-wrap .m3-cmd .m3-flow[data-c="sim"]:has(.m3-fs.run),
+#mech3d-wrap:has(.m3-guide[data-task="opt"]) .m3-cmd .m3-flow[data-c="opt"] {
+  --step: var(--uniform-run);
+  --m3-acc: var(--uniform-run);
+}
+#mech3d-wrap[data-theme="dark"] .m3-cmd .m3-flow[data-c="sim"]:has(.m3-fs.run) i,
+#mech3d-wrap[data-theme="dark"]:has(.m3-guide[data-task="opt"]) .m3-cmd .m3-flow[data-c="opt"] i { color: white; }
+#mech3d-wrap[data-theme="dark"] .m3-cmd .m3-flow[data-c="sim"]:has(.m3-fs.run) .m3-fs.run,
+#mech3d-wrap[data-theme="dark"]:has(.m3-guide[data-task="opt"]) .m3-cmd .m3-flow[data-c="opt"] .m3-fs.run { color: #74d9a9; }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.calculating) { background: var(--uniform-run); }
+.m3-guide[data-st="ok"] { --gd: var(--uniform-ok); }
+.m3-guide[data-st="bad"] { --gd: var(--uniform-bad); }
 .gd-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gd); flex: none; }
 .m3-guide[data-st="run"] .gd-dot {
-  background: #489dff; outline: 1px solid var(--gd);
+  outline: 1px solid var(--gd);
   animation: gd-blink 1.4s ease-in-out infinite;
 }
 @keyframes gd-blink {
   0%, 100% { opacity: .5; box-shadow: 0 0 0 0 transparent; }
-  50% { opacity: 1; box-shadow: 0 0 0 4px #489dff50, 0 0 9px 3px #489dff99; }
+  50% { opacity: 1; background: color-mix(in srgb, var(--gd) 75%, white); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gd) 25%, transparent); }
 }
 .m3-props [data-bulk] { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .m3-props [data-bulk] select { flex: 1; }
@@ -1919,14 +1978,170 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 .m3-wfine[hidden] { display: none; }
 .m3-reshead .m3-sum-u > .m3-wfine { grid-column: 1 / -1; justify-self: end; }
 
-.m3-part-select { display:flex; gap:4px; align-items:center; flex-wrap:wrap; padding:3px 6px; font-size:12px; }
-.m3-part-select button { font-size:12px; padding:3px 5px; }
+.m3-part-select { display:flex; gap:4px; align-items:center; flex-wrap:wrap; padding:2px 4px 5px 24px; font-size:12px; }
+#mech3d-wrap .m3-part-select button {
+  font-size: 12px; padding: 4px 5px; border: 0; background: transparent;
+  color: var(--m3-headtx); box-shadow: none; cursor: pointer;
+}
+#mech3d-wrap .m3-part-select button:is(:hover,:focus-visible) { color: var(--m3-acc); text-decoration: underline; }
 .m3-props [data-bulk] button.primary { position:sticky; bottom:0; z-index:2; }
 #mech3d-wrap:has(.comparing-designs) .m3-res-h::before { content:"적용 중인 설계 · "; }
 #mech3d-wrap:has(.comparing-designs) .gd-now::before { content:"비교 결과 · "; }
-.m3-props .m3-goal { container-type:inline-size; }
-@container (max-width: 305px) {
-  .m3-goal .m3-obs-t tr { display:grid; grid-template-columns:1fr 1fr; }
-  .m3-goal .m3-obs-t tr > :first-child { grid-column:1/-1; }
-  .m3-goal .m3-obs-t :is(th,td) { white-space:normal; padding:2px; }
+
+/* 관측면 편집기 — 기본과 상세에서 입력 열의 시작점을 맞춘다. */
+:is(.m3-observe,.m3-led-fields) { container-type: inline-size; font-variant-numeric: tabular-nums; }
+#m3-props :is(.m3-observe,.m3-led-fields) .m3-card.m3-goal { border: 0; padding: 6px 2px; }
+#m3-props :is(.m3-observe,.m3-led-fields) .m3-sub { margin-top: 0; display: flex; align-items: center; gap: 5px; }
+.obs-state { margin: 6px 0; line-height: 1.55; overflow-wrap: anywhere; }
+.obs-actions button { padding: 5px 7px; min-height: 29px; }
+.obs-actions [data-lp-pick] { flex: 1; border: 1px solid var(--m3-acc); }
+.obs-hint, :is(.m3-observe,.m3-led-fields) [data-lp-now="need"] { font-size: 11.5px; line-height: 1.45; color: var(--m3-mut); }
+:is(.m3-observe,.m3-led-fields) [data-lp-now="need"]:empty { display: none; }
+.prop-field, .m3-observe .m3-obs-t tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(70px, 32%) minmax(54px, 25%); align-items: center; gap: 4px; margin: 5px 0; }
+.prop-field:not(.obs-lum) { grid-template-columns: minmax(0, 1fr) minmax(78px, 38%) 26px; }
+/* 속성 창의 숫자 자릿수별 인라인 너비보다 동일한 열 너비를 우선한다. */
+:is(.m3-observe,.m3-led-fields) :is(.prop-field,.obs-axes,.led-bright) input[type=number] { width: 100% !important; }
+.m3-observe .m3-obs-t tr { margin: 3px 0; }
+.m3-observe .obs-actions button { padding-block: 3px; min-height: 26px; }
+.prop-field > span:last-child { color: var(--m3-mut); }
+.prop-field > select { grid-column: 2 / -1; }
+.obs-axes { display: flex; gap: 6px; margin: 5px 0; }
+.obs-axes label { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.m3-observe .m3-obs-t, .m3-observe .m3-obs-t tbody { display: block; }
+.m3-observe .m3-obs-t :is(td,th) { white-space: nowrap; border: 0; padding: 0; }
+.m3-observe .m3-obs-t tr > :last-child { text-align: right; }
+.m3-observe .m3-obs-t td:nth-child(2) { display: flex; gap: 2px; align-items: center; }
+#mech3d-wrap #m3-props :is(.m3-observe,.m3-led-fields) :is(input[type=number],select) {
+  min-width: 0; box-sizing: border-box; height: 27px; font-size: 13px;
+  border: 1px solid var(--m3-line); border-radius: 4px; padding: 2px 5px;
+  color: inherit; background: var(--m3-panel);
 }
+#mech3d-wrap #m3-props .m3-observe .m3-obs-t input { background: var(--m3-accbg); border-color: var(--m3-acc); }
+#mech3d-wrap #m3-props :is(.m3-observe,.m3-led-fields) :is(input,select):focus:not(.m3-pending) { outline: 2px solid var(--m3-acc); outline-offset: 1px; }
+@container (max-width: 205px) {
+  .m3-observe .m3-obs-t tr, .prop-field { font-size: 11px; gap: 2px; }
+  .m3-observe .m3-obs-t tr, .obs-lum { grid-template-columns: 1fr 32% 31%; }
+}
+
+.led-bright { display: grid; grid-template-columns: 1fr 36% 34%; align-items: center; gap: 4px; }
+.led-hint { font-size: 11.5px; line-height: 1.45; margin: 4px 0; }
+.m3-props .led-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.m3-props .led-heading .m3-link { font-size: 11.5px; padding: 2px; }
+.m3-ledpick .led-method, .m3-ledpick .led-setting, .m3-ledpick .led-pair {
+  display: grid; grid-template-columns: minmax(0, 1fr) 36%; gap: 8px; align-items: center; margin-block: 5px;
+}
+.m3-ledpick .led-method .mut { font-size: 11.5px; }
+.m3-ledpick .led-setting { grid-template-columns: 44px minmax(0,1fr); }
+.m3-ledpick .led-pair { grid-template-columns: 1fr 1fr; gap: 4px; }
+#m3-props .m3-ledpick button { font: inherit; font-size: 12px; padding: 4px 3px; min-height: 28px; border: 1px solid var(--m3-line); border-radius: 5px; }
+#m3-props .m3-ledpick .led-method button { width: 100%; white-space: nowrap; }
+#m3-props .m3-ledpick .m3-fix button { width: 100%; }
+.m3-ledpick .m3-ledman { border-top: 1px solid var(--m3-line); margin-top: 8px; padding-top: 3px; }
+.led-transform { display: grid; grid-template-columns: 46px repeat(3,minmax(0,1fr)); align-items: center; gap: 4px; text-align: center; font-size: 11px; }
+.led-transform input[type=number] { width: 100% !important; }
+@container (max-width: 198px) {
+  .m3-ledpick .led-method { grid-template-columns: 1fr; gap: 2px; }
+  .m3-ledpick .led-method .mut { display: none; }
+}
+.m3-led-fields .m3-seg3 button { padding-inline: 1px; font-size: 11.5px; }
+.m3-led-fields .m3-ledpick .m3-row { overflow-wrap: anywhere; }
+.led-bright select { width: 100%; }
+#mech3d-wrap #m3-props .m3-observe .m3-obs-t input { width: 100%; }
+
+.m3-props .led-heading + .m3-tabs button { font-size: 11.5px; padding-inline: 1px; white-space: nowrap; }
+.m3-led-fields .led-arrange button, .m3-led-fields .led-auto-size button { padding: 4px 6px; border-radius: 5px; font-size: 11.5px; }
+.m3-led-fields .led-arrange button { flex: 1 0 auto; }
+.m3-led-fields .led-auto-size { justify-content: space-between; font-size: 11.5px; }
+.m3-led-fields .led-single .m3-sub { justify-content: space-between; }
+.m3-led-fields .led-single .m3-row.mut { font-size: 11.5px; }
+.m3-led-fields .led-auto-size { margin-block: 2px; }
+#m3-props .m3-led-fields .m3-card { padding-block: 4px; }
+
+/* 부품 소재 지정 */
+#mech3d-wrap .parts-tabs [role=tab] { font-size: 12px; padding-inline: 2px; }
+[data-part-materials] { display: grid; gap: 6px; font-size: 12px; }
+[data-part-materials] .mut { line-height: 1.45; }
+[data-part-materials] label { display: flex; align-items: center; gap: 4px; cursor: pointer; min-height: 25px; }
+[data-part-materials] small { margin-left: auto; color: var(--m3-mut); white-space: nowrap; font-size: 11px; }
+[data-part-materials] .parts-list { max-height: 144px; overflow: auto; border-block: 1px solid var(--m3-line); }
+[data-part-materials] .parts-list label:has(:checked) { background: var(--m3-accbg); }
+[data-part-materials] .parts-list span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-part-materials] .parts-choice select { flex: 1; height: 27px; }
+[data-part-materials] button.primary { padding: 5px; border: 1px solid var(--m3-line); border-radius: 5px; }
+#mech3d-wrap [data-part-materials] button.primary:disabled { opacity: .55; cursor: default; }
+#mech3d-wrap [data-part-materials] button.primary:enabled { background: var(--m3-acc); color: white; }
+[data-part-materials] .warn:empty { display: none; }
+
+.m3-big-c[data-k=map] { container-type: inline-size; }
+.m3-big-c .m3-map-window { min-width: 0; min-height: 0; }
+.m3-big-ct .m3-map-actions button { font-size: 12px; padding: 0 5px; }
+@container (max-width: 700px) {
+  .m3-big-ct { gap: 4px; }
+  .m3-big-ct .m3-map-actions { gap: 2px; }
+  .m3-big-ct .m3-map-actions button span, .m3-big-ct [data-big-reg-on] span { display: none; }
+  .m3-big-ct button, .m3-big-ct .m3-map-actions button { padding-inline: 3px; }
+  .m3-big-ct .m3-orient button { min-width: 18px; }
+}
+@container (max-width: 520px) {
+  .m3-big-ct { gap: 2px; font-size: 12px; }
+  .m3-big-ct .m3-map-eq span { display: none; }
+  .m3-big-ct .m3-map-eq input { margin: 0; }
+  .m3-big-ct button, .m3-big-ct .m3-map-actions button { padding-inline: 2px; font-size: 11px; }
+}
+
+/* 개별 부품의 기본·상세 탭 */
+#mech3d-wrap .part-tabs [role=tab] { font-size: 11.5px; padding-inline: 1px; }
+.m3-part-fields { container-type: inline-size; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#m3-props .m3-part-fields > .m3-card { padding-block: 5px; }
+#m3-props .m3-part-fields .m3-card > .m3-sub:first-child { display: flex; align-items: center; gap: 5px; margin-top: 0; }
+.m3-part-fields :is(.m3-card,.m3-admin) > .m3-row:has(> label + :is(input,select)) {
+  display: grid; align-items: center; grid-template-columns: 60px minmax(0,1fr) auto; gap: 4px;
+}
+#m3-props .m3-part-fields .m3-row > label:first-child { min-width: 0; font-size: 12px; }
+.m3-part-fields .m3-row > label + select { grid-column: 2 / -1; width: 100%; }
+.m3-part-fields .m3-row:has(> [data-m3-finishr]) > .mut { grid-column: 2 / -1; font-size: 11.5px; }
+#m3-props .m3-part-fields :is(.m3-xf input,.m3-row > label + select,.m3-row > label + input[type=number]) {
+  width: 100% !important; min-width: 0; height: 27px; box-sizing: border-box; padding: 2px 4px;
+  border: 1px solid var(--m3-line); border-radius: 4px; color: inherit; background: var(--m3-panel); font-size: 12px;
+}
+.m3-part-fields :is(input,select):focus:not(.m3-pending) { outline: 2px solid var(--m3-acc); outline-offset: 1px; }
+.m3-part-fields .m3-xf { grid-template-columns: 36px repeat(3,minmax(0,1fr)); gap: 4px; }
+.m3-part-fields .m3-xf .mut { font-size: 11px; }
+.m3-part-fields .m3-xfrange .m3-lim { white-space: normal; }
+.m3-part-fields .part-lock { justify-content: space-between; }
+.m3-part-fields .part-lock .mut { flex-basis: 100%; font-size: 11.5px; }
+.m3-part-fields [data-m3-xfreset] { padding: 4px 7px; border-radius: 5px; }
+@container (max-width: 225px) {
+  #m3-props .m3-part-fields .m3-xf input { padding-inline: 1px; font-size: 11.5px; }
+}
+
+/* 설계 인자 선택 — 선택 여부는 색상과 체크 모양으로 함께 표시한다. */
+.fb-head { grid-template-columns: 24px minmax(0, max-content) minmax(0, 1fr) auto; }
+.fb-head .fb-sw { width: 24px; min-height: 24px; }
+.fb-card :is(.fb-sw,.fb-opt) input[type=checkbox] {
+  appearance: none; box-sizing: border-box; flex: none; margin: 0;
+  display: inline-grid; place-items: center; width: 17px; height: 17px;
+  border: 2px solid #8494a8; border-radius: 4px; background: var(--m3-panel); cursor: pointer;
+}
+.fb-card .fb-sw input[type=checkbox] { width: 21px; height: 21px; }
+.fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:checked { background: #2366c5; border-color: #2366c5; }
+.fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:checked::after {
+  content: ""; width: 32%; height: 60%; border: solid white; border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-10%) rotate(45deg);
+}
+.fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:disabled { cursor: default; opacity: .7; }
+.fb-card input[type=checkbox]:focus-visible { outline: 2px solid var(--m3-acc); outline-offset: 2px; }
+#mech3d-wrap .fb-card:has(.fb-sw input:checked) { border-style: solid; border-color: #578bc6; }
+@media (forced-colors: active) {
+  .fb-card :is(.fb-sw,.fb-opt) input[type=checkbox] { appearance: auto; }
+  .fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:checked::after { content: none; }
+}
+
+/* PCB — 부품과 같은 입력칸, 긴 부품명에도 반사율 열 유지 */
+#m3-props .m3-pcb-fields .m3-row:has(> input[type=number]) {
+  grid-template-columns: minmax(0,1fr) 72px 18px;
+}
+#m3-props .m3-pcb-fields .m3-row > button { width: 100%; min-height: 28px; }
+.m3-pcb-fields .pcb-dims { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+.pcb-dims :is(td,th) { text-align: right; padding: 4px 2px; border-bottom: 1px solid var(--m3-line); }
+.pcb-dims th:first-child { width: 34px; text-align: left; }

@@ -36,7 +36,7 @@ const rowsOf = (ms, U = (m) => 0.5 + 0.12 * m) => ms.map((m) => ({ milky: m, Ule
   const io = { milkyRows: async (d, ms) => ms.map((m) => ({ milky: m, Ulen: 0.5 + 0.05 * m, Uwid: 0.9, eff: 1, ess: 1, trusted: true, margin: 0.05 * m - 0.3 })), verify: async (d) => ({ stats: st(0.5 + 0.05 * d.milky, 0.9), eff: 1 }), progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 2 }, milkyMax: 5 }, io);
   const top = Math.max(...r.steps.flatMap((x) => x.rows.map((w) => w.milky)));
-  ok(!r.feasible && r.best.milky === top && top >= 4.9 && new RegExp(`Milky ${top}에서도`).test(r.reason), `가장 가까운 안 = 상한 근처 Milky ${r.best.milky}: ${r.reason}`); }
+  ok(!r.feasible && r.best.milky === top && top >= 4.9 && r.reason.includes(`Milky ${top.toFixed(2)}에서도`), `가장 가까운 안 = 상한 근처 Milky ${r.best.milky}: ${r.reason}`); }
 { // milkyRows 최저 위치(dark): 길이 = 프로파일 최저 칸, 폭 = 최악 창의 폭 프로파일 최저 칸 — 유효 범위 안 0~1
   const ns = 10, nw = 5, G = { ns, nw, ds: 1, cell: 1, closed: false, winS: 5, area: new Float64Array(ns * nw).fill(1), valid: new Uint8Array(ns * nw).fill(1) };
   const v = (i, j) => (i === 9 ? 0.5 : 1) * (j === 2 ? 0.7 : 1), a = Float64Array.from({ length: ns * nw }, (_, k) => v(Math.floor(k / nw), k % nw));
@@ -54,7 +54,7 @@ const peakRows = (ms, top, { len = 0.5, wid = 0.5, Uw = () => 0.9 } = {}) => ms.
   const bases = [], precise = [], U = (m) => 0.75 - 0.05 * (m - 4) ** 2;
   const io = { milkyRows: async (d, ms, o) => { (o?.precise ? precise : bases).push(ms[10]); return peakRows(ms, 0.75, { len: 0.03 }); }, verify: async (d) => ({ stats: st(U(d.milky ?? 1), 0.9), eff: 1 }), progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 1 } }, io);
-  ok(!r.feasible && Math.abs(r.best.milky - 4) < 0.1 && /가장자리 감쇠/.test(r.reason) && /길이/.test(r.reason) && /Milky 4에서도/.test(r.reason), `미달 → 최고점 Milky ${r.best.milky}: ${r.reason}`);
+  ok(!r.feasible && Math.abs(r.best.milky - 4) < 0.1 && /가장자리 감쇠/.test(r.reason) && /길이/.test(r.reason) && r.reason.includes('Milky 4.00에서도'), `미달 → 최고점 Milky ${r.best.milky}: ${r.reason}`);
   ok(bases.length <= 8 && Math.max(...bases) < 9 && precise.length <= 2, `최고점 뒤 조기 중단: 거친 ${bases.length}개(${bases.join(' ')}) · 정밀 ${precise.length}개`); }
 { // 단봉형·미달(폭이 막고 최저 위치가 가운데) → 'LED 리플' · ④ 보완 계산(housingProbe) 결과를 사유·hint 에
   const probe = { part: 1, kind: 'whiteDiffuse', R: 0.9, cur: { part: 1, kind: 'gloss' } }, calls = [];

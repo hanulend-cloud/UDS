@@ -36,7 +36,7 @@ import { createOptDash, createSimDash, simPct, traceFrac, histAfterRestore, symN
 import { geomQuery, geomLimit, geomClash } from './geom-client.js';
 import { renderPropertyPanel } from './property-panel.js';
 import { optCtl, rerunAsk } from './run-ctl.js';
-import { judgeStats, fmtJudge } from '../../engine/mech3d/tally.js';
+import { judgeStats, fmtJudge, fmtMilky } from '../../engine/mech3d/tally.js';
 import { watchNumInputs } from './num-fit.js';
 import { meshInfo, clearDbHtml, clearAddFormHtml, reflAddFormHtml, wireMaterialDb, dbFormState, setPartTab } from '../mech3d-panel.js';
 import { isAdmin } from '../../model/admin.js';
@@ -291,6 +291,13 @@ export async function mount(ctx) {
   rememberLedMesh();
   a.hist = createHistory({ capture: histCapture, restore: histRestore });
   a.unsubHist = store.subscribe((tag) => { if (HIST_TAGS.has(tag) && A === a) a.hist.note(); });
+  // 메인 작업면을 누르면 떠 있는 창만 숨긴다. 도구 창끼리 전환하거나 상단 버튼을 누를 때는 제외.
+  a.hideTools = (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    a.results.hideBig();
+    if (monitor?.isOpen()) monitor.close();
+  };
+  document.querySelector('.m3-main').addEventListener('pointerdown', a.hideTools, true);
   a.keydown = onKey; window.addEventListener('keydown', onKey);
   const view = await getView();
   if (A !== a) return;   // 기다리는 사이 이탈
@@ -306,6 +313,7 @@ export function unmount() {
   if (!A) return;
   const a = A; A = null;   // 먼저 비워서 cancel 의 onUpdate 가 그리지 않게
   a.ad?.runner?.cancel(); a.ad?.stepWorker?.terminate();
+  document.querySelector('.m3-main')?.removeEventListener('pointerdown', a.hideTools, true);
   a.results?.closeBig();   // 떠 있는 광량 분포 창 — 다른 프로젝트의 그림이 남지 않게
   $('#m3-auto').hidden = true;
   a.prog.dispose(); a.unsub(); a.unsubHist?.(); a.store.dispose();   // 풀은 유지(진행 중 청크는 ≤0.5초 — 끝나면 버려짐)
@@ -619,7 +627,7 @@ function paintObs(snap) {
     A.obsShown = Gc; $('#m3-legend').hidden = false;
   }
   v.setObsColors(Gc.overlay.screen ? cellColors(Gc.overlay.cells, st.mapAll ?? st.map, Gc.G.validAll) : cellColors(Gc.overlay.cells, st.map, Gc.G.valid));
-  // 2D 광량 분포 빨간 점과 같은 최저 칸(전체 칸 지도 · 2D 와 같은 규칙)을 3D 관측면에도(2026-11-17 사용자)
+  // 2D 광량 분포 파란 점과 같은 최저 칸(전체 칸 지도 · 2D 와 같은 규칙)을 3D 관측면에도(2026-11-17 사용자)
   const FG = Gc.G.validAll ? { ...Gc.G, valid: Gc.G.validAll } : Gc.G, kMin = mapMinCell(FG, st.mapAll ?? st.map);
   const at = (k) => (k >= 0 ? obsPoint(Gc.overlay, Gc.G, (Math.floor(k / Gc.G.nw) + 0.5) * Gc.G.ds, Gc.G.w0 + ((k % Gc.G.nw) + 0.5) * Gc.G.cell) : null);
   v.setObsMin?.(at(kMin));
@@ -1301,7 +1309,7 @@ function adRunPartial() {
 // 검증 후보 이름(⑥) — 바뀐 항목만 짧게
 function verifyLabel(d) {
   const t = [];
-  if (d.milky != null) t.push(`Milky ${(+d.milky).toFixed(3)}`);
+  if (d.milky != null) t.push(`Milky ${fmtMilky(+d.milky)}`);
   if (d.layoutText) t.push(d.layoutText); else if (d.count != null && d.stepVirt) t.push(`${d.rows >= 2 ? `${d.rows}열×` : ''}${d.count}개`);
   if (d.finish) t.push(finishText(d.finish, reflCat()));
   if (d.dz) t.push(`높이 ${d.dz >= 0 ? '+' : ''}${(+d.dz).toFixed(2)}`);
@@ -1454,7 +1462,7 @@ async function adRun(opt = {}) {
       const { steady, ...to } = milkyTraceOpts(ms[Math.floor(ms.length / 2)], { precise });   // Milky 3 이상 창 = 오차 ±5%p 까지(30초 상한) — 후보 값 흔들림 줄이기
       const sy = symFor(d, Md), r = await R.trace(adJob(Md, parts, ctx), { ...(ring ? { N:100000, minN:64000, maxMs:15000 } : to), seedBase: precise ? 12000001 : 10000001, ...(steady ? { until: (bs) => quickErr(symStats(G, bs, obs, null, sy), obs) <= MILKY_STEADY_SE } : {}), rw: { part: ctx.mp, milkies: ms } });
       const rows = milkyRows(G, obs, { milkies: ms, batches: r.rwBatches, ess: r.ess, emitted: r.ledger.emitted, sym: sy });
-      if (!peek && !ref) A.optDash?.evals('milky', rows.filter((q) => q.trusted).map((q) => ({ label: `Milky ${(+q.milky).toFixed(3)}`, v: +q.milky, Ulen: q.Ulen, Uwid: q.Uwid, eff: q.eff, base: baseOf(d, { milky: null }) })));   // 믿을 수 있는(ESS 충분) 격자점만
+      if (!peek && !ref) A.optDash?.evals('milky', rows.filter((q) => q.trusted).map((q) => ({ label: `Milky ${fmtMilky(+q.milky)}`, v: +q.milky, Ulen: q.Ulen, Uwid: q.Uwid, eff: q.eff, base: baseOf(d, { milky: null }) })));   // 믿을 수 있는(ESS 충분) 격자점만
       return rows;
     },
     // ② 후보 = (s, w) 격자(spec P4 §2.2b): s 2 mm × w ∈ {0, ±δk}, δk = 0.2/0.27/0.33·W(반폭 − 0.5 로 자름) — 후보 수 ≈ (L/2+1)·7, 후보당 ≤ 1.2만 광자(60 s 예산)
@@ -1642,7 +1650,7 @@ async function adRun(opt = {}) {
   A.meshShown = null; renderView(); renderAuto();
   if (res && !res.cancelled && !R.stopped && st.result) A.ctx.persist?.();   // 최적화 결과도 파일에(2026-11-22)
   if (res && !res.cancelled && !R.stopped && st.result) A.optDash?.finish(!!res.feasible, res.feasible ? '' : res.reason ?? '', st.result?.best?.eff, res.verified?.stats ?? null, {
-    milky: Number.isFinite(res.best.milky) ? 'Milky ' + res.best.milky.toFixed(3) : null,
+    milky: Number.isFinite(res.best.milky) ? 'Milky ' + fmtMilky(res.best.milky) : null,
     shape: res.best.shape ? shapeText(res.best.shape) : '원래 형상',
     position: st.result.keptLayout ? '기존 배치 유지' : null,
   });
@@ -2113,7 +2121,16 @@ function propHandlers() {
   };
   return {
     chooseMaterial,
+    onPartsTab: mode => st.update('session', (_, x) => {
+      x.partsTab = mode;
+    }),
     onBulk: (ids, patch) => st.update('material', (m, x) => {
+      if (patch.confirmAuto) {
+        if (!ids.every(i => m.parts[i]?.matAuto)) return;
+        for (const i of ids) m.parts[i] = userMaterialPart(m.parts[i]);
+        x.status = `부품 ${ids.length}개의 자동 소재를 현재 값으로 확정했습니다.`;
+        return;
+      }
       const plan = bulkPlan(ids.map(i => m.parts[i]), patch, chooseMaterial, reflCat());
       if (plan.error) { x.status = plan.error; return; }
       ids.forEach((i, j) => { m.parts[i] = plan.next[j]; });
@@ -2301,9 +2318,10 @@ function propHandlers() {
     onPcbOff: (on) => st.update('light', (m) => { setPcbOff(m, on); }),
     onPcbR: (v) => { const R = clampPcbPct(v); if (R != null) st.update('light', (m) => { m.light.pcbR = R; }); else st.update('session', () => {}); },   // 빈칸·숫자 아님 = 원래 값으로 다시 그림
     onLedSpec: (key, v) => st.update(key === 'fluxLm' ? 'target' : 'light', (m) => { m.light.spec[key] = v; syncFlux(m.light.spec); }),   // cd 단위면 배광·지향각 바뀐 만큼 광속 다시
+    onLightSettings: goFlux,
     onLedBright: (v) => st.update('target', (m) => { setLedBright(m.light.spec, v); }),
     onLedUnit: (u) => st.update('target', (m) => { setLedUnit(m.light.spec, u); }),
-    onGoNode: (id, tab = null) => { if (tab) setPartTab(tab); st.update('session', (_, x) => { x.node = id; x.multi = []; x.ledSel = null; x.sel = id.startsWith('part:') ? { part: +id.slice(5), face: null } : null; }); },   // PCB 메뉴 상세 → 그 부품 상세 탭 · LED STEP PCB → 광원(위치 보정)
+    onGoNode: (id, tab = null) => { if (id === 'light') setLpTab('light', 'basic'); if (tab) setPartTab(tab); st.update('session', (_, x) => { x.node = id; if (id === 'leds') { x.fold = { ...x.fold, light: false }; x.pick = null; } x.multi = []; x.ledSel = null; x.sel = id.startsWith('part:') ? { part: +id.slice(5), face: null } : null; }); },   // PCB 메뉴 상세 → 그 부품 상세 탭 · LED STEP PCB → 광원(위치 보정)
     onLedSize: (a, b) => st.update('light', (m) => { m.light.spec.sizeX = a; m.light.spec.sizeY = b; }),   // [이 크기로] = 인식된 발광면 크기(한 번에 — 되돌리기 1번)   // 광속은 휘도 환산만 — 재계산 없음
     // LED 선택·속성(spec §4a)
     onLedSel: (n) => st.update('session', (_, x) => { x.ledSel = n; if (n != null) { x.node = 'leds'; x.sel = null; } }),
@@ -2464,7 +2482,7 @@ function cmdHandlers() {
   return {
     onImport: (f) => A.ctx.onImportMech3d(f),
     // ① LED 지정: 광원이 아직 없거나 발광 방향 미지정이면 먼저 자동 선택(같은 부품 2개 이상 · PCB 위 · PCB 반대쪽 발광) — 못 찾으면 기존 흐름
-    onLed: () => { const L0 = A.store.mspec.light; if ((L0.kind === 'none' || (L0.kind === 'step' && !L0.step?.emitters?.length)) && autoLed()) return; A.store.update('session', (m, x) => { const stp = m.light.kind === 'step' && m.light.step; x.node = 'light'; x.pick = stp && !stp.virtual ? (x.pick === 'led' ? null : 'led') : null; }); },
+    onLed: () => { setLpTab('light', 'basic'); const L0 = A.store.mspec.light; if ((L0.kind === 'none' || (L0.kind === 'step' && !L0.step?.emitters?.length)) && autoLed()) return; A.store.update('session', (m, x) => { const stp = m.light.kind === 'step' && m.light.step; x.node = 'light'; x.pick = stp && !stp.virtual ? (x.pick === 'led' ? null : 'led') : null; }); },
     onObs: () => A.store.update('session', (m, x) => Object.assign(x, obsCmd(x, m.observe.faces?.length ?? 0))),   // 이미 지정 = 메뉴만(면 바꾸기는 메뉴의 단추)
     onTarget: () => { setLpTab('obs', 'basic'); A.store.update('session', (_, x) => { x.node = 'obs'; x.sel = null; x.ledSel = null; x.pick = null; });
       setTimeout(() => { const q = $('[data-lp-tgt="targetLen"]'); q?.scrollIntoView?.({ block: 'center' }); q?.focus(); q?.select?.(); }, 0); },   // 목표 = 관측면 기본 탭의 ③ 칸
@@ -2586,7 +2604,7 @@ function renderMaterialReview(store) {
   const select = box.querySelector('select');
   const current = Number(select.value);
   const options = pending.map((i) => new Option(
-    `자동 소재 ${pending.length}개 · ${partName(parts, i)} · Milky ${parts[i].material.milky}`, String(i)));
+    `자동 소재 ${pending.length}개 · ${partName(parts, i)} · Milky ${fmtMilky(parts[i].material.milky)}`, String(i)));
   select.replaceChildren(...options);
   if (pending.includes(current)) select.value = String(current);
   box.querySelector('button').onclick = () => {
@@ -2602,7 +2620,7 @@ function renderMaterialReview(store) {
       session.status = '실제 소재와 다르면 왼쪽 부품 속성에서 소재를 변경하세요.';
     });
     const material = store.mspec.parts[i].material;
-    if (confirm(`${partName(parts, i)} · ${material.resin} Milky ${material.milky}\n실제 소재와 일치합니까? 취소하면 부품 속성에서 수정할 수 있습니다.`)) {
+    if (confirm(`${partName(parts, i)} · ${material.resin} Milky ${fmtMilky(material.milky)}\n실제 소재와 일치합니까? 취소하면 부품 속성에서 수정할 수 있습니다.`)) {
       store.update('material', (m) => { m.parts[i] = userMaterialPart(m.parts[i]); });
     }
   };
@@ -2621,6 +2639,7 @@ function renderAll(tag = 'all') {
   renderFeatureTree($('#m3-tree'), M, S, {
     onNode: (id, o = {}) => st.update('session', (_, x) => {
       if (id.startsWith('led:')) { x.multi = []; x.node = 'leds'; x.sel = null; x.ledSel = +id.slice(4); return; }   // LED 한 개 = 3D 표시 + 속성 창 옮기기
+      if (id === 'parts') x.partsTab = null;
       if (o.range && id.startsWith('part:')) {   // Shift+클릭 = 지금 고른 부품부터 여기까지 범위(화면 순서)
         const from = x.node?.startsWith('part:') ? x.node : id;
         x.multi = rangeSelect(o.order ?? [], from, id); x.node = id; x.sel = { part: +id.slice(5), face: null }; return;
@@ -2646,9 +2665,9 @@ function renderAll(tag = 'all') {
     }),
     obsOn: () => obsOn(),
     onTreeAct: (k) => {   // 우클릭 메뉴: 새 그룹(선택한 부품들) · 그룹에서 빼기 · 그룹 해제 · 광원 지정
-      if (k.startsWith('select-')) {
+      if (k === 'select-same') {
         st.update('session', (m, x) => {
-          const ids = matchingParts(m, x, k.slice(7));
+          const ids = matchingParts(m, x, 'same');
           if (!ids.length) return;
           x.multi = ids; x.node = ids[0]; x.sel = { part: +ids[0].slice(5), face: null };
         });
@@ -2691,7 +2710,7 @@ function renderAll(tag = 'all') {
   renderAuto();
 }
 // LED 광속 입력 칸으로 — 결과의 '미확인' 휘도 · 하단 안내
-const goFlux = () => { const stp = A.store.mspec.light.kind === 'step'; if (stp) setLpTab('leds', 'basic'); /* 밝기 = LED 기본 탭(2026-11-26) */ A.store.update('session', (_, x) => { x.node = stp ? 'leds' : 'light'; x.sel = null; x.ledSel = null; x.pick = null; }); setTimeout(() => { const f = document.querySelector('#m3-props [data-lp-spec="fluxLm"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); f.select?.(); } }, 60); };
+const goFlux = () => { setLpTab('light', 'detail'); A.store.update('session', (_, x) => { x.node = 'light'; x.multi = []; x.sel = null; x.ledSel = null; x.pick = null; }); setTimeout(() => { const f = document.querySelector('#m3-props [data-lp-spec="fluxLm"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); f.select?.(); } }, 60); };
 // 하단 안내(2026-12-15 사용자) — 지금 하는 일 · 다음 할 일. 화면·계산·최적화가 바뀔 때마다
 function renderGuide() {
   if (!A) return;

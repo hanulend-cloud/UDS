@@ -1,4 +1,4 @@
-import { bulkIds, renderBulk } from './bulk-properties.js';
+import { bulkIds, renderBulk, renderPartMaterials } from './bulk-properties.js';
 import { groupMembers } from './feature-tree.js';
 import { partNames } from '../../engine/mech3d/materials.js';
 // 속성 패널 — spec 2026-10-15 m3-cad-ui §2: 피처 트리에서 고른 노드의 편집기만 보인다(기존 편집기를 노드별로 재사용).
@@ -9,6 +9,7 @@ import { renderLedProps, renderObserveProps, renderPcbProps } from '../mech3d-li
 
 export function renderPropertyPanel(el, M, S, ui, h) {
   const id = S.node ?? 'parts';
+  if (id === 'parts') return renderPartMaterials(el, M, S, ui, h);
   const ids = bulkIds(M, S);
   if (ids.length) return renderBulk(el, M, S, ids, ui, h);
   if (id.startsWith('part:')) {
@@ -23,7 +24,7 @@ export function renderPropertyPanel(el, M, S, ui, h) {
     return;
   }
   switch (id) {
-    case 'light': case 'leds':   // 광원 = LED 지정만, LED = 사양만
+    case 'light': case 'leds':   // 광원 = 지정과 공통 배광, LED = 발광면과 배치
       renderLedProps(el, M, { pickOnly: id === 'light', photometry: S.calc?.photometry ?? null, pick: S.pick, ledInfo: S.ledInfo, line: S.line, lay: ui.lay ?? null, led: ui.led ?? null, ledList: ui.ledList ?? [], ledGap: ui.ledGap, ledChange: ui.ledChange ?? null }, h); return;
     case 'pcbs': renderPcbProps(el, M, { pick: S.pick, pcbInfo: ui.pcbInfo ?? [], stepPcbInfo: ui.stepPcbInfo ?? null }, h); return;
     case 'obs': renderObserveProps(el, M, { pick: S.pick, lineInfo: ui.lineInfo, lineErr: S.lineErr, auto: ui.auto, dir: ui.dir, result: S.calc?.stats ?? null, photometry: S.calc?.photometry ?? null, line: S.line ?? null }, h); return;

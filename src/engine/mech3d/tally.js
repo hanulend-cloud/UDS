@@ -43,6 +43,9 @@ export function judgeStats(s, obs) {
 // 균일도 표시 = 내림(판정과 엇갈리지 않게, results-panel.fmtU 와 같음) — 카드는 반올림, 화면은 내림이라 같은 0.7886 이 0.79 와 0.78 로 달랐음(2026-11-05)
 // 균일도 표시(2026-11-08) = % 소수 한 자리, 0.1% 단위 내림(판정과 같은 쪽으로) — 어디서나 이 셋만 씀
 export const flU = (v) => Math.floor(v * 1000 + 1e-9) / 1000;
+// 화면 표시 전용. 후보 키와 적용 값에는 원래 수치를 유지한다.
+const milkyFormat = new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const fmtMilky = v => Number.isFinite(v) ? milkyFormat.format(v) : '–';
 export const fmtJudge = (v) => (!Number.isFinite(v) ? '–' : `${(flU(v) * 100).toFixed(1)}%`);
 export const fmtTg = (t) => (!Number.isFinite(t) ? '–' : `${+(t * 100).toFixed(1)}%`);   // 목표(입력값 그대로, 80%)
 export const fmtDp = (d) => (!Number.isFinite(d) ? '–' : `${d >= 0 ? '+' : '−'}${(Math.round(Math.abs(d) * 1000) / 10).toFixed(1)}%p`);   // 차이

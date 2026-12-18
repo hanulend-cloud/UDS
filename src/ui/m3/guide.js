@@ -1,7 +1,7 @@
 // 하단 안내(2026-12-15 사용자) — 지금 무엇을 하는 중인지 · 다음에 무엇을 하면 되는지. 판단(guideOf)은 순수, 그리기(renderGuide)는 값이 바뀔 때만
 import { judgeStats } from '../../engine/mech3d/tally.js';
 import { stepState } from './command-bar.js';
-import { fmtProg } from './progressive.js';
+import { fmtProg, bothUniformitiesMet } from './progressive.js';
 
 const LABEL = { led: 'LED 지정', obs: '관측면 지정', tgt: '목표 설정', run: '다시 계산', resume: '이어서 계산', final: 'Final 계산', opt: '기구 최적화 열기', flux: '광속 입력' };
 // d = { M, S(세션), calc(스냅숏), ad: { running, paused, result, undo }, flux(광속 입력됨), checksBad } → { now, next, act?(단추), cls: 'run'|'ok'|'near'|'bad'|'todo' }
@@ -10,7 +10,7 @@ export function guideOf({ M, S, calc = {}, ad = {}, flux = true, checksBad = fal
   if (!M.parts?.length) return r('todo', '도면 없음', '파일 › 가져오기 › 기구 STEP 으로 도면 추가');
   if (ad.running) {
     const p = `기구 최적화 ${fmtProg((ad.running.frac ?? 0) * 100)}%`;
-    return ad.paused ? r('todo', '기구 최적화 멈춤', '최적화 창에서 이어서 실행', 'opt') : r('run', `${p}${ad.running.text ? ` — ${ad.running.text}` : ''}`, '기다리면 결과가 나옴');
+    return ad.paused ? r('todo', '기구 최적화 멈춤', '최적화 창에서 이어서 실행', 'opt') : { ...r('run', `${p}${ad.running.text ? ` — ${ad.running.text}` : ''}`, '기다리면 결과가 나옴'), task: 'opt' };
   }
   if (['led', 'ledx', 'mled'].includes(S.pick)) return r('todo', 'LED 지정 중', '3D 에서 LED 를 클릭');
   if (S.pick === 'obs' && stepState(M).obs) return r('todo', '관측면 선택됨', '다른 면을 추가하거나 Esc로 선택 완료');
@@ -36,13 +36,14 @@ export function guideOf({ M, S, calc = {}, ad = {}, flux = true, checksBad = fal
   }
   if (J === 'preview') return r('near', 'Quick 결과(대략 계산, 판정 안 함)', 'Final 계산으로 목표 통과 여부 확인', 'final');
   if (!J) return r('bad', '판정할 값이 없음', '관측면이 너무 좁은지 확인하고 다시 지정', 'obs');
+  if (s.relNoise > 0.05) return r('near', '노이즈 큼 — 판정 보류', '다시 계산해 균일도 확인', 'run');
   if (met) {
     const lum = calc.photometry?.lum, tL = O.targetLum;   // 균일도만 통과하고 휘도 목표에 못 미치면 저장을 권하지 않음(2026-12-16 검토)
     const uniformity = thin ? '균일도 목표 근처' : '균일도 통과';
     if (flux && tL > 0 && Number.isFinite(lum) && lum < tL) return r('near', `${ad.undo ? '적용 후 ' : ''}${uniformity} · 밝기 목표 미달(${Math.round(lum)} / ${Math.round(tL)} cd/m²)`, 'LED 광속·개수를 늘리거나 Milky 를 낮춤', 'flux');
     const now = `${ad.undo ? '적용 후 ' : ''}${thin ? '균일도 목표 근처 — 수치는 목표 이상' : '균일도 목표 통과'}`;
     if (checksBad) return r('near', now, '오른쪽 점검 경고를 눌러 위치 확인');
-    if (thin) return r('near', now, '고화질로 재확인 후 저장');
+    if (thin) return r(bothUniformitiesMet(s, O, cs) ? 'ok' : 'near', now, '고화질로 재확인 후 저장');
     return flux ? r('ok', now, '파일로 저장') : r('ok', now, 'LED 광속을 입력하면 밝기도 확인 가능', 'flux');
   }
   const word = J === 'near' ? '목표 근처' : '목표 미달';
@@ -58,6 +59,7 @@ export function renderGuide(el, g, onAct) {
   HANDLER.set(el, onAct);
   const set = (n, v) => { if (n.textContent !== v) { n.textContent = v; n.parentElement.title = n.parentElement.textContent; } };
   if (el.dataset.st !== g.cls) el.dataset.st = g.cls;
+  if (el.dataset.task !== (g.task ?? '')) el.dataset.task = g.task ?? '';
   set(el.querySelector('.gd-now b'), g.now); set(el.querySelector('.gd-next b'), g.next);
   const b = el.querySelector('button'), hid = !g.act;
   if (b.hidden !== hid) b.hidden = hid;

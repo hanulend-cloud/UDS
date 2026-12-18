@@ -45,4 +45,10 @@ ok(/st\.lastResult = r; st\.result = null;[^\n]*적용할 변경이 없음/.test
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 ok(/\.m3-guide\[data-st="run"\] \.gd-dot\s*\{[^}]*animation:\s*gd-blink\b[^}]*infinite/.test(css) &&
   !/\.gd-dot\s*\{[^}]*animation:\s*none/.test(css), '동작 줄이기 설정과 관계없이 진행 중 램프 점멸');
+const above = { ...near, stats: {...near.stats,win:[0,10]} };
+ok(g({calc:above}).cls==='ok' && g({calc:above,checksBad:true}).cls==='near', '목표 이상은 상단과 같은 파랑 · 별도 점검 경고는 주황 유지');
+ok(g({calc:calc('done',.72,.94)}).cls==='bad' && g({calc:calc('running')}).cls==='run', '미달과 계산 중 램프 구분');
+ok(g({ad:{running:{frac:.4}}}).task==='opt' && !g({ad:{running:{},paused:true}}).task &&
+  !g({ad:{result:{feasible:true}}}).task, '최적화 실행 중에만 상단 진행 표시');
+ok(['run','ok','bad','check'].every(key=>css.includes('background: var(--uniform-'+key+')') && css.includes('--gd: var(--uniform-'+key+')')), '상단과 하단의 상태 색상 공유');
 done();

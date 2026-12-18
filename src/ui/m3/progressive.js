@@ -347,3 +347,11 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
   }
   return { restart, pause, stop, resume, cancel, exportSeed, dispose, setJudge, snapshot };
 }
+
+// 상단 균일도와 하단 안내 램프에서 공유하는 표시 조건. 광학 판정은 별도로 유지한다.
+export function bothUniformitiesMet(st, observe, state) {
+  return state === 'done' && !!st?.win && !st.empty && !st.preview && !(st.relNoise > 0.05)
+    && Number.isFinite(st.Ulen) && Number.isFinite(st.Uwid)
+    && Number.isFinite(observe?.targetLen) && Number.isFinite(observe?.targetWid)
+    && st.Ulen >= observe.targetLen && st.Uwid >= observe.targetWid;
+}

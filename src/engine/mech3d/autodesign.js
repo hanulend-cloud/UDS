@@ -1,7 +1,7 @@
 // P4 자동설계 단계 실행기 — spec §1·§2. 순서 ② → ⑤ LED 높이 → ④ 케이스 면 → ① → ③(§2.3c), 체크 안 한 항목은 현재 값 고정. 계산은 io 가 맡는다(Worker / 시험 가짜).
 // ① 재가중 창은 기준 ±0.25(ESS 한계, spec §2.1). U(Milky) 는 단봉형(§2.1a) — 거친 탐색으로 최고점을 지나면 멈추고, 오르는 구간에서만 할선/이분으로 최소 통과 Milky. ② 는 기준(①·④ 함께면 거친 최고점 Milky ≤ 5·케이스 최고 등급, §2.2c)에서 최소 개수를 구한 뒤 ④·① 이 고른다.
 // io.milkyRows(d, ms, { precise }) — precise = 경계가 든 창의 재추적(광자 많이). 결과 { feasible, best(design), steps:[{stage, …}], reason, verified, current(현재안 io.verify), cancelled }
-import { nearTarget, sharpNoise, PASS_MS, PASS_SE, JUDGE_MS, fmtJudge, JUDGE_NOISE, JUDGE_BAND, fmtTg, passChance } from './tally.js';
+import { nearTarget, sharpNoise, PASS_MS, PASS_SE, JUDGE_MS, fmtJudge, fmtMilky, JUDGE_NOISE, JUDGE_BAND, fmtTg, passChance } from './tally.js';
 import { hasCurve, hasField } from './shape-opt.js';
 import { milkyAxis } from './reweight.js';
 import { pickMilky, margin } from './milky-search.js';
@@ -340,7 +340,7 @@ async function peekAbove(d, p, cap, io) {
   let last = p.margin;
   for (const m of MILKY_PEEK) {
     if (io.cancelled?.()) break;
-    io.progress?.('milky', 0.97, `참고 계산 (Milky ${m}, 최적화에는 쓰지 않음)`);
+    io.progress?.('milky', 0.97, `참고 계산 (Milky ${fmtMilky(m)}, 최적화에는 쓰지 않음)`);
     const rs = (await io.milkyRows({ ...d, milky: m }, milkyAxis(m, MILKY_STEP), { peek: true })).filter((r) => r.trusted);
     if (!rs.length) break;
     const r = rs.reduce((a, b) => (Math.abs(b.milky - m) < Math.abs(a.milky - m) ? b : a));
@@ -363,7 +363,7 @@ async function searchMilkyPeak(d, cfg, io, steps, cap) {
   const atBest = async (pick, rows, below) => {
     const b = lowestEnough(rows) ?? pick.best, R = rows.filter((r) => r.trusted), done = (x) => ({ found: { ...pick, best: x, milky: x.milky } });
     if (!(below >= 0.5) || b !== R[0] || !(b.margin >= ENOUGH - 1e-9) || io.cancelled?.()) return done(b);
-    io.progress?.('milky', 0.7, `더 낮은 Milky 로 되는지 확인 (기준 ${below.toFixed(2)})`);
+    io.progress?.('milky', 0.7, `더 낮은 Milky 로 되는지 확인 (기준 ${fmtMilky(below)})`);
     const rows2 = await io.milkyRows(d, milkyAxis(below, MILKY_STEP, cap), { precise: true }), pick2 = pickMilky(rows2, obs);
     steps.push({ stage: 'milky', phase: 'low', base: below, rows: rows2, pick: pick2, precise: true });
     const b2 = pick2.feasible ? lowestEnough(rows2) : null;
@@ -372,13 +372,13 @@ async function searchMilkyPeak(d, cfg, io, steps, cap) {
   for (let k = 0; k < nB; k++) {
     if (io.cancelled?.()) return null;
     const m = bases[k], ms = milkyAxis(m, MILKY_STEP, cap);
-    io.progress?.('milky', 0.6 * k / nB, `목표에 필요한 Milky 찾기 (Milky ${m.toFixed(1)})`);
+    io.progress?.('milky', 0.6 * k / nB, `목표에 필요한 Milky 찾기 (Milky ${fmtMilky(m)})`);
     let rows = await io.milkyRows(d, ms), pick = pickMilky(rows, obs), precise = false;
     // 한 줄만 통과(2026-11-21 사용자 1번) — 노이즈일 수 있어 통과로 치지 않지만 최고점 근처라는 뜻: 같은 창을 정밀 재확인하고, 그래도 미달이면 위로 더 찾지 않음(시간 단축)
     const single = !pick.feasible && rows.some((r) => r.trusted && r.margin >= 0);
     if (pick.feasible || single) {   // 통과(또는 한 줄 통과) 창 — 같은 창을 광자를 늘려 다시 재서 확인
       if (io.cancelled?.()) return null;
-      io.progress?.('milky', 0.6 * k / nB, `${single ? '한 줄 통과 — ' : ''}Milky 경계 정밀 확인 (기준 ${m.toFixed(2)})`);
+      io.progress?.('milky', 0.6 * k / nB, `${single ? '한 줄 통과 — ' : ''}Milky 경계 정밀 확인 (기준 ${fmtMilky(m)})`);
       rows = await io.milkyRows(d, ms, { precise: true }); pick = pickMilky(rows, obs); precise = true;
     }
     steps.push({ stage: 'milky', phase: 'coarse', base: m, rows, pick, precise });
@@ -400,7 +400,7 @@ async function searchMilkyPeak(d, cfg, io, steps, cap) {
   for (const c of centres) {
     if (io.cancelled?.()) return null;
     const ms = milkyAxis(c, MILKY_STEP, cap);
-    io.progress?.('milky', 0.65, `목표 미달 — 균일도 최고 Milky 찾기 (Milky ${c.toFixed(2)})`);
+    io.progress?.('milky', 0.65, `목표 미달 — 균일도 최고 Milky 찾기 (Milky ${fmtMilky(c)})`);
     const rows = await io.milkyRows(d, ms, { precise: true }), pick = pickMilky(rows, obs);
     steps.push({ stage: 'milky', phase: 'peak', base: c, rows, pick, precise: true });
     if (pick.feasible) return { ...await atBest(pick, rows, 0), cap };   // 최고점 여유 ≥ 0 — 그 창에서 멈춤
@@ -743,7 +743,7 @@ export async function runAutoDesign(cfg, io) {
         const two2 = P.length ? P.reduce((a, b) => (totalLeds(b.design) < totalLeds(a.design) ? b : a)) : tried2.reduce((a, b) => (lenM(b.verified.stats) > lenM(a.verified.stats) ? b : a));
         const chosen = quickMargin(two2.verified.stats, obs) > quickMargin(one.verified.stats, obs) + SCORE_EPS;
         // 위치/개수 카드에 한 묶음으로(기준 줄 = 지금 Milky)
-        io.trace?.('leds', [one, ...tried2].map((t) => ({ label: lab(t.design), Ulen: t.verified.stats.Ulen, Uwid: t.verified.stats.Uwid ?? null, ok: !t.verified.stats.empty, eff: t.verified.eff, base: `폭 미달 — 2열 검토 (Milky ${d.milky ?? 0})` })));
+        io.trace?.('leds', [one, ...tried2].map((t) => ({ label: lab(t.design), Ulen: t.verified.stats.Ulen, Uwid: t.verified.stats.Uwid ?? null, ok: !t.verified.stats.empty, eff: t.verified.eff, base: `폭 미달 — 2열 검토 (Milky ${fmtMilky(d.milky ?? 0)})` })));
         steps.push({ stage: 'ledsTwoRow', one, tried: tried2, pick: two2, chosen });
         rowsBest = chosen ? two2 : one; twoDone = true;
         if (chosen) {
@@ -798,7 +798,7 @@ export async function runAutoDesign(cfg, io) {
         if (quickMargin(pk.verified.stats, obs) > quickMargin(best.verified.stats, obs) + SCORE_EPS) { best = pk; d = pk.design; ledRows = k; ledMore = moreK; ledAlts = []; ledLimit = null; ledTwoRow = null; took = true; }
       }
       if (tried.length || rowsClash) {
-        if (tried.length) io.trace?.('leds', tried.map((t) => ({ label: lab(t.design), Ulen: t.verified.stats.Ulen, Uwid: t.verified.stats.Uwid ?? null, ok: !t.verified.stats.empty, eff: t.verified.eff, base: `폭 미달 — 열 추가 검토 (Milky ${d.milky ?? 0})` })));
+        if (tried.length) io.trace?.('leds', tried.map((t) => ({ label: lab(t.design), Ulen: t.verified.stats.Ulen, Uwid: t.verified.stats.Uwid ?? null, ok: !t.verified.stats.empty, eff: t.verified.eff, base: `폭 미달 — 열 추가 검토 (Milky ${fmtMilky(d.milky ?? 0)})` })));
         steps.push({ stage: 'ledsRows', tried, pick: best, ...(rowsClash ? { clash: `${rowsClash}열 = LED 몸체가 부품과 겹침 — 더 많은 열은 검토 안 함` } : {}) });
         if (took) { const okQ = quickMargin(best.verified.stats, obs) >= 0; feasible = okQ; reason = okQ ? '' : `${lab(d)} 에서도 목표 미달 — 길이 균일도 ${fmtJudge(best.verified.stats.Ulen, obs.targetLen)}${best.verified.stats.Uwid == null ? '' : ` · 폭 균일도 ${fmtJudge(best.verified.stats.Uwid, obs.targetWid)}`}`; }
       }
@@ -875,7 +875,7 @@ export async function runAutoDesign(cfg, io) {
       const choice = valid.reduce((a,b) => b.margin > a.margin ? b : a);
       d = { ...d, milky: choice.milky };
       steps.push({ stage:'milky', rows });
-      io.progress?.('milky', 1, '확산판 Milky ' + d.milky.toFixed(3));
+      io.progress?.('milky', 1, '확산판 Milky ' + fmtMilky(d.milky));
     } else ring = null;
   }
   if (stages.milky && !ring) {
@@ -886,7 +886,7 @@ export async function runAutoDesign(cfg, io) {
     else {
       const p = m.peak, atCap = p.milky >= sCap - 0.3;
       feasible = false; d = { ...d, milky: p.milky };
-      reason = `균일도 최고 Milky ${p.milky}에서도 ${uText(p)} — 목표 ${fmtTg(obs.targetLen)}${p.Uwid == null ? '' : ` / ${fmtTg(obs.targetWid)}`} 미달 · ${limitText(p, obs)}${atCap ? ` · Milky 상한(${sCap}) — 위치·형상을 함께 쓰세요` : ''}`;
+      reason = `균일도 최고 Milky ${fmtMilky(p.milky)}에서도 ${uText(p)} — 목표 ${fmtTg(obs.targetLen)}${p.Uwid == null ? '' : ` / ${fmtTg(obs.targetWid)}`} 미달 · ${limitText(p, obs)}${atCap ? ` · Milky 상한(${sCap}) — 위치·형상을 함께 쓰세요` : ''}`;
       if (!stages.shape) peek = await peekAbove(d, p, sCap, io);
       if (stop()) return halt();
       if (!stages.shape && cfg.housingProbe && io.evalVariants && !stop()) {   // 보완 계산: 최고점 Milky 에서 케이스 면 한 단계 위 한 번
@@ -1235,7 +1235,7 @@ export async function runAutoDesign(cfg, io) {
       const last = T[T.length - 1], prev = T[T.length - 2], g = prev ? Math.max(0.02, (mg(last) - mg(prev)) / (last.design.milky - prev.design.milky)) : RAISE_SLOPE, up = Math.min(2, Math.max(0.5, -mg(last) / g));
       const m2 = (k === 0 && mg(last) >= -ENOUGH ? milkyRecheckPick(steps, m0r) : null) ?? (milkyFound ? Math.round(Math.min(sCap, last.design.milky + up) * 40) / 40 : null);
       if (m2 == null || m2 <= last.design.milky + 1e-9) break;
-      io.progress?.('verify', 0.8, `목표 미달 — Milky ${m2} 로 올려 정밀 재확인(몇 분 걸림)`);
+      io.progress?.('verify', 0.8, `목표 미달 — Milky ${fmtMilky(m2)} 로 올려 정밀 재확인(몇 분 걸림)`);
       const e = { ...d, milky: m2 }, v0 = await io.verify(e, cfg.screenGrid ? { estimate: true } : {});
       if (stop()) return halt();
       const t = { design: e, verified: await judge(e, v0) };
@@ -1277,6 +1277,6 @@ export async function runAutoDesign(cfg, io) {
       reason = uRe.test(reason) ? reason.replace(uRe, vt) : `${reason} — ${vt}`;
     }
   }
-  if (raised && !ok) reason = `${reason ? `${reason} · ` : ''}Milky ${raised.top} 까지 올려도 목표 미달`;
+  if (raised && !ok) reason = `${reason ? `${reason} · ` : ''}Milky ${fmtMilky(raised.top)} 까지 올려도 목표 미달`;
   return { feasible, best: d, steps, reason, verified, current: currentVerified, cancelled: false, hint, peek, milkyLowered: lowered, shapeNote, twoRow: twoRowFor(d, verified) };
 }

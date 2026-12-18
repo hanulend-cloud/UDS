@@ -1,6 +1,6 @@
 // LED 선택·속성 창(spec m3-cad-ui §4a) 순수 도우미: node test/m3-led-panel.mjs
 import { beamPreset, beamSpec, ledOfHit, ledClashItems, dropStaleAdjust, setLedAdjust } from '../src/ui/m3/led-select.js';
-import { ledPanelHtml, setLpTab, setManualOpen } from '../src/ui/mech3d-light-panel.js';
+import { pcbPanelHtml, ledPanelHtml, setLpTab, setManualOpen } from '../src/ui/mech3d-light-panel.js';
 import { layoutKeyOf, validAdjust } from '../src/engine/mech3d/led-adjust.js';
 import { defaultLight } from '../src/engine/mech3d/defs.js';
 import { ok, done } from './mech3d-util.mjs';
@@ -50,33 +50,40 @@ const man = { light: { ...defaultLight(), kind: 'manual' } };
 const led = (o = {}) => ({ n: 2, total: 10, s: 35, gap: 6.25, adj: { ds: 0, dz: 0 }, excluded: false, clash: [], ...o });
 const list = [{ n: 0, s: 5, excluded: false }, { n: 1, s: 15, excluded: false }, { n: 2, s: 35, excluded: false }];
 const ui = (o = {}) => ({ line, ledList: list, ledGap: 6.25, ...o });
-{ let h = ledPanelHtml(man, ui());
+const commonLight = m => {
+  setLpTab('light', 'detail');
+  const html = ledPanelHtml(m, ui({ pickOnly: true }));
+  setLpTab('light', 'basic');
+  return html;
+};
+{ const basic = ledPanelHtml(man, ui());
+  let h = commonLight(man);
   ok(h.includes('data-lp-tab="basic"') && !h.includes('◀') && !h.includes('하나씩'), '탭 · ◀ ▶ 없음');
   ok(/data-lp-beam="120" aria-pressed="true"/.test(h) && /data-lp-beam="90" aria-pressed="false"/.test(h) && /data-lp-beam="60" aria-pressed="false"/.test(h), '120 = 넓게 눌림');
-  ok(h.includes('넓게 120°') && !h.includes('램버시안') && !h.includes('가우시안'), '기본 탭: 쉬운 말 · 모델 이름 숨김');
-  ok(/data-lp-spec="sizeX"/.test(h) && !/data-lp-mauto/.test(h) && !h.includes('m3-ledlist') && !/data-lp-dist/.test(h), '기본 탭 = 지향각·퍼짐 · 발광면 크기 · 자동 선택');
-  ok(/data-lp-spec="fluxLm"/.test(h) && h.includes('lm/개') && h.includes('0 = 1 lm 가정') && h.indexOf('data-lp-spec="fluxLm"') < h.indexOf('data-lp-beam='), '밝기 = 기본 탭(지향각 위, 2026-11-26 사용자)');
+  ok(h.includes('넓게 120°') && h.includes('data-m3-sec="ledmodel"') && h.includes('가우시안'), '광원 밝기·배광에서 모델은 접어 둠');
+  ok(basic.includes('data-lp-spec="sizeX"') && basic.includes('data-lp-spec="sizeY"') && basic.includes('data-lp-light') && !/data-lp-mauto|m3-ledlist|data-lp-beam|data-lp-unit/.test(basic), 'LED 기본은 발광면·거리와 광원 설정 바로가기');
+  ok(/data-lp-spec="fluxLm"/.test(h) && h.includes('lm/개') && h.includes('0 = 1 lm 가정') && h.indexOf('data-lp-spec="fluxLm"') < h.indexOf('data-lp-beam='), '광원 공통 밝기와 단위가 지향각 위에 표시됨');
   setLpTab('leds', 'detail'); h = ledPanelHtml(man, ui());
   ok(!/data-lp-spec="fluxLm"/.test(h), '상세 탭엔 밝기 없음(중복 없음)');
-  ok(/value="6.3" data-lp-dist/.test(h) && !/data-lp-dist[^>]*disabled/.test(h), '커버까지 거리 — LED 를 안 골라도 보임');
+  ok(/value="6.3" data-lp-dist/.test(basic) && !/data-lp-dist[^>]*disabled/.test(basic), '커버까지 거리 — LED 를 안 골라도 보임');
   ok(/data-lp-man="count"/.test(h) && /data-lp-man="pitch"/.test(h) && /data-lp-man="rows"/.test(h), '직접 배치: 개수·피치·열');
   ok((h.match(/<tr class="[^"]*" data-lp-ledsel="\d"/g) ?? []).length === 3 && h.includes('35.0 mm'), 'LED 목록: 줄마다 번호·위치');
   ok(!/data-lp-ledx/.test(h), '직접 배치 = ✕ 없음(개수로 조절)');
-  ok(!/data-lp-adj=/.test(h) && h.includes('줄을 누르면'), '선택 없음 = 옮기기 칸 없음 + 안내'); }
+  ok(!/data-lp-adj=/.test(h) && h.includes('목록이나 3D'), '선택 없음 = 옮기기 칸 없음 + 안내'); }
 { const h = ledPanelHtml(man, ui({ led: led({ adj: { ds: 2, dz: -0.5 }, clash: ['커버와 간섭'] }) }));
-  ok(/<tr class="on" data-lp-ledsel="2"/.test(h) && h.includes('LED 3 옮기기'), '고른 줄 강조 · 옮기기 제목');
+  ok(/<tr class="on" data-lp-ledsel="2"/.test(h) && h.includes('LED 3 옮기기') && h.indexOf('LED 3 옮기기') < h.indexOf('m3-ledlist'), '고른 줄 강조 · 옮기기 제목');
   ok(/value="2"[^>]*data-lp-adj="ds"/.test(h) && /value="-0.5"[^>]*data-lp-adj="dz"/.test(h) && /data-lp-adjreset/.test(h), '조정 값 · [원래대로]');
   ok(/data-lp-ledsel=""/.test(h), '[선택 해제]');
   ok(/class="m3-clash"[^>]*>[^<]*커버와 간섭/.test(h), '이 LED 간섭 = 빨간 줄');
   ok(!/data-lp-adjreset/.test(ledPanelHtml(man, ui({ led: led() }))), '조정 없으면 [원래대로] 없음');
   const hr = ledPanelHtml(man, ui({ ledList: [{ n: 5, s: 1, rank: 1, excluded: false }], led: led({ n: 5, rank: 1 }) }));
   ok(hr.includes('<td>1</td>') && hr.includes('LED 1 옮기기') && /data-lp-ledsel="5"/.test(hr), '화면 번호 = 위치 순위, 내부 번호는 따로'); }
-{ setLpTab('leds', 'basic'); const h = ledPanelHtml({ light: { ...man.light, spec: { ...man.light.spec, model: 'gaussian', beam: 90 } } }, ui());
+{ setLpTab('leds', 'basic'); const h = commonLight({ light: { ...man.light, spec: { ...man.light.spec, model: 'gaussian', beam: 90 } } });
   ok(/data-lp-beam="90" aria-pressed="true"/.test(h) && /data-lp-beamc[^>]*value=""/.test(h), '90 = 보통 눌림, 직접 입력 빈칸');
-  const hc = ledPanelHtml({ light: { ...man.light, spec: { ...man.light.spec, model: 'gaussian', beam: 45 } } }, ui());
+  const hc = commonLight({ light: { ...man.light, spec: { ...man.light.spec, model: 'gaussian', beam: 45 } } });
   ok(!/aria-pressed="true"/.test(hc) && /data-lp-beamc[^>]*value="45"/.test(hc), '45 = 직접 입력(버튼 안 눌림)'); setLpTab('leds', 'detail'); }
 { const face = { light: { ...man.light, manual: { ...man.light.manual, pcb: { kind: 'face', part: 1, face: 2 } } } };
-  const h = ledPanelHtml(face, ui());
+  setLpTab('leds', 'basic'); const h = ledPanelHtml(face, ui()); setLpTab('leds', 'detail');
   ok(/data-lp-dist[^>]*disabled/.test(h) && h.includes('PCB 를 기구 면으로 지정'), '면 PCB = 거리 입력 비활성 + 이유'); }
 { const st = { name: 'a.stp', leds: [1, 2], pcb: 0, excluded: [], emitters: [{ part: 1, pos: [0, 0, 0], axis: [0, 0, 1] }], offset: [0, 0, 0], rot: [0, 0, 0], virtual: null };
   const ms = { light: { ...defaultLight(), kind: 'step', step: st } };
@@ -88,26 +95,31 @@ const ui = (o = {}) => ({ line, ledList: list, ledGap: 6.25, ...o });
   ok(/data-lp-ledx="0"/.test(hv) && /data-lp-edit="orig"/.test(hv), '편집한 배치 = ✕ · STEP 원래대로');
   ok(!/data-lp-ledx/.test(ledPanelHtml({ light: { ...ms.light, step: { ...st, virtual: { positions: [{ s: 1, w: 0, dz: 0 }] } } } }, ui({ line: null }))), '라인 없으면 편집한 배치 삭제 불가');
   setLpTab('leds', 'basic'); ok(ledPanelHtml({ light: { ...ms.light, step: { ...st, emitters: [] } } }, ui()).includes('빛 나오는 면을 아직 모름'), '발광면 없음 = 안내');
-  ok(ledPanelHtml(ms, ui({ ledChange: { changed: true, moved: 1, pitchOrig: { uniform: true, pitch: 10 }, pitchCur: { uniform: true, pitch: 12 } } })).includes('원설계에서 변경됨'), '기본 탭에도 LED 변경 표시');
+  ok(ledPanelHtml(ms, ui({ ledChange: { changed: true, moved: 1, pitchOrig: { uniform: true, p: 10 }, pitchCur: { uniform: true, p: 12 } } })).includes('원설계에서 변경됨'), '기본 탭에도 LED 변경 표시');
   setLpTab('leds', 'detail');
+  const pick = ledPanelHtml(ms, ui({pickOnly:true}));
+  ok((pick.match(/class="led-method"/g) ?? []).length === 3 && (pick.match(/data-lp-file>/g) ?? []).length === 1, '광원 지정 세 줄과 공통 STEP 파일 입력');
+  ok(['ox','oy','oz','rx','ry','rz'].every(key => pick.includes(`data-lp-step="${key}"`)), '위치와 회전의 XYZ 보정 입력 유지');
   const d = ledPanelHtml(ms, ui());
-  ok(!d.includes('인식 고치기') && d.includes('램버시안') && !/data-lp-spec="sizeX"/.test(d) && !/data-lp-solder/.test(d) && d.includes('m3-ledlist') && !/data-lp-spec="fluxLm"/.test(d), '상세 탭 = 배치 · 인식 고치기 · 배광 모델 · PCB 색(밝기는 기본 탭, 2026-11-26)');
+  const original = p => ledPanelHtml(ms, ui({ ledChange: { changed: false, pitchOrig: { uniform: true, p } } }));
+  ok(original(18.84).includes('간격 18.8 mm') && !original(null).includes('간격 - mm'), '원래 배치의 LED 간격은 길이 값이 있을 때만 표시');
+  ok(!d.includes('인식 고치기') && !d.includes('램버시안') && commonLight(ms).includes('램버시안') && !/data-lp-spec="sizeX"/.test(d) && !/data-lp-solder/.test(d) && d.includes('m3-ledlist') && !/data-lp-spec="fluxLm"/.test(d), '상세 탭 = 배치 · 개별 이동, 배광은 광원으로');
   setLpTab('leds', 'basic'); }
 { // 지정은 광원 노드에서만, LED 노드·LED 한 개는 사양만(2026-11-04)
   const mech = { light: { ...defaultLight(), kind: 'step', step: { fromMech: [0, 1], leds: [0, 1], excluded: [], emitters: [{ pos: [0, 0, 0] }], offset: [0, 0, 0], rot: [0, 0, 0], name: 'x' } } };
-  const shut = ledPanelHtml(mech, ui({ pickOnly: true })); ok(shut.includes('class="m3-fl">1</i> LED 지정') && shut.indexOf('data-lp-mauto') < shut.indexOf('LED 수동 선택') && !shut.includes('data-lp-kind') && !shut.includes('role="tab"') && !shut.includes('지향각'), '광원 노드 = ① 칸: 자동 아래 수동(접힘)');
+  const shut = ledPanelHtml(mech, ui({ pickOnly: true })); ok(shut.includes('class="m3-fl">1</i> LED 지정') && shut.indexOf('data-lp-mauto') < shut.indexOf('LED 수동 선택') && !shut.includes('data-lp-kind') && shut.includes('밝기·배광') && shut.includes('data-lp-geometry') && !shut.includes('data-lp-beam'), '광원 노드 = ① 칸: 자동 아래 수동(접힘)');
   setManualOpen(true); const p = ledPanelHtml(mech, ui({ pickOnly: true })); setManualOpen(false);
   ok(p.indexOf('LED 수동 선택') < p.indexOf('data-lp-kind') && ['value="click"', 'value="step"', 'value="manual"', 'value="none"'].every((o) => p.includes(o)) && p.includes('value="click" selected') && !p.includes('value="mech"'), '수동 선택을 누르면 방식 선택 칸');
   ok(ledPanelHtml(mech, ui({ pickOnly: true, pick: 'mled' })).includes('클릭 대기 중 — 취소') && ledPanelHtml(man, ui({ pickOnly: true })).includes('data-lp-kind'), '직접 지정 중이면 늘 펼침');
   const n = ledPanelHtml({ light: { ...man.light, kind: 'none' } }, ui()); ok(n.includes('LED 수동 선택') && !n.includes('role="tab"'), '광원 없음 = ① 칸');
-  setLpTab('leds', 'basic'); const h = ledPanelHtml(man, ui()); ok(!h.includes('LED 수동 선택') && !h.includes('data-lp-mauto') && !h.includes('data-lp-kind') && h.includes('지향각') && h.includes('role="tab"'), 'LED 기본 탭 = 사양만');
+  setLpTab('leds', 'basic'); const h = ledPanelHtml(man, ui()); ok(!h.includes('LED 수동 선택') && !h.includes('data-lp-mauto') && !h.includes('data-lp-kind') && h.includes('발광면 크기') && h.includes('role="tab"'), 'LED 기본 탭 = 사양만');
   const one = ledPanelHtml(man, ui({ led: led({}) })); ok(!one.includes('LED 수동 선택') && !one.includes('data-lp-kind'), 'LED 한 개 = 지정 없음');
   setLpTab('leds', 'detail'); const d = ledPanelHtml(man, ui()); ok(!d.includes('data-lp-kind') && !d.includes('인식 고치기') && (d.match(/data-lp-man="count"/g) ?? []).length === 1, 'LED 상세 탭 = 지정 없음'); setLpTab('leds', 'basic'); }
 // 2026-11-18 사용자: 자동으로 잡힌 LED 발광면 크기 표시 + [이 크기로] (입력칸은 그대로 — 바로 바꾸지 않음)
 { setLpTab('leds', 'basic');
   const stp = { light: { ...defaultLight(), kind: 'step', spec: { ...defaultLight().spec, sizeX: 2, sizeY: 2 }, step: { name: 'a.step', leds: [1, 2], pcb: 0, excluded: [], ref: { part: 1, face: 7 }, emitters: [{ part: 1, face: 7, pos: [0, 0, 0], axis: [0, 0, 1], size: [2.84, 1.26] }, { part: 2, face: 7, pos: [5, 0, 0], axis: [0, 0, 1], size: [2.84, 1.26] }] } } };
   let h = ledPanelHtml(stp, ui());
-  ok(h.includes('인식 2.8 × 1.3 mm') && /data-lp-sizeauto="2.84,1.26"/.test(h) && /value="2" data-lp-spec="sizeX"/.test(h), `인식된 발광면 크기 표시 + [이 크기로] (입력은 2 그대로)`);
+  ok(h.includes('도면 2.84 × 1.26 mm') && h.includes('도면값 적용') && /data-lp-sizeauto="2.84,1.26"/.test(h) && /value="2" data-lp-spec="sizeX"/.test(h), `인식된 발광면 크기 표시 + [이 크기로] (입력은 2 그대로)`);
   stp.light.spec.sizeX = 2.84; stp.light.spec.sizeY = 1.26; h = ledPanelHtml(stp, ui());
   ok(/data-lp-sizeauto="2.84,1.26"[^>]*disabled/.test(h), '이미 같은 크기 = [이 크기로] 꺼짐');
   ok(!ledPanelHtml(man, ui()).includes('data-lp-sizeauto'), '직접 배치(인식 면 없음) = 표시 없음');
@@ -131,9 +143,9 @@ const ui = (o = {}) => ({ line, ledList: list, ledGap: 6.25, ...o });
   setLedBright(sp, 0);
   ok(sp.fluxLm === 0 && sp.intensityCd === 0, '빈칸·0 = 1 lm 가정(판정 안 함)');
   setLpTab('leds', 'basic');
-  const m1 = { ...man, light: { ...man.light, spec: { ...man.light.spec, lumUnit: 'cd', intensityCd: 2, fluxLm: 2 * Math.PI } } }, h = ledPanelHtml(m1, ui());
+  const m1 = { ...man, light: { ...man.light, spec: { ...man.light.spec, lumUnit: 'cd', intensityCd: 2, fluxLm: 2 * Math.PI } } }, h = commonLight(m1);
   ok(/data-lp-unit/.test(h) && /<option value="cd" selected>/.test(h) && /value="2" data-lp-spec="fluxLm"/.test(h) && /≈ 6\.28 lm/.test(h), '상세 탭: 단위 고르기 · cd 값 · 환산 광속 표시');
-  const h2 = ledPanelHtml(man, ui());
+  const h2 = commonLight(man);
   ok(/<option value="mcd" selected>/.test(h2) && h2.includes('0 = 1 lm 가정'), '기본 = mcd · 빈칸 1 lm 가정');
   const { migrateMech3d } = await import('../src/engine/mech3d/defs.js');
   const a = migrateMech3d({ light: { ...defaultLight(), spec: { model: 'lambertian', beam: 120, fluxLm: 5 } } }), b = migrateMech3d({ light: { ...defaultLight(), spec: { model: 'lambertian', beam: 120, fluxLm: 1, lumUnit: 'cd', intensityCd: 3 } } });
@@ -148,7 +160,7 @@ const ui = (o = {}) => ({ line, ledList: list, ledGap: 6.25, ...o });
   setLedUnit(sp, 'cd'); ok(sp.lumUnit === 'cd' && sp.intensityCd === 2, 'mcd → cd: 광도 그대로');
   setLedUnit(sp, 'mcd'); ok(sp.lumUnit === 'mcd' && Math.abs(sp.fluxLm - 2 * Math.PI) < 1e-3, 'cd → mcd: 광속 그대로');
   setLpTab('leds', 'basic');
-  const m1 = { ...man, light: { ...man.light, spec: { ...man.light.spec, lumUnit: 'mcd', intensityCd: 2, fluxLm: 2 * Math.PI } } }, h = ledPanelHtml(m1, ui());
+  const m1 = { ...man, light: { ...man.light, spec: { ...man.light.spec, lumUnit: 'mcd', intensityCd: 2, fluxLm: 2 * Math.PI } } }, h = commonLight(m1);
   ok(/<option value="mcd" selected>/.test(h) && /value="2000" data-lp-spec="fluxLm"/.test(h) && /≈ 6\.28 lm/.test(h), '상세 탭: mcd 값 · 환산 광속');
   const { migrateMech3d } = await import('../src/engine/mech3d/defs.js');
   const c = migrateMech3d({ light: { ...defaultLight(), spec: { model: 'lambertian', beam: 120, fluxLm: 1, lumUnit: 'mcd', intensityCd: 1 } } });
@@ -170,6 +182,14 @@ const ui = (o = {}) => ({ line, ledList: list, ledGap: 6.25, ...o });
   ok(!/data-lp-obs="screenW"/.test(h), '거리 없으면 스크린 크기 칸 숨김');
   const hs = obsDetailHtml({ ...O, dist: 50, screenW: 20 }, C, {});
   ok(/value="20" placeholder="자동" data-lp-obs="screenW" data-lp-auto/.test(hs) && />스크린 넓힘 ±</.test(hs), '거리 있으면 스크린 넓힘 칸(빈칸 = 자동)'); }
+{
+  setLpTab('pcb', 'detail');
+  const html = pcbPanelHtml({ light: defaultLight(), parts: [{ name: '판', role: 'pcb' }] },
+    { pcbInfo: [{ i: 0, size: [12, 3, 1], center: [-2, 0, 4] }] });
+  ok(html.includes('<th>X</th><th>Y</th><th>Z</th>') && html.includes('크기</th><td>12</td><td>3</td><td>1</td>'), 'PCB 크기 축 순서');
+  ok(html.includes('중심</th><td>-2</td><td>0</td><td>4</td>') && html.includes('data-lp-pcbopen="0"'), 'PCB 중심과 편집 대상');
+  setLpTab('pcb', 'basic');
+}
 done();
 { // 3D 빛 원뿔 크기(2026-11-08): 넓은 지향각도 보이게 — 반각 60° 넘으면 빗변 길이 고정, 최대 89.5°(179°)
   const { coneDims } = await import('../src/ui/m3/cone-dims.js');

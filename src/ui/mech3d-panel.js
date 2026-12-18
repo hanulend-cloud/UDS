@@ -36,8 +36,8 @@ const opts = (obj, cur) => Object.entries(obj).map(([k, v]) => `<option value="$
 function finishRow(f, scope, allowInherit, lim = null, material = null, base = null) {   // base = 부품 기본(면이 따를 때 값만 글로 보임 — 입력 칸은 하나)
   const kinds = finishKindsFor(material), k = f ? kinds[f.kind] : null, limTxt = lim && k?.hasR && f.kind === lim.kind ? ` <span class="mut">${lim.entry.special ? '특수 처리' : '소재'} 상한 ${pct(lim.max)}%</span>` : '';
   return `<div class="m3-row"><label>${scope === 'face' ? '이 면' : '부품 전체'}</label><select data-m3-finish="${scope}" aria-label="${scope === 'face' ? '선택한 면' : '부품 기본'} 면 처리 종류">
-      ${allowInherit ? `<option value="" ${f ? '' : 'selected'}>부품 기본 따름</option>` : ''}${opts(kinds, f?.kind)}</select>
-    ${k?.hasR ? `반사율 <input type="number" min="0" max="${k.max != null ? esc(pct(k.max)) : 100}" step="1" value="${esc(pct(f.R))}" data-m3-finishr="${scope}" aria-label="반사율 %">%${limTxt}` : (f ?? base)?.kind === 'gloss' && material?.kind !== 'opaque' ? '<span class="mut" title="굴절률로 투과·반사 비율이 정해짐">굴절률로 정함</span>' : !f && base && kinds[base.kind]?.hasR ? `<span class="mut">반사율 ${esc(pct(base.R))}%</span>` : ''}</div>`;
+      ${allowInherit ? `<option value="" ${f ? '' : 'selected'}>부품 기본 따름</option>` : ''}${opts(kinds, f?.kind)}</select></div>
+    ${k?.hasR ? `<div class="m3-row"><label>반사율</label><input type="number" min="0" max="${k.max != null ? esc(pct(k.max)) : 100}" step="1" value="${esc(pct(f.R))}" data-m3-finishr="${scope}" aria-label="반사율 %">%${limTxt}</div>` : (f ?? base)?.kind === 'gloss' && material?.kind !== 'opaque' ? '<span class="mut" title="굴절률로 투과·반사 비율이 정해짐">굴절률로 정함</span>' : !f && base && kinds[base.kind]?.hasR ? `<span class="mut">반사율 ${esc(pct(base.R))}%</span>` : ''}`;
 }
 
 // 반사 소재를 고른 불투명 부품의 표면 상태(2026-11-24 사용자) — 반사율은 소재 상한까지.
@@ -137,7 +137,7 @@ function adminMaterialHtml(p, catalog) {
     case 'milky': return mat.dbId ? '<div class="mut">실측 소재는 소재 DB 관리 창에서 고침</div>' : `<div class="m3-row"><label>수지</label>${resinSel(mat.resin)}</div>`;
     case 'clear':
     case 'whiteTrans':
-      return `<div class="m3-row"><label>투과율</label><input type="number" min="1" max="100" step="0.1" value="${esc(pct(mat.T))}" data-m3-mat="T" aria-label="투과율 %">% <span class="mut">두께</span><input type="number" min="0.1" step="0.1" value="${esc(mat.tRef)}" data-m3-mat="tRef" aria-label="투과율을 잰 두께 mm"> mm</div>${mat.kind === 'whiteTrans' ? `<div class="m3-row"><label>수지</label>${resinSel(mat.resin)}</div>` : ''}`;
+      return `<div class="m3-row"><label>투과율</label><input type="number" min="1" max="100" step="0.1" value="${esc(pct(mat.T))}" data-m3-mat="T" aria-label="투과율 %">%</div><div class="m3-row"><label>측정 두께</label><input type="number" min="0.1" step="0.1" value="${esc(mat.tRef)}" data-m3-mat="tRef" aria-label="투과율을 잰 두께 mm"> mm</div>${mat.kind === 'whiteTrans' ? `<div class="m3-row"><label>수지</label>${resinSel(mat.resin)}</div>` : ''}`;
     case 'opaque': {
       const fk = p.finish ? FINISH_KINDS[p.finish.kind] : null;
       return fk?.hasR ? '<div class="mut">반사율은 아래 표면 상태에서 조정</div>' : `<div class="mut">${esc(fk?.label ?? '')} — 반사율 없음</div>`;
@@ -266,16 +266,16 @@ function partEditor(p, sel, dbList) {
   const faceRow = face != null ? `<div class="m3-row"><span class="mut" title="면 선택을 풀면 부품 전체 반사율">선택한 면 #${face}${p.faceFinish[face] ? ' · 덮어씀' : ' · 부품 기본 따름'}</span></div>${finishRow(p.faceFinish[face] ?? null, 'face', true, lim, p.material, p.finish)}` : '';
   const nOver = Object.keys(p.faceFinish ?? {}).length;
   const dSum = p.shapeMod ? '형상 변경됨' : '';
-  const tabs = `<div class="m3-tabs" role="tablist" aria-label="부품 속성">
-    <button type="button" role="tab" data-m3-tab="basic" aria-selected="${tab === 'basic'}" title="소재 · 표면 상태 · 광선 추적 제외">기본</button>
-    <button type="button" role="tab" data-m3-tab="detail" aria-selected="${tab === 'detail'}" title="${esc(['위치 · 크기 · 접촉면', dSum].filter(Boolean).join(' · '))}">상세</button></div>`;
+  const tabs = `<div class="m3-tabs part-tabs" role="tablist" aria-label="부품 속성">
+    <button type="button" role="tab" data-m3-tab="basic" aria-selected="${tab === 'basic'}" title="소재 · 표면 상태 · 광선 추적 제외">기본 · 소재/표면</button>
+    <button type="button" role="tab" data-m3-tab="detail" aria-selected="${tab === 'detail'}" title="${esc(['위치 · 크기 · 접촉면', dSum].filter(Boolean).join(' · '))}">상세 · 위치/크기</button></div>`;
   const warn = `${overlapWarnHtml(sel.clearance)}${sel.xfMsg ? `<div class="m3-warn" role="status">${esc(sel.xfMsg)}</div>` : ''}`;
   const body = tab === 'basic'
     ? `${pcbRCardHtml(p)}<div class="m3-card">${basicMaterialHtml(p, dbList, cat, sel)}</div>
       <div class="m3-card"><div class="m3-sub" title="3D 뷰에서 면을 클릭하면 그 면만 다르게 지정할 수 있습니다">표면 상태 <span class="mut">${face != null ? `면 #${face} 선택` : nOver ? `면 ${nOver}개 따로 지정` : ''}</span></div>${face != null ? faceRow : partFin}</div>${untraceHtml(p)}`
-    : `<div class="m3-card"><div class="m3-sub" title="mm · ${esc(xfSummaryText(p, sel.xfInfo))}">위치 · 크기</div>${xformEditor(p, sel.xfInfo, sel.lock)}${ledDistHtml(sel.clearance)}</div>
+    : `<div class="m3-card"><div class="m3-sub" title="mm · ${esc(xfSummaryText(p, sel.xfInfo))}">위치 · 크기 <span class="mut">mm</span></div>${xformEditor(p, sel.xfInfo, sel.lock)}${ledDistHtml(sel.clearance)}</div>
       ${secHtml('contact', '접촉면 (이 부품)', '', contactsForPartHtml(sel.contacts ?? [], sel.part, sel.names ?? []))}`;   // 광선 추적 제외 = 기본 탭 맨 아래(2026-11-30 사용자 — 우클릭 메뉴에도 있음)
-  return `${warn}${tabs}<div class="m3-edit" role="tabpanel">${body}</div>`;
+  return `${warn}${tabs}<div class="m3-edit m3-part-fields" role="tabpanel">${body}</div>`;
 }
 
 // 이 부품의 접촉면(순수) — 체크 = 공기층 없음(이중사출·접착). 번호 = 전체 접촉면 목록 위치
@@ -336,7 +336,7 @@ export function xformEditor(p, info, lock = false, simple = false) {
       <span class="mut">크기 최대${lock ? '*' : ''}</span>${[0, 1, 2].map((k) => `<span class="m3-lim">${lim ? (Number.isFinite(sizeHi(k)) ? f2(sizeHi(k)) : '—') : '계산 중'}</span>`).join('')}
     </div></details>
     ${lock && lim && Number.isFinite(lim.uniform) && lim.uniform < 1.001 && (lim.size ?? []).some((v, k) => v > siz[k] + 0.01) ? '<div class="m3-xfhint">* 비율 고정 중 — 다른 축이 막혀 키울 수 없습니다. 고정을 끄면 축별로 키울 수 있습니다.</div>' : ''}
-    <div class="m3-row"><label><input type="checkbox" data-m3-xflock ${lock ? 'checked' : ''}> 비율 고정</label>
+    <div class="m3-row part-lock"><label><input type="checkbox" data-m3-xflock ${lock ? 'checked' : ''}> 비율 고정</label>
       <button type="button" data-m3-xfreset ${p.xform ? '' : 'disabled'}>원래대로</button>
       <span class="mut">원본 ${z0.map((v) => v.toFixed(1)).join('×')}</span></div>`;
 }
