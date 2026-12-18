@@ -1,5 +1,5 @@
 // P4 단계 실행기(가짜 io): node test/mech3d-autodesign.mjs
-import { darkSide, ringPlan } from '../src/engine/mech3d/autodesign.js';
+import { darkSide, ringPlan, ringCounts, ringOverlap } from '../src/engine/mech3d/autodesign.js';
 import { LADDER_MS, lateralCoarse, lateralFine, pickLateral, runAutoDesign, shapeScore, halving, smoothU, halvingTotal, sameDesign, screenShapeVars, shapeTotal, pickVariant, refineShapeCurve, refineShapeField, fieldError, fieldResponse, ledPhase, shapeModes, foldMap, solveBox, solveShapeModes, curveDirection, shapeSize } from '../src/engine/mech3d/autodesign.js';
 import { shapeVarRanges, gridCandidates, curveAt } from '../src/engine/mech3d/shape-opt.js';
 import { candidateGrid } from '../src/engine/mech3d/basis.js';
@@ -900,6 +900,17 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const mounts = Array.from({length:72}, (_,i)=>({s:line.length*i/72,w:0,mount:{z:6.2,axis:[0,0,1]}}));
   const args = { line,mounts,half:1.5,thick:2.5,minWall:0.8,maxCount:209,distance:6.3,gapOptions:[-6,-5,0,5,6] };
   const ring = ringPlan(args);
+  const stagger = ring.stagger(36);
+  ok(stagger.positions.length===72 && Math.abs(stagger.positions[36].s-line.length/72)<1e-6 &&
+    stagger.positions[0].w === -6 && stagger.positions[36].w < 6, '원형 2열 반 피치 교차 배치와 외측 보정');
+  const psf = Array.from({length:448},(_,i)=>{
+    const x=(i+.5)%224;
+    return Math.exp(-(Math.min(x,224-x)**2)/18);
+  });
+  const ranks=ringCounts(ring,psf,.8);
+  ok(ranks.length && ranks[0].n>3 && ringOverlap(psf,ranks[0].n-1)<.8 &&
+    ranks.every((r,i)=>r.estimate>=.8 && (!i || ranks[i-1].n<r.n)), 'PSF 통과 예상 수량은 작은 순서로 탐색');
+  ok(!ringCounts(ring,Array(400).fill(0),.8).length, '광량 없는 PSF로 개수 결정 금지');
   ok(ring.layouts.every(x => x.positions.length === x.count*2 && x.rowCounts[0] > x.rowCounts[1] &&
     x.positions.filter(p=>p.w===-6).length === x.rowCounts[0]), '원형 2열은 외측에 더 많이 배치하고 명시 위치 합계 유지');
   ok(ring.shapes.every(c => Array.from({length:1001},(_,i)=>args.thick+curveAt(c.kW,i/1000)).every(t=>t>=args.minWall)), '링 확산판 보간한 폭 곡선 최소 두께');

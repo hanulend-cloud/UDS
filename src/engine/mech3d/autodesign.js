@@ -507,6 +507,40 @@ function clearTarget(v, obs) {
 }
 
 // 평면 원형 확산판용 후보. 기존 실장 자세와 지지면을 유지한다.
+// 두 열에서 반 바퀴 떨어진 LED를 하나씩 켠다. 두 반원의 PSF를 분리해
+// 반 피치 엇갈림 위상으로 합성한다. 첫 두 고조파는 개수 선별 전용이다.
+export function ringOverlap(profile,n) {
+  const L = profile.length;
+  let dc = 0, c = 0, s = 0, c2 = 0, s2 = 0;
+  for (let i=0; i<L; i++) {
+    const q = profile[i];
+    if (!(q>0)) continue;
+    const a = (i+.5)/L, outer = a<.25 || a>.75;
+    const t = 2*Math.PI*n*(outer ? a : a-.5) + (outer ? 0 : Math.PI);
+    dc += q;
+    c += q*Math.cos(t); s += q*Math.sin(t);
+    c2 += q*Math.cos(2*t); s2 += q*Math.sin(2*t);
+  }
+  if (!dc) return 0;
+  let lo = Infinity, hi = -Infinity;
+  for (let j=0; j<64; j++) {
+    const t = Math.PI*j/32;
+    const z = dc + 2*(c*Math.cos(t)+s*Math.sin(t)+c2*Math.cos(2*t)+s2*Math.sin(2*t));
+    lo = Math.min(lo,z); hi = Math.max(hi,z);
+  }
+  return Math.max(0,lo/hi);
+}
+
+export function ringCounts(plan, profile, target) {
+  const candidates = [];
+  // 격자의 Nyquist 주파수를 넘는 2차항은 사용하지 않는다.
+  for (let n=3; n<=Math.min(plan.base, Math.floor(profile.length/4)); n++) {
+    const estimate = ringOverlap(profile,n);
+    if (estimate >= target) candidates.push({n,estimate});
+  }
+  return candidates;
+}
+
 // 관측면 안쪽과 바깥쪽의 면적 차이를 고려해 두 열의 LED 수를 따로 정한다.
 export function ringPlan({ line, mounts, gapOptions, half, thick, minWall, maxCount, distance }) {
   if (line?.kind !== 'circle' || !line.closed || line.data?.surface === 'cylinder' || !(distance > 0)
@@ -540,8 +574,27 @@ export function ringPlan({ line, mounts, gapOptions, half, thick, minWall, maxCo
   const rise = Math.min(thick, (distance - thick) * 0.67);
   if (!(rise > 0.1)) return null;
   const shape = kW => ({ dt:0, h:0, R:4, kW:kW.map(x => Math.round(x * 1000) / 1000) });
-  return { layouts, thick, shapes: [
-    shape([0,0,0,0.4*rise,1.06*rise,0.32*rise,-1.04*cut,-0.95*cut,-1.1*cut]),
+  // 바깥 열의 낮은 선밀도를 보완한다. 실제 LED 몸체 검사는 별도로 거친다.
+  const offset = Math.round(100*Math.min(g*0.05, .74*g*g/radius))/100;
+  const gap = g-offset; // 바깥 열을 지지면 한계 안에 두고 안쪽만 중심 방향으로 보정
+  const stagger = n => {
+    const positions = [];
+    for (let j=0; j<2; j++) {
+      const w = Math.sign(outer)*(j ? offset-gap : g);
+      if (n<3 || n>maxCount || 2*rad(w)*Math.sin(Math.PI/n) < 2*Math.SQRT2*half+0.2) return null;
+      for (let i=0; i<n; i++) positions.push({ s:length*(i+j/2)/n, w });
+    }
+    return { count:n, pitch:0, rows:2, rowGap:gap, positions, stepVirt:true, rowCounts:[n,n],
+      layoutText:`엇갈림 2열 · 총 ${2*n}개 · 열 간격 ${2*gap} mm` };
+  };
+  // 폭의 양쪽에 같은 단면을 회전시킨 연속 리브. 개별 LED 포켓은 만들지 않는다.
+  // PSF 중심과 LED 열 사이의 차이를 반영해 둥근 윗부분의 양쪽 폭을 조절한다.
+  const rounded = peak => {
+    const shift = Math.min(.07,Math.max(-.07,(peak-g)/width));
+    return shape([0,0,0,(.4-shift)*rise,1.06*rise,(.32+shift)*rise,-cut,-cut,-cut]);
+  };
+  return { layouts, thick, base, stagger, rounded, shapes: [
+    rounded(g),
     shape([0,0,0,0.4*rise,1.06*rise,0.32*rise,-cut,-cut,-0.84*cut]),
   ] };
 }
@@ -570,7 +623,26 @@ export async function runAutoDesign(cfg, io) {
   let ring = null;
   if (stages.leds && stages.milky && stages.shape && cfg.ring && io.clash && io.ringProbe) {
     const trials = [];
-    for (const layout of cfg.ring.layouts) {
+    let layouts = cfg.ring.layouts, psfShape = null;
+    if (io.ringPsf) {
+      const plan = cfg.ring;
+      const seed = plan.stagger(plan.base % 2 ? plan.base : plan.base-1);
+      io.progress?.('leds', .04, '안팎 LED의 광분포(PSF)로 최소 수량 예측');
+      const psf = seed && await io.ringPsf({...d,...seed,milky:Math.min(sCap,Math.max(m0,15.625/plan.thick))});
+      if (stop()) return halt();
+      if (psf) {
+        const ranked = ringCounts(plan,psf.profile,obs.targetLen);
+        if (ranked.length) {
+          const small = ranked.slice(0,6).map(x=>plan.stagger(x.n)).filter(Boolean);
+          if (small.length) {
+            layouts = [...small,...layouts];
+            psfShape = plan.rounded(psf.peak);
+            steps.push({stage:'ringPsf', peak:psf.peak, candidates:ranked});
+          }
+        }
+      }
+    }
+    for (const layout of layouts) {
       if (stop()) return halt();
       const design = { ...d, ...layout };
       io.progress?.('leds', 0.15 + trials.length * 0.4, '원형 2열 배치 검토 · ' + layout.layoutText);
@@ -580,7 +652,7 @@ export async function runAutoDesign(cfg, io) {
     }
     if (stop()) return halt();
     if (trials.length) {
-      ring = cfg.ring;
+      ring = psfShape ? {...cfg.ring, shapes:[psfShape,cfg.ring.shapes[1]]} : cfg.ring;
       const pick = trials[0];
       d = pick.design;
       steps.push({ stage: 'leds', ...d, stats:pick.stats }, { stage: 'ledsTwoRow', tried:trials });
@@ -794,7 +866,7 @@ export async function runAutoDesign(cfg, io) {
   if (stop()) return halt();
   if (ring) {
     // 넓은 확산판의 광학 두께를 기준으로 재가중 구간을 정하고 유효 표본이 충분한 값만 사용한다.
-    const centre = Math.min(sCap, Math.max(m0, 15.25 / ring.thick));
+    const centre = Math.min(sCap, Math.max(m0, 15.625 / ring.thick));
     io.progress?.('milky', 0.25, '링 확산판 Milky 후보 비교');
     const rows = await io.milkyRows(d, milkyAxis(centre, MILKY_STEP, sCap), { ring: true });
     if (stop()) return halt();
@@ -1137,6 +1209,23 @@ export async function runAutoDesign(cfg, io) {
   if (ledLimit && quickMargin(verified.stats, obs) < 0 && mgFix(verified.stats) >= 0) reason =`길이 목표는 LED ${totalLeds(d)}개로 통과, 폭은 미달 — ${uText(verified.stats)} · 한계: 폭 방향 확산 부족(LED 개수로는 안 오름) — Milky·형상으로 보완`;
   verified = await judge(d, verified);
   if (stop()) return halt();
+  if (ring && d.rowCounts?.[0] === d.rowCounts?.[1] && d.shape?.kW) {
+    // PSF는 몸체와 다중 반사를 완전히 재현하지 않는다. 최종 미달 시 밀도를 높여 재판정한다.
+    const startCount = d.count;
+    for (const more of [1, Math.max(2,Math.ceil(startCount*.12))]) {
+      if (quickMargin(verified.stats,obs)>=0) break;
+      const layout = ring.stagger(startCount+more);
+      if (!layout) continue;
+      const alternative = {...d,...layout};
+      if (await clashes(alternative)) continue;
+      if (stop()) return halt();
+      io.progress?.('verify',0,'목표 미달 · LED '+layout.positions.length+'개 정밀 재검증');
+      const test = await judge(alternative,await io.verify(alternative,cfg.screenGrid?{estimate:true}:{}));
+      if (stop()) return halt();
+      steps.push({stage:'ringRetry',count:layout.positions.length,stats:test.stats});
+      if (quickMargin(test.stats,obs)>quickMargin(verified.stats,obs)) {d=alternative; verified=test;}
+    }
+  }
   // 최종 판정이 모자라면(10%p 안) 모자란 만큼 Milky 를 더 올려 정밀 판정 — 통과하면 멈춤(2026-12-15 사용자: 목표 달성에 필요한 만큼만).
   // 낮은 Milky 를 먼저 고르고 후보 값은 정밀 값보다 높게 나오므로(로고 예제 폭 87% → 76%) 필요. 올려도 나빠지면(최고점을 지남) 바로 멈춤. 안 쓴 안은 지난 후보
   let raised = null;

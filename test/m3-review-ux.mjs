@@ -89,4 +89,15 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   const ix = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), st = ix.slice(ix.indexOf('id="m3-start"'), ix.indexOf('id="mech3d-wrap"'));
   ok(['기구 도면으로 시작', '저장한 설계 이어하기', '예제로 연습하기', '빈 화면에서 시작'].every((t) => st.includes(t)) && /id="file-mech3d-start" accept="\.stp,\.step"/.test(st) && /id="file-project-start" accept="\.uds,\.json"/.test(st) && st.includes('id="btn-blank-project"'), '시작 화면 = 목적별 선택(빈 화면도 남김)');
 }
+{
+  const {sectionPair}=await import('../src/engine/mech3d/shape-opt.js');
+  const slab = t => ({
+    positions:new Float32Array([-2,-2,0,2,-2,0,2,2,0,-2,2,0,-2,-2,-1,2,-2,-1,2,2,-t,-2,2,-t]),
+    triangles:new Uint32Array([0,1,2,0,2,3,4,6,5,4,7,6])
+  });
+  const section=sectionPair(slab(1),slab(3),{length:3,width:4,frame:{d:[0,0,1]},fromSW:(s,w)=>[0,w],to3D:(x,y)=>[x,y,0]},true);
+  const html=AP.resultViewHtml({...base,section});
+  ok(html.includes('두께 1.00 mm') && html.includes('최대 3.00 mm') && html.includes('점선은 이전') &&
+    !html.includes('기구 단면 개념도'),'실제 삼각형 교차로 이전·이후 단면 및 두께 표시');
+}
 done();

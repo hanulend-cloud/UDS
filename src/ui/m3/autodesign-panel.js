@@ -216,7 +216,7 @@ const passMark = (v, t, j) => (Number.isFinite(v) && Number.isFinite(t) ? (j ===
 function cmpParts({ cur, best, shape, stepLeds = null, finish = null, height = null, catalog = DEFAULT_FINISH_CATALOG, targets: tg = null }) {
   const items = [];   // 설계 항목(결과 화면의 '무엇을 바꿨나' 표) — k = 단계(position·shape·milky·housing)
   const tr = (label, a, b, d = '', k = null) => { if (k) items.push({ k, label, a, b, d }); return `<tr><th>${label}</th><td>${a}</td><td class="${a !== b ? 'chg' : ''}">${b}${d}</td></tr>`; };
-  const lay = (x) => `${x.rows >= 2 ? `${x.rows}열 × ` : ''}${x.count}개 ${x.pitch > 0 ? `피치 ${x.pitch}` : '균등'}${x.rows === 2 ? ` (열 간격 ±${(x.rowGap ?? 0).toFixed(1)} mm)` : x.rows >= 3 ? ` (열 간격 ${(x.rowGap ?? 0).toFixed(1)} mm)` : ''}`;   // 2열 = 열당 개수(spec P4 §2.2b)
+  const lay = (x) => x.rowCounts && x.layoutText ? x.layoutText : `${x.rows >= 2 ? `${x.rows}열 × ` : ''}${x.count}개 ${x.pitch > 0 ? `피치 ${x.pitch}` : '균등'}${x.rows === 2 ? ` (열 간격 ±${(x.rowGap ?? 0).toFixed(1)} mm)` : x.rows >= 3 ? ` (열 간격 ${(x.rowGap ?? 0).toFixed(1)} mm)` : ''}`;   // 2열 = 열당 개수(spec P4 §2.2b)
   const led = (x) => (x.layoutText ? x.layoutText : stepLeds == null ? lay(x) : x.stepOrig === false ? `${lay(x)}` : `LED STEP 현재 ${x.count ?? stepLeds}개`);   // layoutText = ② 배치 Solver 문구(같은 피치/끝 압축/자유 배치) · STEP: stepOrig = 원래 STEP 위치
   const curShape = cur.shape ? `적용된 형상 · ${shapeText(cur.shape)}` : '원본';
   const tc = stepLeds != null && cur.stepOrig !== false ? stepLeds : ledTotal(cur), tb = best.stepOrig === true ? tc : ledTotal(best);
@@ -522,7 +522,7 @@ export function reviewFlow(steps = [], { cur = {}, nMax = null, stages = {} } = 
 const rowsN = (x) => (x?.rows >= 2 ? Math.round(x.rows) : 1);
 export function partImpactText(cur = {}, best = {}) {
   const a = ledTotal(cur), b = ledTotal(best), out = [];
-  if (Number.isFinite(a) && Number.isFinite(b) && a !== b) out.push(`LED ${a} → ${b}개 (×${(b / a).toFixed(1)})`);
+  if (Number.isFinite(a) && Number.isFinite(b) && a !== b) out.push(`LED ${a} → ${b}개 (${b<a ? (a-b)+'개 절감' : '×'+(b/a).toFixed(1)})`);
   if (rowsN(best) > rowsN(cur)) out.push('LED PCB 새로 설계');
   if (Number.isFinite(cur.milky) && Number.isFinite(best.milky) && Math.abs(cur.milky - best.milky) >= 0.0005) out.push(`Milky ${fmtMilky(cur.milky)} → ${fmtMilky(best.milky)}`);
   const sh = best.shape ? shapeText(best.shape) : ''; if (sh && sh !== (cur.shape ? shapeText(cur.shape) : '')) out.push(`형상 ${sh}`);   // 두께 변화도 적용 전에 한 줄로(2026-12-16 검토)
@@ -574,6 +574,43 @@ export function resultChecks(r) {
 }
 const CK = { ok: '✓', bad: '✕', near: '≈', todo: '!' };
 const checksHtml = (r) => `<div class="rs-ck">${resultChecks(r).filter((x) => (x.k !== 'uni' || r.unchanged) && (x.k !== 'mech' || !(r.clash > 0))).map((x) => `<span class="${x.cls}" title="${esc(x.tip)}">${CK[x.cls] ? `${CK[x.cls]} ` : ''}${esc(x.text)}</span>`).join('')}</div>`;
+export function sectionDrawing(pair, after, design) {
+  const { sides, span, across, top, bottom } = pair;
+  const side = sides[+after], scale = 58/(bottom-top);
+  const X = i => 22+336*i/(side.length-1), Y = v => 12+(v-top)*scale;
+  const path = rows => {
+    let d = '', lower = [];
+    rows.concat([null]).forEach((row,i) => {
+      if (!row) {
+        if (lower.length) d += lower.reverse().join('')+'Z';
+        lower = [];
+        return;
+      }
+      const x = X(i).toFixed(1);
+      d += (lower.length?'L':'M')+x+' '+Y(row[0]).toFixed(1);
+      lower.push('L'+x+' '+Y(row[1]).toFixed(1));
+    });
+    return d;
+  };
+  const t = side.map(row=>row ? row[1]-row[0] : NaN), valid = t.filter(Number.isFinite);
+  const lo = Math.min(...valid), hi = Math.max(...valid);
+  const mark = (v,label,y) => {
+    const i = t.indexOf(v), x = X(i), [a,b] = side[i], tx = Math.max(65,Math.min(315,x));
+    return `<path d="M${x-4} ${Y(a)}h8m-4 0V${Y(b)}m-4 0h8M${x} ${Y(b)}L${tx} ${y-11}" stroke="currentColor" fill="none"/>
+      <text class="rs-st hi" x="${tx}" y="${y}">${label} ${v.toFixed(2)} mm</text>`;
+  };
+  const leds = design.rowCounts ? '외측 '+design.rowCounts[0]+' · 내측 '+design.rowCounts[1] : 'LED '+ledTotal(design)+'개';
+  return `<div class="rs-section">
+    <span>${across?'길이 중앙의 폭':'폭 중앙의 길이'} 단면 · ${span.toFixed(2)} mm · 두께축 확대${after?' · 점선은 이전':''}</span>
+    <svg class="rs-sec" viewBox="0 0 380 109" role="img" aria-label="해석 메시 단면 두께">
+      <path fill="${after?'#16b8ad':'#649cf4'}" fill-opacity=".42" stroke="currentColor" d="${path(side)}"/>
+      ${after?'<path stroke="currentColor" stroke-dasharray="4 3" fill="none" d="'+path(sides[0])+'"/>':''}
+      ${hi-lo<.005?mark(lo,'두께',94):mark(lo,'단면 최소',86)+mark(hi,'단면 최대',105)}
+    </svg>
+    <div class="rs-spec">${leds}${design.rowCounts?' · 열 간격 '+(2*design.rowGap).toFixed(2)+' mm':''}${Number.isFinite(design.milky)?' · Milky '+fmtMilky(design.milky):''}</div>
+  </div>`;
+}
+
 function baHtml(r, applied = false) {
   const tg = r.targets ?? {}, c = r.cur ?? {}, b = r.best ?? {}, pc = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '–');
   const val = (v, t, judge) => judge === 'near'
@@ -589,9 +626,9 @@ function baHtml(r, applied = false) {
       <div class="rs-side-title"><b>${title}</b> <span class="mut">${status}</span></div>
       ${mapThumbSvg(thumb) || '<div class="rs-map mut">저장된 분포 없음</div>'}
       <div class="rs-bav"><span>길이 ${u(x.Ulen, 'len')}</span><span>폭 ${u(x.Uwid, 'wid')}</span><span>효율 ${pc(x.eff)}</span></div>
-      <div class="rs-section"><span class="mut">기구 단면 개념도</span>
+      ${r.section ? sectionDrawing(r.section, after, x) : `<div class="rs-section"><span class="mut">기구 단면 개념도</span>
         <svg class="rs-sec" viewBox="0 16 200 74" role="img" aria-label="${title} 기구 단면">${sectionBody(x, 45, after)}</svg>
-      </div>
+      </div>`}
       <div class="rs-spec">${shape ? esc(shape) : '기본 형상'}${after && bt ? ' · ' + bt : ''}</div>
     </section>`;
   };
@@ -607,7 +644,7 @@ const cmpBtn = '<button type="button" data-ad="cmp3d" title="3D 화면을 위(�
 function summaryLine(r) {
   const wall = r.wall, b = r.best;
   if (!b) return '';
-  const lines = [wall ? `${wall.name} · 최소 잔여 두께 ${Number.isFinite(wall.mm) ? wall.mm.toFixed(2) + ' mm (추정)' : '미확인'}` : '',
+  const lines = [wall ? `${wall.name} · 부품 전체 최소 잔여 두께 ${Number.isFinite(wall.mm) ? wall.mm.toFixed(2) + ' mm (추정)' : '미확인'}` : '',
     Number.isFinite(b.milky) ? 'Milky ' + fmtMilky(b.milky) : '',
     r.stages?.leds ? 'LED 자동 배치 회전 0° · ΔZ 0 mm' : ''];
   return lines.length ? '<div class="rs-note">' + esc(lines.filter(Boolean).join(' · ')) + '</div>' : '';

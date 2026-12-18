@@ -199,6 +199,35 @@ export function fieldThickness(H, P, ns, nw) {
 // 쏘는 곳 = 윗면 바로 안쪽 → 입광면보다 먼저 맞으면 박힌 것. 위쪽(관측 쪽) 부품은 맞지 않음. 칸 값이 네 절점 모두를 제한하므로 쌍선형 보간값도 여유 안
 const bvhOf = new WeakMap();
 function meshBvh(m) { if (m.bvh) return m.bvh; let b = bvhOf.get(m); if (!b) bvhOf.set(m, (b = buildBvh(m.positions, m.triangles))); return b; }
+// 관측면의 길이 또는 폭을 따라 실제 해석 메시의 첫 번째 재료층을 측정한다.
+// 양쪽 모두 같은 광선 원점과 축을 사용한다. 구멍은 비워 두고 다음 층과 합치지 않는다.
+export function sectionPair(before, after, line, across) {
+  const span = across ? line.width : line.length;
+  if (!(span > 0)) return null;
+  const dir = line.frame.d.map(x => -x), dot = p => p.reduce((s,x,i) => s - x*dir[i], 0);
+  const meshes = [before, after], trees = meshes.map(meshBvh);
+  let ceiling = -Infinity;
+  for (const {positions:p} of meshes) for (let i=0; i<p.length; i+=3)
+    ceiling = Math.max(ceiling, -p[i]*dir[0]-p[i+1]*dir[1]-p[i+2]*dir[2]);
+  const samples = Math.min(800, Math.max(180, Math.ceil(span / 0.15)));
+  const sides = trees.map(() => []);
+  let top = Infinity, bottom = -Infinity;
+  for (let i=0; i<=samples; i++) {
+    const t = Math.max(1e-5, Math.min(1-1e-5, i/samples));
+    const xy = across ? line.fromSW(line.length/2, (t-.5)*span) : line.fromSW(t*span,0);
+    const p = line.to3D(...xy,0), dz = ceiling + 1 - dot(p), o = p.map((v,j) => v - dz*dir[j]);
+    trees.forEach((tree,j) => {
+      const a = intersectRay(tree,...o,...dir,1e-6,Infinity)?.t;
+      const b = a != null ? intersectRay(tree,...o,...dir,a+1e-5,Infinity)?.t : null;
+      if (!(b > a)) { sides[j].push(null); return; }
+      sides[j].push([a,b]);
+      top = Math.min(top,a); bottom = Math.max(bottom,b);
+    });
+  }
+  if (!sides.every(side => side.some(Boolean))) return null;
+  return { sides, span, across, top, bottom };
+}
+
 export function fieldRoom(H, P, F, ns, nw, meshes, { margin = 0.02 } = {}) {
   const out = new Float64Array(ns * nw).fill(Infinity), B = meshes.filter((m) => m?.positions).map(meshBvh);
   if (!B.length) return out;

@@ -66,7 +66,7 @@ import { guideOf, renderGuide as drawGuide } from './guide.js';
 import { mapShape, faceShape } from './map-shape.js';
 import { screenPlane, buildScreenOverlay } from './screen-plane.js';
 import { caseKey, caseCand, caseFp, mergeCaseRows } from './shape-cases.js';
-import { heightsFor, deformPart, refinedFor, minThickness, pathFromLine, swOnPath, ledEll, lineVarH, splineInput, partFrame, shapeReferenceFrame, bumpCenters, fieldThickness, clampField, fieldRoom, lensCandidates, swingCandidates, sideLitEnds, wedgeCandidates } from '../../engine/mech3d/shape-opt.js';
+import { sectionPair, heightsFor, deformPart, refinedFor, minThickness, pathFromLine, swOnPath, ledEll, lineVarH, splineInput, partFrame, shapeReferenceFrame, bumpCenters, fieldThickness, clampField, fieldRoom, lensCandidates, swingCandidates, sideLitEnds, wedgeCandidates } from '../../engine/mech3d/shape-opt.js';
 import { interferenceKeys, newInterference, travelDistance } from '../../engine/mech3d/clearance.js';
 import { pacer } from '../../engine/mech3d/yield.js';
 import { scaleMoveMesh, isIdentityXform } from '../../engine/mech3d/xform.js';
@@ -1419,6 +1419,27 @@ async function adRun(opt = {}) {
     now: () => R.now(),   // 일시정지한 시간은 시간 한도에서 뺌
     cancelled: () => R.stopped,
     shapePlan: ({ screen, total }) => { shapeScr = screen; shapeTot = Math.max(1, total ?? shapeTotal(screen, 27)); },
+    async ringPsf(d) {
+      const { M, parts } = designScene(d,ctx);
+      const emitters = L.currentEmitters(M,line);
+      const nearest = s => emitters.reduce((a,b)=>Math.abs(a.s-s)<Math.abs(b.s-s)?a:b);
+      const pair = [nearest(0),nearest(line.length/2)];
+      if (pair.some((e,i)=>!(Math.abs(e.s-line.length*i/2)<1e-4))) return null;
+      const r = await R.trace(adJob(M,parts,ctx,{emitters:pair}),{N:80000,batches:4,crn:SHAPE_CRN});
+      if (R.stopped) return null;
+      const stats = tallyStats(G,r.batches,obs);
+      if (stats.empty) return null;
+      // 양쪽 주광점의 폭 위치(관측면 중심 기준 절댓값)를 구한다.
+      const col = new Float64Array(G.nw);
+      for (let i=0;i<stats.map.length;i++) if (G.valid[i]) col[i%G.nw]+=stats.map[i];
+      const mid = (G.nw-1)/2;
+      let left=0, right=G.nw-1;
+      for (let j=0;j<mid;j++) {
+        if (col[j]>col[left]) left=j;
+        if (col[G.nw-1-j]>col[right]) right=G.nw-1-j;
+      }
+      return {profile:stats.profile,peak:(right-left)*G.cell/2};
+    },
     async ringProbe(d) {
       const { M: Md, parts } = designScene(d, ctx);
       const r = await R.trace(adJob(Md, parts, ctx), { N: 64000, batches: 4, crn: SHAPE_CRN });
@@ -1592,14 +1613,18 @@ async function adRun(opt = {}) {
     let nStep = null; if (M0.light.kind === 'step') { try { nStep = L.currentEmitters(M0, line).length; } catch { nStep = 0; } }
     const smI = sp >= 0 && M0.parts[sp]?.shapeMod ? sp : M0.parts.findIndex((p) => p.shapeMod), sm = smI >= 0 ? M0.parts[smI].shapeMod : null;   // 비교표 '현재' 열 — 이미 적용된 형상(표시만)
     st.resultOpen = false;   // 끝나면 결과 카드(요약)만 — 자세한 결과 창은 [자세히]
-    let wall = null;
+    let wall = null, section = null;
     if (res.best.shape?.part != null) {
       const sh = res.best.shape, base = adBaseMesh(sh.part, ctx), F = shapeFrame(base, line);
-      const mm = minThickness(heightsFor(base, F, 0.5), shapeModFor(sh, designScene(res.best, ctx).M, line, F));
+      const candidate = designScene(res.best, ctx);
+      const mm = minThickness(heightsFor(base, F, 0.5), candidate.M.parts[sh.part].shapeMod);
+      try {
+        section = sectionPair(rt.parts[sh.part], candidate.parts[sh.part], line, !!sh.kW || line.closed);
+      } catch (err) { console.warn('단면 추출 실패',err); }
       if (A !== a) return;
       wall = { name: M0.parts[sh.part]?.name ?? ('부품 ' + (sh.part + 1)), mm };
     }
-    st.result = { wall, endFed: endFed(M0, line), keptLayout: res.steps?.some((x) => x.stage === 'ledsRejected'), skipped: res.steps?.find((x) => x.stage === 'targetMet')?.skipped, seed: res.verified?.raw ?? null, shapeLimited: !!res.steps?.find((x) => x.stage === 'shapeField')?.limited, milkyRows: stages.milky && !res.best.shape ? milkyTable(res.steps ?? []) : null, targets: { len: obs.targetLen, wid: obs.targetWid, judge: judgeStats(res.verified?.stats, A.store.mspec.observe) }, design: xyDesign(res.best, ctx), feasible: res.feasible, reason: res.reason, shapeSwing: stages.shape && quickShape && !opt.shapeDeep && !opt.caseCheck, caseCheck: !!opt.caseCheck, shapeNote: res.shapeNote ?? null, sharpErr: res.verified?.sharpErr ?? null, hint: res.hint ?? null, peek: res.peek ?? null, lowered: res.milkyLowered ?? null, shape: res.best.shape ?? null, screen: res.steps?.find((x) => x.stage === 'shapeScreen')?.gains ?? null, stepLeds: nStep, unchanged: !!res.unchanged, ctx, stages: resultStageFlags(stages),
+    st.result = { wall, section, endFed: endFed(M0, line), keptLayout: res.steps?.some((x) => x.stage === 'ledsRejected'), skipped: res.steps?.find((x) => x.stage === 'targetMet')?.skipped, seed: res.verified?.raw ?? null, shapeLimited: !!res.steps?.find((x) => x.stage === 'shapeField')?.limited, milkyRows: stages.milky && !res.best.shape ? milkyTable(res.steps ?? []) : null, targets: { len: obs.targetLen, wid: obs.targetWid, judge: judgeStats(res.verified?.stats, A.store.mspec.observe) }, design: xyDesign(res.best, ctx), feasible: res.feasible, reason: res.reason, shapeSwing: stages.shape && quickShape && !opt.shapeDeep && !opt.caseCheck, caseCheck: !!opt.caseCheck, shapeNote: res.shapeNote ?? null, sharpErr: res.verified?.sharpErr ?? null, hint: res.hint ?? null, peek: res.peek ?? null, lowered: res.milkyLowered ?? null, shape: res.best.shape ?? null, screen: res.steps?.find((x) => x.stage === 'shapeScreen')?.gains ?? null, stepLeds: nStep, unchanged: !!res.unchanged, ctx, stages: resultStageFlags(stages),
       added: opt.added ?? [], base: opt.base ?? null, inspection, clash: clashN, oneRow: !!st.sel.oneRow, twoRow,
       finish: stages.housing ? (() => { const c = { ...M0.parts[hp].finish, ...(M0.parts[hp].coating ? { coating: M0.parts[hp].coating } : {}) }; return { cur: c, best: res.best.finish ?? c }; })() : null, height: stages.height && hInfo ? { dz: res.best.dz ?? 0, gap: hInfo.gap } : null,
       cur: { ...cur, shape: sm ? { dt: sm.dt, h: sm.h, R: sm.R, e: sm.e ?? 0, c: sm.c ?? 0, kF: sm.kF ?? null } : null, Ulen: C?.stats?.Ulen, Uwid: C?.stats?.Uwid, lum: C?.lum, eff: C?.eff ?? NaN, profile: C?.stats?.profile ?? null, thumb: thumbMap(C?.stats?.map, C?.stats?.profile?.length ?? 0) },
@@ -1821,7 +1846,7 @@ async function adPickHist(i) {
   const c = e.r?.ctx, bad = c?.M0 && c.rt && c.line ? await designClash(e.design, c, c.M0, c.rt, c.line) : 1;
   if (A !== a || st.running) return;
   if (bad > 0) { st.flash = 'LED 간섭 검사를 통과하지 못했습니다. 다른 후보를 고르세요.'; renderAuto(); return; }
-  st.result = { ...e.r, picked: true, effects: null, preview: null, seed: e.kind === 'final' ? e.r.seed ?? null : null, design: e.design, unchanged: false, clash: 0, best: { ...e.r.best, ...e.design, Ulen: e.Ulen, Uwid: e.Uwid, eff: e.eff } };
+  st.result = { ...e.r, section:null, picked: true, effects: null, preview: null, seed: e.kind === 'final' ? e.r.seed ?? null : null, design: e.design, unchanged: false, clash: 0, best: { ...e.r.best, ...e.design, Ulen: e.Ulen, Uwid: e.Uwid, eff: e.eff } };
   adApply();
   for (const x of st.hist) x.applied = x === e;
   setStatus(`지난 후보 적용: ${e.label} — 길이 ${fmtJudge(e.Ulen)} · 폭 ${fmtJudge(e.Uwid)}`);
