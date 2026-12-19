@@ -20,7 +20,7 @@ import { userMilkyEntry, isUserMilky, beadText, usedUserMilky, restoreUserMilky 
 import { beadMaterial } from '../../engine/l2/mie-preset.js';
 import { MILKY_UI_MAX } from '../../engine/l2/material.js';
 import { lineFromData, lightData, obsDirection, widthDirection, ledRowAxis } from '../../engine/mech3d/line.js';
-import { tallyGeometry, tallyStats, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE, obsDist } from '../../engine/mech3d/tally.js';
+import { tallyGeometry, tallyStats, fineGain, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE, obsDist } from '../../engine/mech3d/tally.js';
 import { isUntraced, tracedParts } from '../../engine/mech3d/scene3d.js';
 import { bounds } from '../../engine/mech3d/mesh.js';
 import { runGeomChecks, checkInterference, offSupport, boxTravel, checkLeak, opaqueOnPath } from '../../engine/mech3d/checks.js';
@@ -1363,6 +1363,7 @@ async function adRun(opt = {}) {
   const mounts = stages.leds ? ledMounts(line, L.currentEmitters(M0, line), M0.light.kind === 'step' ? M0.light.step : null) : null;
   const ctx = { M0, line, G, obs, rt, mp: st.milkyPart, mounts };
   const obsS = lowQ ? obs : tallyObs(M0.observe, M0.observe.dir ?? line.frame.d, line), Gs = lowQ ? G : geometry(obsS), ctxS = { ...ctx, G: Gs, obs: obsS };
+  if (!lowQ && G.ds > 1.2 * Gs.ds) obs.fineCell = Gs.ds;   // 후보의 길이 균일도를 최종 화질에서 나올 값으로 비교(2026-12-19 사용자) — 1.5 mm 격자에 묻힌 LED 무늬 때문에 통과로 보였다가 최종에서 떨어짐. 저화질은 그대로
   // 후보 설계의 대칭(빠른 검토 합치기) — 형상 칸 변형(kF·kL·kW)이 든 설계는 좌우가 다를 수 있어 합치지 않음
   const symFor = (d, Md, g = G) => (symOn() && !(d?.shape && (d.shape.kF || d.shape.kL || d.shape.kW)) ? jobSym(g, line, L.currentEmitters(Md, line)) : null);
   { const i0 = symOn() ? symInfo(G, jobSym(G, line, L.currentEmitters(M0, line))) : null, t = symNote(i0); A.optDash?.setSym(t && !i0.off ? `${t}(빠른 검토)` : t); }   // 진행 줄 안내 — 최종 판정은 전체 영역
@@ -1446,12 +1447,12 @@ async function adRun(opt = {}) {
         if (col[j]>col[left]) left=j;
         if (col[G.nw-1-j]>col[right]) right=G.nw-1-j;
       }
-      return {profile:stats.profile,peak:(right-left)*G.cell/2};
+      return {profile:stats.profile,peak:(right-left)*G.cell/2,gain:obs.fineCell?k=>fineGain(G.ds,obs.fineCell,obs.smooth,k/line.length):null};
     },
     async ringProbe(d) {
       const { M: Md, parts } = designScene(d, ctx);
       const r = await R.trace(adJob(Md, parts, ctx), { N: 64000, batches: 4, crn: SHAPE_CRN });
-      const stats = tallyStats(G, r.batches, obs), eff = adEff(r);
+      const stats = symStats(G, r.batches, obs), eff = adEff(r);
       const score = Math.min(stats.Ulen - obs.targetLen, stats.Uwid - obs.targetWid);
       const ok = !stats.empty && Number.isFinite(stats.Uwid);
       A.optDash?.evals('leds', [{ label: d.layoutText, Ulen: stats.Ulen, Uwid: stats.Uwid, ok, eff, est: true, base: baseOf(d, { layoutText: null, count: null }) }]);
@@ -1514,7 +1515,7 @@ async function adRun(opt = {}) {
         const clash = !thin && newInterference(parts[sp], others, lp, before, 0.05) != null;   // 새 겹침 또는 기존보다 0.05 mm 넘게 깊어짐 — 찾는 즉시 멈춤(깊은 겹침도 빠르게)
         if (thin || clash) { caseLog.push({ c: caseCand(c), ok: false, why: thin ? '살두께' : '간섭' }); out.push({ cand: c, ok: false, why: thin ? '살두께' : '간섭' }); A.optDash?.evals('shape', [{ label: shapeText(c), ok: false, why: thin ? '살두께' : '간섭', base: baseOf(d, { shape: null }) }]); continue; }
         // 같은 난수 비교(crn) — 형상 후보마다 같은 광자 난수(시드·청크·포트 고정)로 추적해 후보 차이만 남김(노이즈 ↓). N 전부(시간 제한 없음)
-        const r = await R.trace(adJob(Md, parts, ctx), { N, batches: 4, crn: SHAPE_CRN }), stt = tallyStats(G, r.batches, obs);
+        const r = await R.trace(adJob(Md, parts, ctx), { N, batches: 4, crn: SHAPE_CRN }), stt = symStats(G, r.batches, obs);
         out.push({ cand: c, ok: !stt.empty, stats: stt, eff: adEff(r) });
         caseLog.push({ c: caseCand(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, ...(stt.empty ? { why: '빛 없음' } : {}), N });
         A.optDash?.evals('shape', [{ label: shapeText(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, eff: adEff(r), base: baseOf(d, { shape: null }) }]);

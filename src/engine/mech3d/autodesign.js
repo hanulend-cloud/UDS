@@ -527,7 +527,8 @@ function clearTarget(v, obs) {
 // 평면 원형 확산판용 후보. 기존 실장 자세와 지지면을 유지한다.
 // 두 열에서 반 바퀴 떨어진 LED를 하나씩 켠다. 두 반원의 PSF를 분리해
 // 반 피치 엇갈림 위상으로 합성한다. 첫 두 고조파는 개수 선별 전용이다.
-export function ringOverlap(profile,n) {
+// gain(k) = 관측면 한 바퀴에 k번 되풀이되는 무늬를 최종 화질 크기로 되돌리는 배율(없으면 1)
+export function ringOverlap(profile,n,gain=null) {
   const L = profile.length;
   let dc = 0, c = 0, s = 0, c2 = 0, s2 = 0;
   for (let i=0; i<L; i++) {
@@ -540,6 +541,7 @@ export function ringOverlap(profile,n) {
     c2 += q*Math.cos(2*t); s2 += q*Math.sin(2*t);
   }
   if (!dc) return 0;
+  if (gain) { const a = gain(n), b = gain(2*n); c *= a; s *= a; c2 *= b; s2 *= b; }
   let lo = Infinity, hi = -Infinity;
   for (let j=0; j<64; j++) {
     const t = Math.PI*j/32;
@@ -549,11 +551,11 @@ export function ringOverlap(profile,n) {
   return Math.max(0,lo/hi);
 }
 
-export function ringCounts(plan, profile, target) {
+export function ringCounts(plan, profile, target, gain=null) {
   const candidates = [];
   // 격자의 Nyquist 주파수를 넘는 2차항은 사용하지 않는다.
   for (let n=3; n<=Math.min(plan.base, Math.floor(profile.length/4)); n++) {
-    const estimate = ringOverlap(profile,n);
+    const estimate = ringOverlap(profile,n,gain);
     if (estimate >= target) candidates.push({n,estimate});
   }
   return candidates;
@@ -649,7 +651,7 @@ export async function runAutoDesign(cfg, io) {
       const psf = seed && await io.ringPsf({...d,...seed,milky:Math.min(sCap,Math.max(m0,15.625/plan.thick))});
       if (stop()) return halt();
       if (psf) {
-        const ranked = ringCounts(plan,psf.profile,obs.targetLen);
+        const ranked = ringCounts(plan,psf.profile,obs.targetLen,psf.gain);
         if (ranked.length) {
           const small = ranked.slice(0,6).map(x=>plan.stagger(x.n)).filter(Boolean);
           if (small.length) {

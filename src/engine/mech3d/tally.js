@@ -523,14 +523,31 @@ const lengthDrop = (vecs, ds, df, smooth) => {
   const U = (p) => { let mn = Infinity, mx = -Infinity; for (const v of p) { if (v < mn) mn = v; if (v > mx) mx = v; } return mx > 0 ? Math.max(0, mn) / mx : 0; };
   return { drop: U(now) - U(fine), fine: U(fine) };
 };
+// 묶음별 길이 줄 밝기(평활 전) — 줄이 너무 적거나 중간이 끊긴 면은 null(주기를 잴 수 없음)
+function lengthVecs(G, accs) {
+  const has = (i) => { for (let j = 0; j < G.nw; j++) if (G.valid[i * G.nw + j]) return true; return false; };
+  let a = 0, b = G.ns; while (a < b && !has(a)) a++; while (b > a && !has(b - 1)) b--;
+  if (b - a < 8) return null; for (let i = a; i < b; i++) if (!has(i)) return null;
+  return accs.map((x) => Array.from({ length: b - a }, (_, q) => { let s = 0, ar = 0; for (let j = 0; j < G.nw; j++) { const k = (a + q) * G.nw + j; if (G.valid[k]) { s += x[k]; ar += G.area[k]; } } return s / ar; }));
+}
+// 최적화 후보 비교용(2026-12-19 사용자) — 1.5 mm 격자로 잰 길이를 최종 판정 격자(obs.fineCell, mm)에서 나올 값으로 바꿈. 판정 목표·최종 판정 방법은 그대로
+// (12 LED 링 실측: 후보 비교에서 통과로 보인 LED 76개 안이 고화질 60.3% — 약 6 mm LED 무늬가 3칸 평활에 절반 넘게 묻힘). 낮아질 때만 바꾸고 원래 값은 lowUlen
+export function atFineCell(G, accs, obs, st) {
+  const df = obs?.fineCell;
+  if (!(df > 0) || !(G.ds > 1.2 * df) || accs.length < 3 || !st || st.empty || !Number.isFinite(st.Ulen)) return st;
+  const vecs = lengthVecs(G, accs); if (!vecs) return st;
+  const e = lengthDrop(vecs, G.ds, df, obs.smooth), drop = Math.min(e.drop, st.Ulen - e.fine);
+  if (!(drop > 0)) return st;
+  const Ulen = Math.max(0, st.Ulen - drop);
+  return { ...st, Ulen, lowUlen: st.Ulen, ...(obs.targetLen > 0 ? { passLen: st.passLen && Ulen + 1e-9 >= obs.targetLen } : {}) };
+}
+// 주기 1/f mm 무늬가 ds 격자·평활에서 줄어든 만큼을 df 격자 기준으로 되돌리는 배율(1 이상, 노이즈가 커지지 않게 한도 4)
+export const fineGain = (ds, df, smooth, f) => { const g = (d) => Math.abs(sincPi(f * d) * smoothGain(smooth, f * d)); return Math.min(4, Math.max(1, g(df) / Math.max(1e-6, g(ds)))); };
 // accs = 평활 전 원래 묶음, st = 그 판정 결과. 반환 null(안내 없음) | { U 고화질 어림, drop, se }
 export function fineLength(G, accs, obs, st) {
   const B = accs.length, df = Math.min(GRID_QUALITY.high.cell, G.L / 10);
   if (!(G.ds > 1.5 * df) || B < 3 || !st || st.empty || st.preview || !Number.isFinite(st.Ulen) || !(st.relNoise <= 0.05) || uVerdict(st.Ulen, obs?.targetLen, st.seLen, st.relNoise) === 'bad') return null;
-  const has = (i) => { for (let j = 0; j < G.nw; j++) if (G.valid[i * G.nw + j]) return true; return false; };
-  let a = 0, b = G.ns; while (a < b && !has(a)) a++; while (b > a && !has(b - 1)) b--;
-  if (b - a < 8) return null; for (let i = a; i < b; i++) if (!has(i)) return null;   // 중간이 끊긴 면 = 주기를 잴 수 없음
-  const vecs = accs.map((x) => Array.from({ length: b - a }, (_, q) => { let s = 0, ar = 0; for (let j = 0; j < G.nw; j++) { const k = (a + q) * G.nw + j; if (G.valid[k]) { s += x[k]; ar += G.area[k]; } } return s / ar; }));
+  const vecs = lengthVecs(G, accs); if (!vecs) return null;
   const e = lengthDrop(vecs, G.ds, df, obs?.smooth);
   // 무늬 말고 한 곳이 어두워 최저인 면(로고)은 성분으로 다시 낸 지금 값이 판정보다 높게 나옴 → 낮아지는 폭은 판정 값에서 잼. 노이즈와 가르는 것은 무늬 차이(e.drop)로
   const drop = Math.min(e.drop, st.Ulen - e.fine); if (!(drop >= FINE_DROP)) return null;

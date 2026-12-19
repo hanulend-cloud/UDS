@@ -910,6 +910,7 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const ranks=ringCounts(ring,psf,.8);
   ok(ranks.length && ranks[0].n>3 && ringOverlap(psf,ranks[0].n-1)<.8 &&
     ranks.every((r,i)=>r.estimate>=.8 && (!i || ranks[i-1].n<r.n)), 'PSF 통과 예상 수량은 작은 순서로 탐색');
+  ok(ringCounts(ring,psf,.8,()=>2)[0].n>ranks[0].n && ringOverlap(psf,ranks[0].n,()=>2)<ranks[0].estimate, '격자에 묻힌 무늬를 되돌리면 LED를 더 많이 예측');
   ok(!ringCounts(ring,Array(400).fill(0),.8).length, '광량 없는 PSF로 개수 결정 금지');
   ok(ring.layouts.every(x => x.positions.length === x.count*2 && x.rowCounts[0] > x.rowCounts[1] &&
     x.positions.filter(p=>p.w===-6).length === x.rowCounts[0]), '원형 2열은 외측에 더 많이 배치하고 명시 위치 합계 유지');

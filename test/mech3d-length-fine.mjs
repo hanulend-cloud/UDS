@@ -1,6 +1,7 @@
 // 저·중화질 길이 안내(2026-12-17 사용자) — LED 간격 무늬가 칸·평활에 묻혀 저·중화질 길이가 높게 나옴: node test/mech3d-length-fine.mjs
 // 판정 값은 바꾸지 않음. 링 예제 실측(주기 7.8 mm · 진폭 8.7%): 저 85.7 / 중 82.5 / 고 80.8%
-import { tallyStats, fineLength, FINE_DROP } from '../src/engine/mech3d/tally.js';
+import { tallyStats, fineLength, fineGain, FINE_DROP } from '../src/engine/mech3d/tally.js';
+import { symStats } from '../src/engine/mech3d/symmetry.js';
 import { fineLengthHint, uniTagHtml } from '../src/ui/m3/results-panel.js';
 import { ok, done, rng } from './mech3d-util.mjs';
 
@@ -42,6 +43,20 @@ for (const smooth of ['', 'tri3', 'box3']) for (const cell of [1.5, 1]) {
   const r = rng(7), a = Array.from({ length: 10 }, () => v.map((x, k) => x * G.area[k] * (1 + 0.01 * (r() - 0.5)))), O = { targetLen: 0.8, targetWid: 0.8, smooth: 'tri3' }, st = tallyStats(G, a, O), h = fineLength(G, a, O, st);
   ok(Math.abs(st.Ulen - 0.832) < 0.01 && !h, `로고 모양: 판정 ${pc(st.Ulen)} → ${h ? `어림 ${pc(h.U)}` : '안내 없음'}`);
 }
+{ // 최적화 후보 = 최종 화질(fineCell)에서 나올 길이로 비교(2026-12-19 사용자) — 링 실측: 1.5 mm 에서 통과로 보인 안이 고화질 60.3%
+  const L = 226.2; let worst = 0, old = 0;
+  for (const n of [29, 33, 36, 38]) for (const B of [4, 10]) {
+    const f = (s) => 1 + 0.14 * Math.cos((2 * Math.PI * n * s) / L + 0.7), O = { targetLen: 0.8, targetWid: 0.8, smooth: 'tri3' }, t = run(f, 0.5, { L }).st.Ulen, G = grid(1.5, L), a = accsOf(G, f, 0.05, rng(n), B);
+    const lo = symStats(G, a, O), hi = symStats(G, a, { ...O, fineCell: 0.5 }); worst = Math.max(worst, Math.abs(hi.Ulen - t)); old = Math.max(old, lo.Ulen - t);
+    if (n === 38 && B === 4) ok(lo.Ulen > 0.8 && hi.Ulen < 0.8 && hi.Uwid === lo.Uwid && hi.lowUlen === lo.Ulen, `LED 38개 무늬 ±14%: 1.5 mm ${pc(lo.Ulen)}(통과로 보임) → 환산 ${pc(hi.Ulen)} · 실제 고화질 ${pc(t)}%`);
+  }
+  ok(old > 0.05 && worst < 0.025, `환산 값은 실제 고화질과 가까움: 가장 큰 차이 ${pc(worst)}%p(전 ${pc(old)}%p)`);
+  const G = grid(1.5, L); let m = 0; for (let s = 1; s <= 30; s++) { const a = accsOf(G, () => 1, 0.2, rng(s), 4), O = { targetLen: 0.8, smooth: 'tri3' }; m += (symStats(G, a, O).Ulen - symStats(G, a, { ...O, fineCell: 0.5 }).Ulen) / 30; }
+  ok(Math.abs(m) < 0.01, `평평한 면은 노이즈가 있어도 거의 그대로: 평균 ${pc(m)}%p`);
+  const H = grid(0.5, L), b = accsOf(H, () => 1, 0.1, rng(3)); ok(symStats(H, b, { targetLen: 0.8, smooth: 'tri3', fineCell: 0.5 }).lowUlen === undefined, '같은 칸(저화질 설정)이면 바꾸지 않음');
+  ok(fineGain(1.5, 0.5, 'tri3', 1 / 6) > 1.5 && Math.abs(fineGain(1.5, 0.5, 'tri3', 1 / 200) - 1) < 0.01 && fineGain(1.5, 0.5, 'tri3', 1 / 3) <= 4, '되돌리는 크기 = 촘촘한 무늬만 크고 한도 4배');
+  const { readFileSync } = await import('node:fs'), app = readFileSync(new URL('../src/ui/m3/app.js', import.meta.url), 'utf8'), io = app.slice(app.indexOf('async ringPsf(d)'), app.indexOf('async verify(d,'));
+  ok(/fineCell/.test(app) && (io.match(/tallyStats\(/g) ?? []).length === 1, '앱의 후보 평가가 모두 환산 판정을 씀(PSF 모양 재기만 예외)'); }
 { // 안내하지 않는 경우
   const { G, a, O, st } = run(ring, 1.5);
   ok(fineLength(G, a, O, { ...st, preview: true }) === null && fineLength(G, a, O, { ...st, relNoise: 0.06 }) === null && fineLength(G, a.slice(0, 2), O, st) === null && fineLength(G, a, O, null) === null, 'Quick · 노이즈 큼 · 묶음 부족 · 결과 없음 = 안내 없음');
