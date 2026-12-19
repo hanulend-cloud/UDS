@@ -23,13 +23,14 @@ function handleDb() {
 
 // pack(text, name) = 실제로 쓸 내용(통합 파일이면 Blob) · extra() = 바뀜 비교에 더할 값(도면 목록) · read(file) = 연 파일을 onOpen 에 넘길 값
 // getText() = 저장할 내용, onOpen(text, name) = 연 파일 적용(실패면 던짐), onState(state) = 표시 갱신, suggest() = 저장 창의 기본 이름
-export function createProjectFile({ getText, onOpen, onOther = null, onState = () => {}, suggest = () => 'uds-project.uds', pack = async (t) => t, extra = () => '', read = (f) => f.text(), delay = 1000, win = globalThis, timers = globalThis, store = null, download = null, ask = null }) {
+export function createProjectFile({ getText, onOpen, onOther = null, onState = () => {}, suggest = () => 'uds-project.uds', pack = async (t) => t, extra = () => '', read = (f) => f.text(), delay = 1000, win = globalThis, timers = globalThis, store = null, names = null, download = null, ask = null }) {
   const db = store ?? (typeof indexedDB !== 'undefined' ? handleDb() : null);
   const S = { name: null, hasFile: false, perm: 'none', saving: false, savedAt: null, browserAt: null, err: '', missing: [] };
+  const name0 = names?.get() ?? null;   // 이어 쓰기 전에 표시 갱신이 먼저 와도 안 지워지게 처음에 읽음
   let handle = null, lastText = null, t = null, again = false;
   let verBase = null;   // 지금 파일(버전)을 만들거나 연 때의 내용 — [저장] 때 이것과 다르면 다음 번호 파일로(2026-11-22 사용자)
   const keyNow = () => `${getText()}\u0000${extra()}`;
-  const emit = () => onState({ ...S });
+  const emit = () => { names?.set(S.name); onState({ ...S }); };   // names = 이 탭에서 연 파일 이름(쓸 파일이 없는 예제·읽기 전용도 새로고침 뒤 이름 유지)
   const keep = (fn) => { try { fn()?.catch?.(() => {}); } catch { /* 핸들 보관 실패 = 다음 실행에서 다시 고르면 됨 */ } };
   const setHandle = (h) => { handle = h; S.hasFile = !!h; S.name = h?.name ?? null; S.savedAt = null; S.err = ''; keep(() => (h ? db?.put(h) : db?.del())); };
 
@@ -115,7 +116,7 @@ export function createProjectFile({ getText, onOpen, onOther = null, onState = (
     async restore() {
       let h = null;
       try { h = (await db?.get()) ?? null; } catch { h = null; }
-      if (!h || !isUds(h.name)) { if (h) keep(() => db?.del()); emit(); return; }   // 지난 .json 파일에는 이어 쓰지 않음
+      if (!h || !isUds(h.name)) { if (h) keep(() => db?.del()); S.name ??= name0; if (S.name) verBase = keyNow(); emit(); return; }   // 지난 .json 파일에는 이어 쓰지 않음
       handle = h; S.hasFile = true; S.name = h.name; verBase = keyNow();   // 새로고침 뒤 = 지금 내용을 이 버전의 기준으로
       try { S.perm = (await h.queryPermission({ mode: 'readwrite' })) === 'granted' ? 'granted' : 'prompt'; } catch { S.perm = 'prompt'; }
       emit();

@@ -268,7 +268,7 @@ ${fetchFailText(e, ex.project)}`); return; }
   try { if (ex.theme && !localStorage.getItem('uds.m3.theme')) localStorage.setItem('uds.m3.theme', ex.theme); } catch {}
   startLoading(`예제 '${ex.title}' 여는 중…`);   // 여는 동안 시작 화면 선택 단추를 숨김(2026-11-24 사용성 6번) — 3D 화면이 뜨면 applyMode 가 풂
   projFile?.clear(); m3app.setFileResults(null); m3app.unmount(); spec.mech3d = null; spec.mech3dPending = null; spec.mode = 'mech3d'; persist(); applyMode();
-  openProjectFile(file).catch((e) => { startLoading(null); $('#m3-start-msg').textContent = `예제 열기 실패: ${e.message ?? e}`; });
+  openProjectFile(file).then(() => projFile?.opened(file.name)).catch((e) => { startLoading(null); $('#m3-start-msg').textContent = `예제 열기 실패: ${e.message ?? e}`; });
 }
 // 예제 고르기 창 → 고른 항목 | null(닫음)
 function pickExample(list) {
@@ -1053,7 +1053,7 @@ function renderProjFile(st) {
 }
 function setupProjectFile() {
   const mechName = () => String(spec?.mech3d?.name ?? spec?.mech3dPending?.name ?? 'uds-project').replace(/\.(stp|step)$/i, '');
-  projFile = createProjectFile({ getText: () => projectText(), onOpen: (f) => openProjectFile(f), onOther: (f) => openStepFile(f), read: (f) => f, pack: packProject, extra: () => `${sourcesKey(spec)}|${m3app.resultsStamp()}`, onState: renderProjFile, suggest: () => `${mechName()}.uds`, download: downloadJson });
+  projFile = createProjectFile({ getText: () => projectText(), onOpen: (f) => openProjectFile(f), onOther: (f) => openStepFile(f), read: (f) => f, pack: packProject, extra: () => `${sourcesKey(spec)}|${m3app.resultsStamp()}`, onState: renderProjFile, suggest: () => `${mechName()}.uds`, names: { get: () => { try { return sessionStorage.getItem('uds.proj.name'); } catch { return null; } }, set: (v) => { try { if (v) sessionStorage.setItem('uds.proj.name', v); else sessionStorage.removeItem('uds.proj.name'); } catch {} } }, download: downloadJson });
   onStepSourcesChange(() => projFile?.touched());   // STEP 원본 압축이 끝나면 통합 파일에도
   window.addEventListener('keydown', (e) => {   // 어느 칸에 있어도(브라우저의 페이지 저장 대신)
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyO') { e.preventDefault(); openProject(); return; }   // 파일 › 열기…(2026-12-14)

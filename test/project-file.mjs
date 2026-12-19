@@ -89,4 +89,11 @@ const memStore = () => { let v = null; return { get: async () => v, put: async (
   const P = createProjectFile({ getText: () => 't', win: { showOpenFilePicker: async (o) => { types = o.types; return [S]; } }, timers: timers(), store: memStore(), onOpen: async (t) => { opened = t; }, onOther: async (f, n) => { other = n; } });
   ok(await P.open() && other === '도면.stp' && opened === null && P.state().name === null, 'STEP 열기 = onOther · 프로젝트 연결 없음');
   ok(types.some((t) => Object.values(t.accept).flat().includes('.stp')), '열기 창 = STEP 포함'); }
+{ // 예제·읽기 전용으로 연 파일 = 이름만 — 새로고침 뒤에도 이름 유지(2026-12-19 사용자: 예제를 열어도 이름 없는 프로젝트로 나옴)
+  let nm = null; const names = { get: () => nm, set: (v) => { nm = v; } }, mk = () => createProjectFile({ getText: () => 't', win: {}, timers: timers(), store: memStore(), names });
+  const P = mk(); P.opened('flat-1row.uds');
+  ok(P.state().name === 'flat-1row.uds' && !P.state().hasFile && projectFileLabel(P.state()).action === 'saveAs', '예제 = 이름 표시 · 파일로 저장 안 됨 안내는 그대로');
+  const Q = mk(); await Q.restore(); ok(Q.state().name === 'flat-1row.uds' && !Q.state().hasFile, '새로고침 뒤에도 이름 유지');
+  Q.clear(); const R = mk(); await R.restore(); ok(R.state().name === null, '새 프로젝트 = 이름 지움');
+  const { readFileSync } = await import('node:fs'); ok(/openProjectFile\(file\)\.then\(\(\) => projFile\?\.opened\(file\.name\)\)/.test(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')), '예제 열기가 이름을 넘김'); }
 process.exitCode = fail ? 1 : 0;

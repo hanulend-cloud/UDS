@@ -8,6 +8,10 @@ export const COLLAPSED_W = 720;   // 접은 창 폭 — 제목·현재 결과 1~
 export const DEF_RECT = { x: null, y: 80, w: 1040, h: 680 };   // x null = 오른쪽에 붙임 · 넓게(왼쪽 설계 인자 | 오른쪽 실행·진행, 2026-10-30)
 const LAY = 2;   // 창 배치 판 — 예전(세로 쌓기, 폭 540) 저장값은 위치·크기를 새 기본으로
 
+// 창 높이 = 내용 높이(2026-12-19 사용자: 설정·진행·결과마다 빈 자리 없이, 내용은 모두 보이게)
+// maxH = 넘으면 안에서 스크롤하는 높이(순수). cap = 손으로 줄인 높이(없으면 화면 끝까지) · autoY = 내용이 늘어 아래가 화면 밖이면 올린 위치(순수)
+export const maxH = (vh, top = 8, cap = null) => Math.round(Math.max(MIN_H, Math.min(cap ?? Infinity, vh - top - 8)));
+export const autoY = (y, h, vh, top = 8) => Math.round(Math.max(top, Math.min(y, vh - h - 8)));
 // 창을 열 때 — 아래가 화면 밖이면 올려서(필요하면 줄여서) 모든 가장자리를 잡을 수 있게(순수)
 // top = 창이 올라갈 수 있는 맨 위(상단 바 아래, 2026-11-12 — 메뉴를 가리지 않게). 생략 = 8
 export function fitRect(r, vw, vh, top = 8) {
@@ -88,7 +92,7 @@ export function mountResizers(el, { rect, apply, ok = () => true, end = () => {}
     const h = document.createElement('div');
     h.className = `m3-rz ${d}`; h.setAttribute('aria-hidden', 'true');
     el.appendChild(h);
-    dragBy(h, () => ({ ...rect() }), (dx, dy, s0) => apply(resizeRect(s0, d, dx, dy, minW, minH)), ok, end);
+    dragBy(h, () => ({ ...rect() }), (dx, dy, s0) => apply(resizeRect(s0, d, dx, dy, minW, minH), d), ok, end);
   }
 }
 // host = 창을 붙일 곳(#mech3d-wrap — CSS 변수 상속), items = 창에 담을 칸들(차례대로), onChange(open) = 단추 표시 갱신
@@ -100,17 +104,20 @@ export function createMonitor({ host, items, onChange = () => {}, onTab = () => 
   const persist = () => save({ lay: LAY, open: st.open, min: st.min, max: st.max, x: st.x, y: st.y, w: st.w, h: st.h });
   const el = document.createElement('div');
   // 접은 창 = 실제 폭으로 끝까지(collapsedRect)
-  const place = () => { if (st.min) el.style.width = 'max-content'; const r = st.max && !st.min ? maxRect(innerWidth, innerHeight, winTop()) : st.min ? collapsedRect(st, el.offsetWidth, innerWidth, innerHeight, winTop()) : clampRect(st, innerWidth, innerHeight, winTop()); st.x = r.x; st.y = r.y; if (!st.min) { st.w = r.w; st.h = r.h; } el.style.left = `${r.x}px`; el.style.top = `${r.y}px`; el.style.width = st.min ? 'max-content' : `${r.w}px`; el.style.height = st.min ? 'auto' : `${r.h}px`; };
+  const place = () => { if (st.min) el.style.width = 'max-content'; const r = st.max && !st.min ? maxRect(innerWidth, innerHeight, winTop()) : st.min ? collapsedRect(st, el.offsetWidth, innerWidth, innerHeight, winTop()) : clampRect(st, innerWidth, innerHeight, winTop()); st.x = r.x; st.y = r.y; if (!st.min) { st.w = r.w; st.h = r.h; } el.style.left = `${r.x}px`; el.style.top = `${r.y}px`; el.style.width = st.min ? 'max-content' : `${r.w}px`; el.style.height = st.max && !st.min ? `${r.h}px` : 'auto'; el.style.maxHeight = st.min || st.max ? '' : `${maxH(innerHeight, winTop(), st.cap)}px`; };
+  // 내용이 늘어 아래가 화면 밖으로 나가면 위로 올림(끌어서 옮기는 중에는 크기가 그대로라 안 움직임)
+  const fitY = () => { if (!st.open || st.min || st.max || st.y == null) return; const y = autoY(st.y, el.offsetHeight, innerHeight, winTop()); if (y < st.y) { st.y = y; el.style.top = `${y}px`; } };
   const kick = () => window.dispatchEvent(new Event('resize'));   // 담은 칸의 그래프·캔버스 크기 다시
   el.className = 'm3-mon'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '기구 최적화');
   el.innerHTML = `<div class="m3-mon-hd" title="끌어서 옮기기 · ④ 광분포 결과가 목표 미달이면 여기서 후보를 찾아 최종 판정 → [적용]"><b><i class="m3-fl" data-mon-step>5</i><span class="m3-tx">기구 최적화</span><span class="m3-tx-s">최적화</span></b><span class="m3-mon-tabs" role="tablist" data-mon-tabs></span><span class="m3-mon-sum" data-mon-sum></span><span class="m3-mon-sp"></span><span class="m3-ctl" data-mon-ctl></span><button type="button" data-mon-max></button><button type="button" data-mon-close title="창 닫기(진행 중인 최적화는 계속)" aria-label="닫기">✕<span class="m3-tx"> 닫기</span></button></div><div class="m3-mon-body"></div>`;
   const body = el.querySelector('.m3-mon-body');
   for (const it of items.filter(Boolean)) body.appendChild(it);   // 기본 화면에서 빼서 창 안으로(닫아도 여기 그대로)
   host.appendChild(el);
+  if (typeof ResizeObserver === 'function') { let h0 = 0; new ResizeObserver(() => { const h = el.offsetHeight; if (h > h0) fitY(); h0 = h; }).observe(el); }
   const unmax = () => { if (st.max && !st.min) { st.max = false; updMax(); } };   // 크게 한 채로 끌거나 크기를 바꾸면 그 크기에서 보통 창으로(지금 위치·크기는 place 가 st 에 남김)
   const snap = () => { unmax(); return { ...st }; };
   dragBy(el.querySelector('.m3-mon-hd'), snap, (dx, dy, s0) => { st.x = s0.x + dx; st.y = s0.y + dy; place(); }, (e) => !e.target.closest('button'), persist);
-  mountResizers(el, { rect: () => (unmax(), st), apply: (r) => { Object.assign(st, r); place(); }, ok: () => !st.min, end: () => { persist(); kick(); } });
+  mountResizers(el, { rect: () => { const h = el.offsetHeight; unmax(); return { x: st.x, y: st.y, w: st.w, h }; }, apply: (r, d) => { Object.assign(st, r); if (/[ns]/.test(d)) st.cap = r.h; place(); }, ok: () => !st.min, end: () => { persist(); kick(); } });
   el.addEventListener('pointerdown', () => raiseWin(el), true);
   el.querySelector('[data-mon-max]').onclick = () => setMax(!st.max || st.min);
   function updMax() { const b = el.querySelector('[data-mon-max]'), on = st.max && !st.min; iconLabel(b, on ? '⤡' : '⤢', on ? '원래 크기' : '전체화면', on ? '크게 하기 전 크기로' : '상단 바 아래 화면 전체로 넓히기'); }
@@ -123,12 +130,12 @@ export function createMonitor({ host, items, onChange = () => {}, onTab = () => 
   el.querySelector('[data-mon-tabs]').addEventListener('click', (e) => { const b = e.target.closest('[data-mon-tab]'); if (b && !b.disabled) onTab(b.dataset.monTab); });
   // 화면 = 설정(설계 인자 고르기) · 진행(진행률·그래프) · 결과(판정·변화·적용). ok = 고를 수 있는 탭
   function setMode(mode, ok = {}) {
-    if (el.dataset.mode !== mode) { el.dataset.mode = mode; el.querySelector('.m3-mon-body').scrollTop = 0; kick(); }
+    if (el.dataset.mode !== mode) { el.dataset.mode = mode; st.cap = null; place(); fitY(); el.querySelector('.m3-mon-body').scrollTop = 0; kick(); }
     const q = el.querySelector('[data-mon-tabs]'), h = monTabsHtml(mode, ok); if (q._h !== h) { q._h = h; q.innerHTML = h; }
   }
   function setMin(v) {
     v = !!v;   // 저장값에 min 이 없으면 undefined → classList.toggle 이 뒤집기로 동작해 몸통은 숨고 단추는 '접기'로 남았음(펼칠 방법 없음, 2026-11-08)
-    if (!v) Object.assign(st, fitRect(st, innerWidth, innerHeight, winTop()));   // 펼칠 때 창 전체가 보이게(아래 끝에 둔 접은 창, 2026-11-16)
+    if (!v) Object.assign(st, fitRect({ ...st, h: MIN_H }, innerWidth, innerHeight, winTop()), { h: st.h });   // 펼칠 때 창 전체가 보이게(아래 끝에 둔 접은 창, 2026-11-16)
     st.min = v; persist();
     el.classList.toggle('min', v);
     updMax(); place(); kick();
@@ -136,9 +143,10 @@ export function createMonitor({ host, items, onChange = () => {}, onTab = () => 
   function open() {
     raiseWin(el);   // 열 때 늘 앞으로(2026-11-12 평가 5: 광량 분포 창 뒤에 숨었음)
     if (st.open) return;
-    Object.assign(st, fitRect(st, innerWidth, innerHeight, winTop()));
+    Object.assign(st, fitRect({ ...st, h: MIN_H }, innerWidth, innerHeight, winTop()), { h: st.h });
     st.open = true; persist(); el.hidden = false; setMin(st.min); onChange(true);
     addEventListener('resize', place);
+    fitY();
     flyWin(el, anchor(), false);
   }
   function close() {

@@ -33,6 +33,7 @@ ok(dlg.n === 1, '대화 상자 안 버튼은 대화 상자 위에 표시');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 ok(/\.press-flash\s*\{[^}]*pointer-events:\s*none/.test(css), '표시가 다음 클릭을 막지 않음');
 ok(/:hover[^{]*\{[^}]*--press-tint/.test(css) && /:active[^{]*\{[^}]*--press-tint/.test(css), '올림·누름 색 규칙 있음');
+ok(!/\.m3-views button:hover:not\(:disabled\)\s*\{/.test(css), '선택된 보기 버튼은 올려도 파란 바탕 유지(흰 글자가 묻히지 않게)');
 ok(/installPressFeedback\(/.test(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')), 'main 에서 켬');
 // 단계 버튼 — ②·③ 은 같은 속성 창을 쓰므로 누른 쪽을 강조
 const { stepOn } = await import('../src/ui/m3/command-bar.js');
