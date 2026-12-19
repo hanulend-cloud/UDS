@@ -2153,3 +2153,16 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 .m3-pcb-fields .pcb-dims { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
 .pcb-dims :is(td,th) { text-align: right; padding: 4px 2px; border-bottom: 1px solid var(--m3-line); }
 .pcb-dims th:first-child { width: 34px; text-align: left; }
+
+/* 버튼 반응(공통): 올림 = 옅은 색+테두리, 누름 = 진한 색+살짝 작아짐, 클릭 = 파란 테두리(src/ui/press-feedback.js).
+   글자색을 섞어 얹으므로 밝은·어두운 테마와 색 있는 버튼에서 모두 보이고, 버튼마다의 바탕색은 그대로 */
+html :is(button, summary, [role=button], [role=tab], [role=menuitem], label:has(> input[type=file])):hover:not(:disabled, [aria-disabled=true]) {
+  --press-tint: color-mix(in srgb, currentColor 13%, transparent); cursor: pointer;
+  background-image: linear-gradient(var(--press-tint), var(--press-tint)) !important; }
+html :is(button, [role=tab], [role=menuitem]):hover:not(:disabled, [aria-disabled=true], .on, :focus-visible) { outline: 1px solid var(--m3-acc, #1f6fd1); outline-offset: -1px; }
+html :is(button, summary, [role=button], [role=tab], [role=menuitem], label:has(> input[type=file])):active:not(:disabled, [aria-disabled=true]) {
+  --press-tint: color-mix(in srgb, currentColor 30%, transparent); }
+html :is(button, [role=tab], [role=menuitem]):active:not(:disabled, [aria-disabled=true]) { scale: .96; }
+.press-flash { position: fixed; z-index: 2147483000; box-sizing: border-box; pointer-events: none; border: 2px solid #2f80ff; background: rgba(47, 128, 255, .22); animation: press-flash .42s ease-out forwards; }
+@keyframes press-flash { 0%, 35% { opacity: 1; box-shadow: 0 0 0 0 rgba(47, 128, 255, .55); } 100% { opacity: 0; box-shadow: 0 0 0 7px rgba(47, 128, 255, 0); } }
+@media (prefers-reduced-motion: reduce) { html :is(button, [role=tab], [role=menuitem]):active { scale: none !important; } .press-flash { animation: none; } }

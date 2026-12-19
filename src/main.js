@@ -1,5 +1,6 @@
 // UI 배선 + 실시간 재계산 — 프로젝트.md §3 출력6
 import { showStepLoad } from './ui/step-load-overlay.js';
+import { installPressFeedback } from './ui/press-feedback.js';
 import { stepCacheKey, stepCacheGet, stepCachePut, cacheWorthy } from './engine/mech3d/step-cache.js';
 import { isFreshStart, shouldWarnClose } from './ui/fresh-start.js';
 import { LOAD_LABEL, stepTimingText } from './engine/shape/step-load-plan.js';
@@ -43,6 +44,7 @@ import { createTabLock, openChannel } from './ui/tab-lock.js';
 import { readTheme, applyPageTheme, themeButton } from './ui/theme.js';
 // 화면 전체 테마를 3D 화면이 뜨기 전에 먼저 적용(상단 바가 깜빡이지 않게)
 try { applyPageTheme(document, readTheme(localStorage)); } catch {}
+installPressFeedback();   // 모든 버튼 공통 클릭 표시
 // 상단 바 ☀/☾ — 어느 단추·메뉴로 바꿔도 <html data-theme> 를 보고 모양을 맞춤
 { const b = document.getElementById('hd-theme');
   if (b) {

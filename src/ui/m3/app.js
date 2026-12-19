@@ -2733,7 +2733,7 @@ function renderGuide() {
   const M = A.store.mspec, ad = A.ad ?? {}, C = A.checks ?? {};
   drawGuide($('#m3-guide'), guideOf({ M, S: A.store.session, calc: A.store.session.calc, ad, flux: M.light.spec?.fluxLm > 0, checksBad: [C.interference, C.wall, C.clash].some((x) => x?.status === 'warn' || x?.status === 'bad') }), (k) => {
     const h = cmdHandlers();
-    ({ led: h.onLed, obs: h.onObs, tgt: h.onTarget, run: () => calcCtl('run'), resume: () => calcCtl('run'), final: () => setCalcMode('precise'), flux: goFlux, opt: () => { if (monitor) { monitor.open(); monitor.expand(); } } })[k]?.();
+    ({ led: h.onLed, obs: h.onObs, tgt: () => document.querySelector('#m3-cmd [data-c="tgt"]').click(), run: () => calcCtl('run'), resume: () => calcCtl('run'), final: () => setCalcMode('precise'), flux: goFlux, opt: () => { if (monitor) { monitor.open(); monitor.expand(); } } })[k]?.();
   });
 }
 function renderStatus() {

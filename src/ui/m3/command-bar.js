@@ -15,6 +15,13 @@ export function stepState(M) {
 export function obsCmd(S, nFaces) {
   return { node: 'obs', pick: S.pick === 'obs' ? null : nFaces > 0 ? null : 'obs' };
 }
+// 강조할 단계 버튼(순수, 2026-12-19) — ②·③ 은 같은 속성 창(node 'obs')을 쓰므로 마지막에 누른 쪽(last)으로 가름. 예전엔 ② 를 눌러도 ③ 이 켜졌음
+export function stepOn(S, last) {
+  if (S.pick === 'led' || S.pick === 'ledx' || S.pick === 'mled') return 'led';
+  if (S.pick === 'obs') return 'obs';
+  if (S.node === 'obs') return last === 'tgt' ? 'tgt' : 'obs';
+  return S.node === 'light' || S.node === 'leds' ? 'led' : null;
+}
 // 흐름 4·5단계 상태(순수, 2026-10-29) — 4 광분포 시뮬레이션(지금 설계의 빛 분포·균일도) → 5 기구 최적화(후보를 찾아 적용 → 4 가 다시 검증)
 // calc = 점진 계산 스냅숏, stats = 그 결과, ad = { running, result } (기구 최적화). 반환 { sim:{ text, cls, done }, opt:{ text, cls, done } }
 export function flowState(calc, stats, M, ad = {}) {
@@ -49,8 +56,9 @@ export function mountCommandBar(el, h) {
     <button type="button" class="m3-step m3-flow" data-c="opt" title="창 열기/닫기 — 목표 미달이면 Milky·LED 위치·형상 후보를 찾아 최종 화질로 판정, 적용하면 그 값이 4 광분포 시뮬레이션에 그대로 나옴"><i>5</i> 기구 최적화 <span data-flow="opt"></span><span class="m3-winic" aria-hidden="true">⧉</span></button>`;
   const b = (k) => el.querySelector(`[data-c="${k}"]`);
   b('led').onclick = () => h.onLed();
-  b('obs').onclick = () => h.onObs();
-  b('tgt').onclick = () => h.onTarget();
+  let last = null;   // ②·③ 중 마지막에 누른 것 — 다른 곳을 고르면 지움
+  b('obs').onclick = () => { last = 'obs'; h.onObs(); };
+  b('tgt').onclick = () => { last = 'tgt'; h.onTarget(); toggle(b('obs'), false); toggle(b('tgt'), true); };   // 이미 같은 창이면 다시 그리지 않을 수 있어 바로 켬
   b('sim').onclick = () => h.onSim?.();
   b('opt').onclick = () => h.onOpt?.();
   const toggle = (n, on) => {
@@ -63,9 +71,9 @@ export function mountCommandBar(el, h) {
     // S = 세션, M = 설계(단계 완료 표시), stats = 지금 계산 결과(없으면 마지막 값 유지)
     update(S, M, stats) {
       if (stats !== undefined) lastStats = stats;
-      toggle(b('led'), S.pick === 'led' || S.pick === 'ledx' || S.pick === 'mled');
-      toggle(b('obs'), S.pick === 'obs');
-      toggle(b('tgt'), S.node === 'obs' && S.pick !== 'obs');
+      if (S.node !== 'obs') last = null;
+      const on = stepOn(S, last);
+      for (const k of ['led', 'obs', 'tgt']) toggle(b(k), on === k);
       if (!M) return;
       const st = stepState(M);
       [['led', st.led, '1'], ['obs', st.obs, '2'], ['tgt', st.tgOk, '3']].forEach(([k, d, n]) => { const x = b(k); x.classList.toggle('done', d); const i = x.querySelector('i'); if (i.textContent !== (d ? '✓' : n)) i.textContent = d ? '✓' : n; });
