@@ -570,7 +570,7 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
         const nLed = restored ? null : m3app.autoMechLight();   // 새 기구: 반복되는 작은 부품(LED)을 광원으로 자동 지정
         m3app.setStatus(restored
           ? `설정 복원 · ${sceneName} · 부품 ${ms.parts.length}개${pend.name && pend.name !== sceneName ? ` (저장 이름 ${pend.name})` : ''}${after()}`
-          : `불러옴: ${file.name} · 부품 ${m.data.parts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: ${nLed ? '' : 'LED 지정 → '}관측면 지정 → 자동 소재 확인 → 기본 목표 유지 또는 변경${after()}`);
+          : `불러옴: ${file.name} · 부품 ${m.data.parts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: ${nLed ? '' : 'LED 지정 → '}관측면 지정 → 소재 확인 → 기본 목표 유지 또는 변경${after()}`);
         ov?.close();
       } catch (e) { ov?.close(); say(`불러오기 실패: ${e.message ?? e}`); }
       doneReading();   // 복원 끝(성공이면 보관 설정이 없어 띠가 숨음)

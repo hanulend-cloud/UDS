@@ -43,18 +43,30 @@ export function ledMounts(line, emitters, step = null) {
   });
 }
 
-// 후보와 최종 배치 모두 해당 위치에서 가장 가까운 기존 LED의 자세를 그대로 복사한다.
+// 휜 경로(링·곡선)인지 — 접선 방향이 자리마다 다름
+const curvedLine = (line) => { const a0 = angle(line, 0); for (let i = 1; i < 16; i++) { const d = angle(line, (line.length * i) / 16) - a0; if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) > 1e-3) return true; } return false; };
+// 경로를 따라 da 만큼 돌린 자세(높이는 그대로)
+function turnMount(line, mount, da) {
+  if (Math.abs(da) < 1e-9) return mount;
+  const d = line.frame.d;
+  return { ...mount, axis: rotDir(mount.axis, d, da), ...(mount.xAxis ? { xAxis: rotDir(mount.xAxis, d, da) } : {}), ...(mount.source != null ? { turn: (mount.turn ?? 0) + da } : {}) };
+}
+// 후보와 최종 배치가 함께 쓰는 실장 자세. 직선 = 가장 가까운 기존 LED 의 자세 그대로(방향·높이 유지).
+// 휜 경로 = LED 가 경로를 따라 돎(2026-12-18 사용자: 링에서는 회전 기능을 살려 둠). 모두 같은 높이·같은 발광 기울기면 첫 LED 하나를 기준으로 돌려 각도가 고르고,
+// 섞여 있으면 가장 가까운 LED 를 기준으로 그 자리와의 접선 차이만큼 돌림. 높이(Z)는 늘 유지
 export function xyPositions(line, positions, mounts) {
   if (!mounts?.length) throw new Error('XY 이동 기준 LED가 없습니다.');
+  const curved = curvedLine(line), m0 = mounts[0], tilt = (m) => dot(m.mount.axis, line.frame.d);
+  const one = curved && mounts.every((m) => Math.abs(m.mount.z - m0.mount.z) < 0.2 && Math.abs(tilt(m) - tilt(m0)) < 1e-3);
   return positions.map(point => {
     const q = typeof point === 'number' ? { s: point } : point;
-    let best, min = Infinity;
-    for (const m of mounts) {
+    let best = one ? m0 : null, min = Infinity;
+    if (!one) for (const m of mounts) {
       const ds = Math.abs(q.s - m.s), dw = (q.w ?? 0) - m.w;
       const dist = (line.closed ? Math.min(ds, line.length - ds) : ds) ** 2 + dw ** 2;
       if (dist < min) { min = dist; best = m; }
     }
-    return { s: q.s, w: q.w ?? 0, dz: 0, mount: best.mount };
+    return { s: q.s, w: q.w ?? 0, dz: 0, mount: curved ? turnMount(line, best.mount, angle(line, q.s) - angle(line, best.s)) : best.mount };
   });
 }
 

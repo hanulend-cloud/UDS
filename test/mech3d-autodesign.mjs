@@ -926,5 +926,14 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
     verify: async d => { calls.push('verify');return {stats:st(.92,.65),eff:.35}; },
   });
   ok(calls.join() === 'led,milky,shape,verify' && result.best.count===ring.layouts[1].count && result.best.shape?.kW && !result.feasible, '간섭 후보 제외, 3단계 후 정밀 미달이면 통과 금지');
+  { // 링도 사양을 만족하면 가장 낮은 Milky(2026-12-18 사용자) — 최종 정밀 값 = 0.7 + 0.03·Milky
+    const P = (m) => 0.7 + 0.03 * m, r = await runAutoDesign({ ring, obs:{...obs,targetWid:0.8}, stages:{leds:true,milky:true,shape:true}, shapePart:2,
+      current:{count:72,rows:1,milky:3}, currentVerified:{stats:st(0.56,0.12),eff:0.27}, stepMode:true,curve:false }, {
+      clash: async () => 0, ringProbe: async () => ({ok:true,score:0.1,stats:st(.86,.61)}),
+      milkyRows: async (d,ms) => rowsOf(ms,(m)=>d.shape ? P(m) : .6+.01*m),
+      evalShapes: async (d,cs) => cs.map(cand=>({ok:true,cand,stats:st(.9,cand.kW?.length ? .9 : .55),eff:.3})),
+      verify: async d => ({stats:st(P(d.milky),.95),eff:.35}) });
+    const first = r.steps.find((x) => x.stage === 'milkyRecheck')?.design.milky;
+    ok(r.feasible && r.best.shape?.kW && first > 6 && r.best.milky >= 4.3 && r.best.milky <= 4.6, `링: 통과 뒤 Milky ${first} → ${r.best.milky}`); }
 }
 done();

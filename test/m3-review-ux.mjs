@@ -50,7 +50,7 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   let c = ck({}); ok(c.uni === 'ok:균일도 통과' && /^todo:밝기 미확인/.test(c.lum) && !c.mat && c.mech === 'todo:LED 몸체 미검사', JSON.stringify(c));
   const known = { best: { ...base.best, lum: 216 }, cur: { ...base.cur, lum: 174 } };
   c = ck({ ...known, targetLum: 200, matPending: 3, clash: 2 });
-  ok(/^ok:밝기 예상 216 cd/.test(c.lum) && c.mat === 'todo:자동 소재 3개 확인 필요' && c.mech === 'bad:LED 간섭 2건', JSON.stringify(c));
+  ok(/^ok:밝기 예상 216 cd/.test(c.lum) && c.mat === 'todo:소재 확인 필요 3개 — 가정값으로 계산한 결과' && c.mech === 'bad:LED 간섭 2건', JSON.stringify(c));
   ok(/^bad:밝기 예상/.test(ck({ ...known, targetLum: 220 }).lum) && /^:밝기 예상/.test(ck(known).lum), '목표 휘도 미달 · 목표 없음');
   ok(AP.brightText(known.cur, known.best) === '평균 휘도 ×1.24' && /^todo:밝기 미확인/.test(ck({lum0:174}).lum), '관측 광량으로 휘도를 대체하지 않음');
   ok(ck({inspection:{ state:'checked', existing:[] }}).mech === 'ok:LED 신규 간섭 없음' && ck({inspection:{ state:'failed' }, clash:1}).mech === 'bad:간섭 검사 실패', '검사 성공과 실패 구분');
@@ -107,5 +107,9 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   const met = (change, state='done') => bothUniformitiesMet({...s,...change},obs,state);
   ok(met({}) && met({Ulen:.8,Uwid:.85}) && overallVerdict(s,obs).cls==='near', '두 수치 목표 이상이면 상단 파랑 통일 · 근처 판정 보존');
   ok(!met({Ulen:.799}) && !met({Uwid:.849}) && !met({win:null}) && !met({preview:true}) && !met({relNoise:.06}) && !met({},'running'), '미달·미리보기·판정 보류는 색 통일 제외');
+}
+{ // 소재 용어(2026-12-18 사용자: 자동·임시 소재는 무엇을 해야 하는지 안 보임) — 할 일 = 소재 확인 필요 · 넣어 둔 값 = 가정값
+  const rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\/\/.*$/gm, ''), all = ['../src/main.js', '../index.html', '../src/ui/m3/app.js', '../src/ui/m3/autodesign-panel.js', '../src/ui/m3/bulk-properties.js', '../src/ui/m3/cad-change.js'].map(rd).join('\n');
+  ok(!/자동 ?소재|임시 ?소재/.test(all) && /소재 확인 필요/.test(all) && /이 소재가 맞음/.test(all) && /소재 바꾸기/.test(all), '자동·임시 소재라는 말 없음 · 할 일과 단추가 보임');
 }
 done();

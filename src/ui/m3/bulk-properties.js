@@ -39,7 +39,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const option = (id, text) => `<option value="${esc(id)}">${esc(text)}</option>`;
 
 const filters = {
-  auto: ['자동 소재', '빛이 지나는 경로의 불투명 부품에 프로그램이 PC Milky 3.00을 임시로 적용했습니다. 실제 사양과 비교하세요.'],
+  auto: ['확인 필요', '빛이 지나는 부품인데 소재가 정해지지 않아 PC Milky 3.00으로 가정해 계산합니다. 실제 쓸 소재인지 확인하세요.'],
   unset: ['미지정 소재', '소재를 지정하지 않아 불투명으로 계산하는 부품입니다. LED와 PCB는 제외됩니다.'],
 };
 
@@ -54,17 +54,17 @@ export function renderPartMaterials(el, M, S, ui, h) {
     `<button type="button" role="tab" aria-selected="${mode === k}" data-material-tab="${k}" title="${tip}">${name} ${lists[k].length}</button>`).join('');
   const rows = ids.map(i => {
     const m = M.parts[i].material;
-    const value = auto ? `${esc(m.resin)} Milky ${fmtMilky(m.milky)}` : '불투명';
+    const value = auto ? `가정값 ${esc(m.resin)} Milky ${fmtMilky(m.milky)}` : '불투명';
     return `<label><input type="checkbox" value="${i}" ${ids.length === 1 ? 'checked' : ''}><span title="${esc(names[i])}">${esc(names[i])}</span><small>${value}</small></label>`;
   }).join('');
   const choices = groups.map(g => `<optgroup label="${esc(g.label.split(' — ')[0])}">${g.items.filter(x => x.id !== 'opaque').map(x => option(x.id, x.name)).join('')}</optgroup>`).join('');
   el.innerHTML = `<div class="m3-h">속성 · 부품</div><div class="m3-tabs parts-tabs" role="tablist" aria-label="소재 지정 상태">${tabs}</div>
     <div class="m3-edit" data-part-materials role="tabpanel">
-      ${!ids.length ? `<div class="mut">${auto ? '확인할 자동 소재가 없습니다.' : '소재 미지정 부품이 없습니다.'}</div>` : `
-      <div class="mut">${auto ? '임시 소재를 확인하거나 바꾸세요.' : '실제 사용할 소재를 지정하세요.'}</div>
+      ${!ids.length ? `<div class="mut">${auto ? '소재 확인이 필요한 부품이 없습니다.' : '소재 미지정 부품이 없습니다.'}</div>` : `
+      <div class="mut">${auto ? '실제 쓸 소재를 고르세요. 가정값이 맞으면 [이 소재가 맞음]' : '실제 사용할 소재를 지정하세요.'}</div>
       <label class="parts-all"><input type="checkbox" data-check-all>전체 선택 <small></small></label>
       <div class="parts-list">${rows}</div>
-      <label class="parts-choice">소재<select aria-label="적용할 소재">${option('', '소재 선택')}${auto ? option('confirm', '현재 소재로 확정') : ''}${choices}</select></label>
+      <label class="parts-choice">소재<select aria-label="적용할 소재">${option('', '소재 선택')}${auto ? option('confirm', '이 소재가 맞음') : ''}${choices}</select></label>
       <div role="status" class="warn"></div>
       <button type="button" class="primary" disabled>적용</button>`}
     </div>`;
@@ -86,7 +86,7 @@ export function renderPartMaterials(el, M, S, ui, h) {
     const patch = confirmAuto ? { confirmAuto } : { material: select.value };
     const plan = bulkPlan(picked.map(i => M.parts[i]), patch, h.chooseMaterial, ui.catalog);
     box.querySelector('.warn').textContent = plan.reset ? `소재 종류가 바뀌는 ${plan.reset}개의 개별 면 설정이 초기화됩니다.` : '';
-    btn.textContent = n ? `${n}개 부품 ${confirmAuto ? '확정' : '적용'}` : '부품을 선택하세요';
+    btn.textContent = n ? `${n}개 부품 ${confirmAuto ? '소재 확정' : '적용'}` : '부품을 선택하세요';
     btn.disabled = !n || !select.value;
     return { picked, patch };
   }

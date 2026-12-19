@@ -116,12 +116,19 @@ ok(stepRefEmitter({ excluded: [1], emitters: [{ part: 0, needsCheck: true }, { p
   const layout = stepLayoutOf({ parts: P, step: stepSaved, line: ring });
   const equal = (a,b) => a.every((v,j) => Math.abs(v-b[j]) < 1e-6);
   ok(!layout.err && layout.emitters.length === 4 && layout.emitters.every((q,i) =>
-    equal(q.pos, grid[i].pos) && equal(q.axis,e.axis) && equal(q.xAxis,e.xAxis) && q.pos[2] === e.pos[2] &&
-    equal(grid[i].axis,e.axis) && equal(grid[i].xAxis,e.xAxis)), 'XY 최적화 · 링 후보와 저장 후 발광축, X축, Z 높이 유지');
-  ok(layout.emitters.every(q => layout.parts[q.part].positions.every((v,j) =>
-    Math.abs(v - P[1].positions[j] - (q.pos[j%3] - e.pos[j%3])) < 1e-5)), 'XY 최적화 · 직사각형 LED 모든 꼭짓점이 회전 없이 동일한 벡터로 이동');
-  const again = ledMounts(ring, layout.emitters, stepSaved);
-  ok(again.every(q => q.mount.turn === 0 && q.mount.source === 1), '재최적화에서도 동일한 실장 방향 및 몸체');
+    equal(q.pos, grid[i].pos) && equal(q.axis,grid[i].axis) && equal(q.xAxis,grid[i].xAxis) && q.pos[2] === e.pos[2]), '링: 후보와 저장 후 배치가 같고 Z 높이 유지');
+  // 링에서는 LED 가 경로를 따라 돎(2026-12-18 사용자: 회전 기능은 살려 둠) — 기준 LED 처럼 모두 안쪽(중심)을 봄
+  const inward = (p, a) => { const r = Math.hypot(p[0], p[1]); return a[0] * -p[0] / r + a[1] * -p[1] / r; }, rot = (t) => [Math.cos(t), Math.sin(t)];
+  ok(layout.emitters.every(q => inward(q.pos, q.axis) > 0.99999 && Math.abs(q.axis[0] * q.xAxis[0] + q.axis[1] * q.xAxis[1]) < 1e-6), '링: 옮긴 LED 의 발광축이 모두 중심을 봄 · X축도 함께 돎');
+  ok(layout.emitters.every(q => { const t = Math.atan2(q.pos[1], q.pos[0]), [c, s] = rot(t), Q = layout.parts[q.part].positions;
+    return P[1].positions.every((_, j) => { if (j % 3) return true; const x = P[1].positions[j] - e.pos[0], y = P[1].positions[j + 1] - e.pos[1];
+      return Math.abs(Q[j] - q.pos[0] - (x * c - y * s)) < 1e-4 && Math.abs(Q[j + 1] - q.pos[1] - (x * s + y * c)) < 1e-4; }); }), '링: 직사각형 몸체도 발광축과 같은 각도로 돎');
+  const again = ledMounts(ring, layout.emitters, stepSaved), re = virtualEmittersAt({ parts: P, step: stepSaved, line: ring, positions: xyPositions(ring, targets.map(q => ({ ...q, s: q.s + 3 })), again) });
+  ok(again.every(q => q.mount.source === 1) && re.every(q => inward(q.pos, q.axis) > 0.99999), '다시 최적화해도 회전이 쌓이지 않고 중심을 봄');
+  const parallel = [0, 0.25, 0.5, 0.75].map((f, i) => { const [x, y] = ring.fromSW(ring.length * f, 0); return { part: i + 1, pos: [x, y, 2.5], axis: [0, 0, 1], xAxis: [1, 0, 0] }; });
+  const pm = xyPositions(ring, [0.1, 0.4, 0.6, 0.9].map(f => ({ s: ring.length * f })), ledMounts(ring, parallel, { ...src, leds: [1,2,3,4], emitters: parallel }));
+  const dA = pm.map(q => { const [tx, ty] = ring.tangentAt(q.s), x = q.mount.xAxis; return Math.atan2(tx * x[1] - ty * x[0], tx * x[0] + ty * x[1]); });
+  ok(dA.every(x => Math.abs(Math.atan2(Math.sin(x - dA[0]), Math.cos(x - dA[0]))) < 1e-6), '링: 원본이 모두 같은 방향이어도 새 배치는 경로 기준 각도가 같음');
   const opp = { ...step, emitters: [step.emitters[0], { ...step.emitters[1], axis: [0, 0, -1], xAxis: [-1,0,0], pos: [60,3,3] }] };
   const m = ledMounts(strip, opp.emitters, opp);
   const mixed = [{ ...m[0], s:0 }, { ...m[1], s:100 }];
@@ -136,6 +143,6 @@ ok(stepRefEmitter({ excluded: [1], emitters: [{ part: 0, needsCheck: true }, { p
   const manual = { count: 1, pcb: { kind: 'depth', depth: 7 }, side: 'left' };
   const origin = manualLeds(ring, manual)[0];
   const manualOut = manualLeds(ring, { ...manual, positions: xyPositions(ring, targets, ledMounts(ring,[origin])) });
-  ok(manualOut.every(q => equal(q.axis,origin.axis) && equal(q.xAxis,origin.xAxis) && q.pos[2] === origin.pos[2]), '직접 배치 측면 LED도 XY만 이동');
+  ok(manualOut.every(q => (q.axis[0] * q.pos[0] + q.axis[1] * q.pos[1]) / Math.hypot(q.pos[0], q.pos[1]) * Math.sign(origin.axis[0] * origin.pos[0] + origin.axis[1] * origin.pos[1]) > 0.999 && q.pos[2] === origin.pos[2]), '직접 배치 측면 LED도 링을 따라 돎 · Z 유지');
 }
 done();

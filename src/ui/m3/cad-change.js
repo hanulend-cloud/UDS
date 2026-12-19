@@ -60,7 +60,7 @@ export function cadChangeRows({ parts = [], size0 = [], led = null, ranks = new 
       rows.push({ part: name, item: '형상', orig: '원본', cur: '입광면 변경',
         delta: [...dims, '상세 단면은 STEP 참조'].join(' · ') });
     }
-    if (p?.matAuto) rows.push({ part: name, item: '자동 소재', orig: '–', cur: matText(p.material), delta: '실제 사양 확인 필요' });
+    if (p?.matAuto) rows.push({ part: name, item: '가정한 소재', orig: '–', cur: matText(p.material), delta: '실제 사양 확인 필요' });
     const m0 = p?.matFirst, m1 = p?.material;
     if (m0 && m1) {
       if (m0.kind !== m1.kind || (['clear', 'milky'].includes(m0.kind) && m0.resin !== m1.resin)) rows.push({ part: name, item: '소재', orig: matText(m0), cur: matText(m1), delta: '' });

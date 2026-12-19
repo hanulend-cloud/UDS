@@ -74,7 +74,7 @@ export function seqCounts(seq) {
 }
 export function stopTiles(S) { for (const t of Object.values(S?.tiles ?? {})) if (t.status === 'run' || t.status === 'wait') t.status = 'stop'; }
 // 항목 카드 한 줄 설명 — 무엇을 어디까지 바꾸는지(2026-11-12 평가)
-export const FB_DESC = { position: 'LED 개수·간격과 X·Y 위치를 조정합니다. 실장 방향과 Z 높이는 고정합니다.', shape: '광경로 위 부품의 입광면 모양을 바꿈 — 최소 살두께는 지킴', milky: '확산도(Milky)를 0~10 안에서 찾음 — 10 = 빛 50% 가림(최대) · 5 = 25% 가림' };   // 눈금 A(2026-11-20)
+export const FB_DESC = { position: 'LED 개수·간격과 X·Y 위치를 조정합니다. Z 높이는 고정하고, 링·곡선에서는 LED 방향이 경로를 따라 돕니다.', shape: '광경로 위 부품의 입광면 모양을 바꿈 — 최소 살두께는 지킴', milky: '확산도(Milky)를 0~10 안에서 찾음 — 10 = 빛 50% 가림(최대) · 5 = 25% 가림' };   // 눈금 A(2026-11-20)
 const bdg = (k) => `<i class="fb-bdg" style="background:${FB_COL[k]}">${noOf(k)}</i>`;   // 그래프 배지와 같은 색·번호
 export function factorBoardHtml(S, nw = {}, cfg = null, res = null) {
   const tl = S?.tgLen ?? nw.tgLen, tw = S?.tgWid ?? nw.tgWid;

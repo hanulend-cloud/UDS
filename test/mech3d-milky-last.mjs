@@ -37,4 +37,26 @@ const base = { count: 5, pitch: 0, shape: null };
   const top = { ...io, verify: async (d) => ({ stats: st(0.9, 0.74 + (d.milky > 3 ? -0.02 : 0)), eff: 1 }) }, r2 = await runAutoDesign({ stages: { milky: true }, obs: { targetLen: 0.8, targetWid: 0.8 }, current: { ...base, milky: 0.5 } }, top);
   const tr = r2.steps.filter((x) => x.stage === 'milkyRecheck').length;
   ok(!r2.feasible && tr === 1, `올려도 나빠지면 바로 멈춤(시도 ${tr}회)`); }
+{ // 형상으로 통과한 뒤 Milky 를 다시 낮춤(2026-12-18 사용자: 사양을 만족하면 확산도 최소) — 일반 경로
+  const shapeCands = [{ dt: 0, h: 0, R: 3, e: 0, c: 0 }, { dt: 0, h: 0.5, R: 3, e: 0, c: 0 }];
+  // 형상 없으면 최고 여유 Milky 에서도 미달, 형상이 있으면 정밀 값 = 0.7 + 0.03·Milky(목표 80% + 3%p = 4.33). 빠른 값은 정밀보다 shift 만큼 다름
+  const run = async ({ shift = 0, P = (m) => 0.7 + 0.03 * m, flat = 0.6, late = null, stages = { milky: true, shape: true } } = {}) => {
+    const judged = [], U = (d, m) => (d.shape ? P(m) + shift : flat + 0.01 * m);
+    const io = { milkyRows: async (d, ms) => rows(ms, (m) => U(d, m)), evalShapes: async (d, cs) => cs.map((cand) => ({ cand, ok: true, stats: st(cand.h ? 0.9 : 0.6), eff: 0.5 })),
+      verify: async (d) => { if (d.shape) judged.push(d.milky); return { stats: st(d.shape ? (late ?? P)(d.milky) : flat), eff: 1 - d.milky / 20 }; }, progress() {}, cancelled: () => false };
+    const r = await runAutoDesign({ stages, obs, current: { ...base, milky: 2 }, shapePart: 0, curve: false, schedule: [[3, 1, 1]], shapeCands }, io);
+    return { r, judged };
+  };
+  const a = await run();
+  ok(a.r.feasible && a.r.best.shape && a.r.best.milky >= 4.3 && a.r.best.milky <= 4.6, `형상 통과 뒤 Milky ${a.judged[0]} → ${a.r.best.milky} (필요 + 여유 = 4.33)`);
+  ok(a.r.steps.some((x) => x.stage === 'milkyRecheck' && x.design.milky === a.judged[0]), '처음 통과한 높은 Milky 안은 지난 후보로 남음');
+  for (const shift of [-0.08, 0.04]) { const b = await run({ shift }); ok(b.r.feasible && b.r.best.milky >= 4.3 && b.r.best.milky <= 4.6, `빠른 값이 정밀보다 ${shift * 100}%p 달라도 보정: ${b.r.best.milky}`); }
+  const c = await run({ late: (m) => (m >= 6 ? 0.7 + 0.03 * m : 0.75) });   // 빠른 값은 통과로 보이지만 정밀 판정은 미달
+  ok(c.r.feasible && c.r.best.milky >= 6 && c.r.verified.stats.Ulen >= 0.8, `낮춘 안이 정밀 판정 미달이면 통과한 안을 유지: ${c.judged.join(' → ')} → ${c.r.best.milky}`);
+  ok(c.judged.length <= 4, `정밀 재판정 횟수 제한: ${c.judged.length}`);
+  ok(c.judged.slice(1).every((m, i, A) => A.indexOf(m) === i && (i === 0 || m > c.judged[1] + 1)), '빗나간 뒤에는 미달 값 바로 옆을 다시 재지 않음');
+  const e = await run({ P: () => 0.815 });
+  ok(e.judged.length === 1, '여유가 작은 통과안은 더 낮추지 않음');
+  const f = await run({ stages: { shape: true } });
+  ok(f.r.best.milky === 2, 'Milky 를 고르지 않았으면 그대로'); }
 console.log(nf ? `${nf} FAIL` : 'ALL PASS');

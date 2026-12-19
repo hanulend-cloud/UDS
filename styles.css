@@ -1702,6 +1702,10 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 #m3-material-review:not([hidden]) { display: flex; gap: 4px; flex: none; }
 #m3-material-review select { flex: 1; min-width: 0; }
 #m3-material-review button { flex: none; }
+.mat-ask { max-width: 420px; }
+.mat-ask p { margin: 8px 0; line-height: 1.5; }
+.mat-ask .primary { background: var(--m3-acc, #1668e3); border-color: var(--m3-acc, #1668e3); color: #fff; }
+.mat-ask-b { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .m3-dash > .m3-simcard { flex: none; padding: 0; border: 0; background: none; overflow: visible; }
 .m3-dash > .m3-simcard .od-simh { margin-bottom: 0; font-size: 13px; }
 .m3-dash > .m3-simcard .od-cardbar { margin: 1px 0 0; }
@@ -2124,14 +2128,18 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
   border: 2px solid #8494a8; border-radius: 4px; background: var(--m3-panel); cursor: pointer;
 }
 .fb-card .fb-sw input[type=checkbox] { width: 21px; height: 21px; }
-.fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:checked { background: #2366c5; border-color: #2366c5; }
+.fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:checked { background: #1668e3; border-color: #1668e3; box-shadow: 0 0 0 1px #8fbcff; }
 .fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:checked::after {
-  content: ""; width: 32%; height: 60%; border: solid white; border-width: 0 2.5px 2.5px 0;
-  transform: translateY(-10%) rotate(45deg);
+  content: ""; box-sizing: border-box; width: 45%; height: 82%; border: solid #fff; border-width: 0 3px 3px 0;
+  transform: translateY(-12%) rotate(45deg);
 }
-.fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:disabled { cursor: default; opacity: .7; }
+.fb-card .fb-sw input[type=checkbox]:checked::after { border-width: 0 3.5px 3.5px 0; }
+/* 진행 중(잠김)에도 무엇을 골랐는지 보이게(2026-12-18 사용자) — 잠긴 입력칸 공통 회색 바탕이 흰 ✓ 를 덮었음 */
+#mech3d-wrap .fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:disabled { cursor: default; opacity: 1; background: transparent; }
+#mech3d-wrap .fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:disabled:checked { background: #1668e3; }
+#mech3d-wrap .fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:disabled:not(:checked) { opacity: .6; }
 .fb-card input[type=checkbox]:focus-visible { outline: 2px solid var(--m3-acc); outline-offset: 2px; }
-#mech3d-wrap .fb-card:has(.fb-sw input:checked) { border-style: solid; border-color: #578bc6; }
+#mech3d-wrap .fb-card:has(.fb-sw input:checked) { border: 2px solid #3d8bff; }
 @media (forced-colors: active) {
   .fb-card :is(.fb-sw,.fb-opt) input[type=checkbox] { appearance: auto; }
   .fb-card :is(.fb-sw,.fb-opt) input[type=checkbox]:checked::after { content: none; }

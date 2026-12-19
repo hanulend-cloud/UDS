@@ -2128,7 +2128,7 @@ function propHandlers() {
       if (patch.confirmAuto) {
         if (!ids.every(i => m.parts[i]?.matAuto)) return;
         for (const i of ids) m.parts[i] = userMaterialPart(m.parts[i]);
-        x.status = `부품 ${ids.length}개의 자동 소재를 현재 값으로 확정했습니다.`;
+        x.status = `부품 ${ids.length}개의 소재를 지금 값으로 확정했습니다.`;
         return;
       }
       const plan = bulkPlan(ids.map(i => m.parts[i]), patch, chooseMaterial, reflCat());
@@ -2594,6 +2594,18 @@ function lineInfo() {
 }
 // 자동 격자 값(표시용 — tally.js 규칙과 같음. w 칸은 최대 국소 폭 대신 라인 폭으로 근사) (main.js:376)
 function autoGrid() { const l = A.store.session.line, O = A.store.mspec.observe; return l ? { ...autoCells(l.length, l.width, O.quality), cellW: autoWidthCell(l, O), edge: edgeOf(l, O), winS: Math.max(5, l.length / 10) } : null; }   // 폭 칸 = 실제 쓰는 값(좁은 면은 띠 ÷ 4)
+// 소재 확인 창 — 'ok'(이 소재가 맞음) | 'change'(소재 바꾸기) | null(닫음)
+function askMaterial(name, value) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog'); d.className = 'ex-pick mat-ask'; d.setAttribute('aria-label', '소재 확인');
+    d.innerHTML = '<h3>소재 확인</h3><p></p><p class="mut">빛이 이 부품을 지나므로 소재가 다르면 균일도와 휘도도 달라집니다.</p><div class="mat-ask-b"><button type="button" data-v="change">소재 바꾸기</button><button type="button" class="primary" data-v="ok">이 소재가 맞음</button></div>';
+    d.querySelector('p').textContent = `「${name}」의 소재가 정해지지 않아 가정값(${value})으로 계산했습니다.`;
+    let v = null;
+    d.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { v = b.dataset.v; d.close(); } });
+    d.addEventListener('close', () => { d.remove(); resolve(v); });
+    document.body.appendChild(d); d.showModal(); d.querySelector('[data-v="ok"]').focus();
+  });
+}
 function renderMaterialReview(store) {
   const box = $('#m3-material-review');
   const parts = store.mspec.parts;
@@ -2604,10 +2616,10 @@ function renderMaterialReview(store) {
   const select = box.querySelector('select');
   const current = Number(select.value);
   const options = pending.map((i) => new Option(
-    `자동 소재 ${pending.length}개 · ${partName(parts, i)} · Milky ${fmtMilky(parts[i].material.milky)}`, String(i)));
+    `소재 확인 필요 ${pending.length}개 · ${partName(parts, i)} · 가정값 ${parts[i].material.resin ?? ''} Milky ${fmtMilky(parts[i].material.milky)}`, String(i)));
   select.replaceChildren(...options);
   if (pending.includes(current)) select.value = String(current);
-  box.querySelector('button').onclick = () => {
+  box.querySelector('button').onclick = async () => {
     const i = Number(select.value);
     if (!store.mspec.parts[i]?.matAuto) return;
     setPartTab('basic');
@@ -2617,11 +2629,15 @@ function renderMaterialReview(store) {
       session.multi = [];
       session.pick = null;
       session.ledSel = null;
-      session.status = '실제 소재와 다르면 왼쪽 부품 속성에서 소재를 변경하세요.';
+      session.status = '가정한 소재가 맞는지 확인하세요.';
     });
     const material = store.mspec.parts[i].material;
-    if (confirm(`${partName(parts, i)} · ${material.resin} Milky ${fmtMilky(material.milky)}\n실제 소재와 일치합니까? 취소하면 부품 속성에서 수정할 수 있습니다.`)) {
-      store.update('material', (m) => { m.parts[i] = userMaterialPart(m.parts[i]); });
+    const pick = await askMaterial(partName(parts, i), `${material.resin ?? ''} Milky ${fmtMilky(material.milky)}`.trim());
+    if (A?.store !== store || store.mspec.parts[i]?.material !== material) return;   // 묻는 동안 도면·소재가 바뀌었으면 그만둠
+    if (pick === 'ok') store.update('material', (m, x) => { m.parts[i] = userMaterialPart(m.parts[i]); x.status = `${partName(m.parts, i)} 소재를 확정했습니다.`; });
+    else if (pick === 'change') {
+      store.update('session', (_, x) => { x.status = '왼쪽 부품 속성의 [소재] 에서 실제 쓸 소재를 고르세요.'; });
+      const pick0 = document.querySelector('#m3-props select[data-m3-pick]'); pick0?.scrollIntoView({ block: 'center' }); pick0?.focus();
     }
   };
 }

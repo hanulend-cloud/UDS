@@ -53,7 +53,7 @@ const milky = (v) => ({ kind: 'milky', dbId: '', milky: v, resin: 'PC' });
   const point = R(rows, 'LED 1', '발광점 XYZ (mm)');
   ok(point?.orig.endsWith('3.000') && point.cur.endsWith('4.000') && point.delta.endsWith('1.000'), '높이만 이동한 발광점');
   ok(R(rows, '커버', '소재')?.cur.includes('PMMA'), '동일 Milky 수지 변경');
-  ok(R(rows, '판', '자동 소재') && R(rows, '판', '형상').delta.includes('-0.250'), '자동 설정과 두께 변화');
+  ok(R(rows, '판', '가정한 소재') && R(rows, '판', '형상').delta.includes('-0.250'), '가정한 소재와 두께 변화');
 }
 console.log(`m3-cad-change: PASS=${pass} FAIL=${fail}`);
 if (fail) process.exit(1);

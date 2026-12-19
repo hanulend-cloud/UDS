@@ -124,7 +124,7 @@ const ITEMS = [['milky', '① Milky 레벨'], ['leds', '② LED 개수·피치']
 // state = { avail, sel, running, names, milkyPart, housingMat } → { on, html }(html = 스위치 + 설정, 쓸 수 없으면 이유)
 // 화면의 기구 최적화 = 3 항목: ① Milky · ② 기구 위치(= 엔진 ② LED 배치 + ⑤ LED 높이) · ③ 기구 형상. 케이스 반사율(④)은 부품 속성에서 직접
 export const AD_ITEMS = [['position', '① 위치/개수', ['leds', 'height']], ['milky', '② 확산도(Milky)', ['milky']], ['shape', '③ 형상', ['shape']]];   // 계산 순서(2026-10-30)
-export const TILE_NOTE = { position: 'LED는 X·Y 방향으로만 이동합니다. 회전과 Z 높이를 고정하고 필요하면 개수를 바꿉니다.', milky: 'Milky 10(빛 50% 가림)까지에서 균일도 최고점을 찾음(밝기는 줄어듦)', leds: 'LED 개수·피치·열을 바꿈', shape: '도광판 아랫면 형상(두께·끝단·가장자리)', housing: '케이스 반사율(소재 상한 안)', height: 'LED–커버 거리' };
+export const TILE_NOTE = { position: 'LED는 X·Y 방향으로 이동하고 Z 높이는 고정합니다. 링·곡선에서는 경로를 따라 방향이 돌고, 직선에서는 방향을 유지합니다. 필요하면 개수를 바꿉니다.', milky: 'Milky 10(빛 50% 가림)까지에서 균일도 최고점을 찾음(밝기는 줄어듦)', leds: 'LED 개수·피치·열을 바꿈', shape: '도광판 아랫면 형상(두께·끝단·가장자리)', housing: '케이스 반사율(소재 상한 안)', height: 'LED–커버 거리' };
 export function tileConfigHtml(k, { avail, sel, running, names = [], milkyPart = null, housingMat = null, path = null }) {
   const pname = (i) => esc(names[i] ?? `부품 ${i + 1}`), dis = running ? ' disabled' : '';
   const pct = (i) => (path && (path.shares?.[i] ?? 0) > 0 ? ` · 빛 ${Math.round(path.shares[i] * 100)}%` : '');
@@ -133,7 +133,7 @@ export function tileConfigHtml(k, { avail, sel, running, names = [], milkyPart =
     const okL = !!avail.leds?.ok;
     if (!okL) { const why = avail.leds?.why ?? ''; return { on: false, box: '<input type="checkbox" data-ad="position" disabled aria-label="① 위치/개수 사용">', opt: '', why, html: `<label class="od-sw off"><input type="checkbox" data-ad="position" disabled> 사용 안 함</label><div class="od-why mut">${esc(why)}</div>` }; }
     const on = !!sel.leds, why = '빛이 없는 쪽으로 LED 이동 → 모자라면 개수 추가(피치 줄임) · 폭이 모자라면 열 추가';
-    const opt = `<label class="od-opt" title="LED 를 한 줄로만 배치(PCB·LED 재료비 ↓) — 폭 균일도는 마지막 Milky 단계가 올려 맞춤"><input type="checkbox" data-ad="oneRow"${sel.oneRow !== false ? ' checked' : ''}${dis}> 1열만(재료비 ↓)</label><label class="od-opt"><input type="checkbox" data-ad="keepCount"${sel.keepCount ? ' checked' : ''}${dis}> LED 개수 유지</label><div class="mut">X·Y 이동만 허용 · 회전 및 Z 높이 고정</div>`;
+    const opt = `<label class="od-opt" title="LED 를 한 줄로만 배치(PCB·LED 재료비 ↓) — 폭 균일도는 마지막 Milky 단계가 올려 맞춤"><input type="checkbox" data-ad="oneRow"${sel.oneRow !== false ? ' checked' : ''}${dis}> 1열만(재료비 ↓)</label><label class="od-opt"><input type="checkbox" data-ad="keepCount"${sel.keepCount ? ' checked' : ''}${dis}> LED 개수 유지</label><div class="mut" title="직선 배치에서는 LED 방향을 그대로 둠">Z 높이 고정 · 링·곡선은 경로 따라 회전</div>`;
     return { on, box: `<input type="checkbox" data-ad="position"${on ? ' checked' : ''}${dis} aria-label="① 위치/개수 사용">`, opt, why, html: `<label class="od-sw"><input type="checkbox" data-ad="position"${on ? ' checked' : ''}${dis}> ${on ? '사용' : '사용 안 함'}</label><div class="od-why mut">${esc(why)}</div>` };
   }
   const a = avail[k];
@@ -565,7 +565,7 @@ export function resultChecks(r) {
   return [
     { k: 'uni', cls: v === 'near' ? 'near' : r.feasible ? 'ok' : 'bad', text: `균일도 ${v === 'near' ? '목표 근처' : r.feasible ? '통과' : '미달'}`, tip: '길이·폭 균일도를 정밀 검증한 값으로 판정' },
     Number.isFinite(lum) ? { k: 'lum', cls: t ? (lum >= t ? 'ok' : 'bad') : '', text: `밝기 예상 ${Math.round(lum).toLocaleString('en-US')} cd/m²${t ? ` (목표 ${Math.round(t).toLocaleString('en-US')})` : ''}`, tip: '정밀 계산의 정면 ±10° 광량과 LED 광속 기준' } : { k: 'lum', cls: 'todo', text: '밝기 미확인', tip: 'LED 광속을 입력하면 휘도를 확인할 수 있음' },
-    r.matPending > 0 ? { k: 'mat', cls: 'todo', text: `자동 소재 ${r.matPending}개 확인 필요`, tip: '자동으로 넣은 소재 — 오른쪽 위 [소재 확인] 에서 실제 사양과 대조' } : null,
+    r.matPending > 0 ? { k: 'mat', cls: 'todo', text: `소재 확인 필요 ${r.matPending}개 — 가정값으로 계산한 결과`, tip: '소재가 정해지지 않아 가정값으로 계산한 부품 — 오른쪽 위 [소재 확인] 에서 맞는지 확인하거나 바꾸기' } : null,
     { k: 'mech', cls: r.clash > 0 ? 'bad' : r.inspection?.state !== 'checked' || r.inspection.existing.length ? 'todo' : 'ok',
       text: r.inspection?.state === 'failed' ? '간섭 검사 실패' : r.clash > 0 ? `LED 간섭 ${r.clash}건` : r.inspection?.state !== 'checked' ? 'LED 몸체 미검사' : r.inspection.existing.length ? `기존 간섭 ${r.inspection.existing.length}건 확인 필요` : 'LED 신규 간섭 없음',
       tip: r.inspection?.existing?.join(', ') || 'LED 몸체와 기구 부품 기준. 조립성은 원본 CAD에서 확인하세요.' },
@@ -645,7 +645,7 @@ function summaryLine(r) {
   if (!b) return '';
   const lines = [wall ? `${wall.name} · 부품 전체 최소 잔여 두께 ${Number.isFinite(wall.mm) ? wall.mm.toFixed(2) + ' mm (추정)' : '미확인'}` : '',
     Number.isFinite(b.milky) ? 'Milky ' + fmtMilky(b.milky) : '',
-    r.stages?.leds ? 'LED 자동 배치 회전 0° · ΔZ 0 mm' : ''];
+    r.stages?.leds ? 'LED 자동 배치 ΔZ 0 mm · 링·곡선은 경로 따라 회전' : ''];
   return lines.length ? '<div class="rs-note">' + esc(lines.filter(Boolean).join(' · ')) + '</div>' : '';
 }
 function flowHtml(f, run = null, best = null) {
