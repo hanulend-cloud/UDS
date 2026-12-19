@@ -1,7 +1,7 @@
 // 형상 종류별로 입광면 후보가 실제로 움직이는가(2026-11-05): node test/shape-room.mjs
 // 재발 방지: 입광면이 다른 부품에 닿아 있으면 모드 후보가 전부 간섭으로 탈락해 형상이 조용히 안 움직였음(기본 예제 11/11).
 // 조건: 모든 모드·양방향에서 (1) 간섭 없음 (2) 살두께 지킴 (3) 움직일 여유가 있는 형상이면 실제로 움직임
-import { swingCandidates, lensCandidates, sideLitEnds, wedgeCandidates, fieldThickness, fieldRoom, clampField, deformPart, refinedFor, heightsFor, partFrame, lineVarH, minThickness } from '../src/engine/mech3d/shape-opt.js';
+import { edgeCandidates, swingCandidates, lensCandidates, sideLitEnds, wedgeCandidates, fieldThickness, fieldRoom, clampField, deformPart, refinedFor, heightsFor, partFrame, lineVarH, minThickness } from '../src/engine/mech3d/shape-opt.js';
 import { shapeModes } from '../src/engine/mech3d/autodesign.js';
 import { newInterference, interferenceKeys } from '../src/engine/mech3d/clearance.js';
 import { transformMesh } from '../src/engine/mech3d/xform.js';
@@ -106,6 +106,13 @@ for (const [name, part, others, lp, want] of cases) {
   ok(swingCandidates({ thick: 0.8, minWall: 0.8, pitch: 12, roomOut: 0 }).length === 0, '여유가 없으면 후보 없음');
   const tiny = swingCandidates({ thick: 2, minWall: 0.8, pitch: 12, roomOut: 0 });
   ok(tiny.length >= 3 && tiny.every((q) => q.dt === 0), '앞 여유가 없으면 렌즈만');
+}
+{ // 가장자리 두껍게(2026-12-19 사용자) — 폭 가장자리가 어두울 때. 가장 두꺼운 곳도 앞 여유 안, 가운데는 지금보다 얇아지지 않음
+  const E = edgeCandidates({ thick: 2, roomOut: 5 });
+  ok(E.some((q) => q.dt === 1.2 && q.c === 0.8), '두께 +1.2 · 가장자리 +0.8(링 예제에서 효과가 컸던 형상)이 들어 있음');
+  ok(E.length >= 2 && E.length <= 3 && E.every((q) => q.c > 0 && q.dt >= 0 && q.h === 0 && q.dt + q.c <= 2 + 1e-9), `후보 ${E.length}개 — 가장자리 총 두께 증가 ≤ 지금 두께`);
+  ok(edgeCandidates({ thick: 2, roomOut: 0.5 }).every((q) => q.dt + q.c <= 0.5 + 1e-9), '앞 여유가 좁으면 그 안에서');
+  ok(edgeCandidates({ thick: 2, roomOut: 0 }).length === 0 && edgeCandidates({ thick: 2 }).length === 0, '앞 여유가 없거나 모르면 없음');
 }
 { // 측면 입광 쐐기(2026-12-15) — 입광 끝에서 멀수록 아랫면을 얇게, ⅔ 넘게 깎지 않음(사용자 지정), 살두께 남김
   const L2 = 184, side = (s, along, normal = 0) => ({ s, along, normal });

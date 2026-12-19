@@ -726,8 +726,8 @@ export async function runAutoDesign(cfg, io) {
     if (two && tw2?.positions?.length) ledTwoRow = { layout: { ...lay(tw2), stepVirt: !!cfg.stepMode }, est: { Ulen: tw2.stats.Ulen, Uwid: tw2.stats.Uwid }, base: { Ulen: r.stats?.Ulen ?? null, Uwid: r.stats?.Uwid ?? null }, lenOk: !!tw2.lenOk };
     // 개수 늘리기·줄이기 = 고른 안과 같은 열 수·열 간격(n = 총수, 열 수의 배수만)
     ledRows = two ? r.rows ?? 1 : 1;
-    if (!cfg.fixedCount && atCount) { const g0 = r.rowGap ?? 0; ledMore = (n) => { if (n % ledRows) return null; const e = atCount(n / ledRows, ledRows, g0); return e?.positions?.length ? lay(e) : null; }; }
-    if (!cfg.fixedCount && atCount && ledTwoRow) { const g2 = ledTwoRow.layout.rowGap ?? 0; ledMore2 = (n) => { if (n % 2) return null; const e = atCount(n / 2, 2, g2); return e?.positions?.length ? lay(e) : null; }; }   // 2열 자동 검토의 개수 늘리기(2026-11-21 사용자 2번)
+    if (!cfg.fixedCount && atCount) { const g0 = r.rowGap ?? 0; const st0 = !!r.stagger; ledMore = (n) => { if (n % ledRows) return null; const e = atCount(n / ledRows, ledRows, g0, st0); return e?.positions?.length ? lay(e) : null; }; }
+    if (!cfg.fixedCount && atCount && ledTwoRow) { const g2 = ledTwoRow.layout.rowGap ?? 0; const st2 = !!tw2.stagger; ledMore2 = (n) => { if (n % 2) return null; const e = atCount(n / 2, 2, g2, st2); return e?.positions?.length ? lay(e) : null; }; }   // 2열 자동 검토의 개수 늘리기(2026-11-21 사용자 2번)
     if (!r.feasible) { feasible = false; reason = keepCount ? `배치를 바꿔도 목표에서 멀어 LED ${totalLeds(cfg.current)}개를 유지 — Milky·형상으로 보완하세요` : r.reason; }
     // 폭 미달이면 위치/개수 단계에서 먼저 2열 검토(2026-11-21 사용자) — 1열 최선안을 빠르게 재서 폭이 목표 미달이면 2열 배치를 재고, 길이가 미달이면 2열 그대로 LED 를 늘림.
     // 2열이 더 나으면 2열로 이어서 다음 단계(높이·Milky)를 한 번만(끝에 2열만 따로 Milky 를 다시 찾던 것 = 시간 두 배·Milky 칸에 섞임 → 없앰). 1열 안은 지난 후보 표 대안
@@ -793,8 +793,8 @@ export async function runAutoDesign(cfg, io) {
           uniformOnly: cfg.uniformPitch !== false, wCenter: d.wCenter ?? 0, rowsOptions: [k], gaps: Bk.gaps, inner: true, sMargin: Bk.sMargin ?? 0, timeBudget: cfg.layoutBudget ?? 20000, safety: cfg.layoutSafety ?? 0.02 }, { tick: pacer(), cancelled: stop });
         if (stop()) return halt();
         if (!sk?.positions?.length) break;
-        const gk = sk.rowGap, moreK = (n) => { if (n % k) return null; const e = sk.atCount?.(n / k, k, gk); return e?.positions?.length ? lay(e) : null; };
-        const at1 = sk.n >= n1 ? null : sk.atCount?.(n1, k, gk), base = at1?.positions?.length ? at1 : sk;   // 고른 안이 열당 n1 보다 적으면 n1 로
+        const gk = sk.rowGap, moreK = (n) => { if (n % k) return null; const e = sk.atCount?.(n / k, k, gk, !!sk.stagger); return e?.positions?.length ? lay(e) : null; };
+        const at1 = sk.n >= n1 ? null : sk.atCount?.(n1, k, gk, !!sk.stagger), base = at1?.positions?.length ? at1 : sk;   // 고른 안이 열당 n1 보다 적으면 n1 로
         const e0 = { ...d, ...lay(base), stepVirt: !!cfg.stepMode };
         if (await clashOf(e0)) { rowsClash = k; break; }   // 이 열 수가 부품과 겹침 → 더 많은 열(더 바깥)도 겹침 = 멈춤
         const tk = [{ design: e0, verified: await qv(e0) }];
@@ -1068,7 +1068,7 @@ export async function runAutoDesign(cfg, io) {
     }, obs, cfg.schedule, stop);
     if (stop()) return halt();
     if (cfg.shapeCands) {   // 빠른 형상 — 안 바뀌면 이유를 남김
-      const all = [...seen.values()], bad = all.filter((r) => !r.ok), lens = all.filter((r) => r.cand.h || r.cand.dt || r.cand.kL?.some((v) => v) || r.cand.kW?.some((v) => v)).length, n = (w) => bad.filter((r) => r.why === w).length;
+      const all = [...seen.values()], bad = all.filter((r) => !r.ok), lens = all.filter((r) => r.cand.h || r.cand.dt || r.cand.c || r.cand.kL?.some((v) => v) || r.cand.kW?.some((v) => v)).length, n = (w) => bad.filter((r) => r.why === w).length;
       if (!best || !all.some((r) => r.ok)) shapeNote = `형상 후보가 모두 탈락(${[n('간섭') ? `간섭 ${n('간섭')}개` : '', n('살두께') ? `살두께 ${n('살두께')}개` : ''].filter(Boolean).join(' · ') || '계산 실패'}) — 입광면 앞에 틈을 두거나 살두께에 여유를 주세요`;
       else if (!(best.cand.h || best.cand.dt || best.cand.kF || best.cand.kL || best.cand.kW || best.cand.e || best.cand.c)) shapeNote = `형상 후보 ${lens}개 시험 — 지금보다 나은 형상 없음${bad.length ? ` (탈락 ${bad.length}개)` : ''}`;
     }

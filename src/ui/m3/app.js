@@ -66,7 +66,7 @@ import { guideOf, renderGuide as drawGuide } from './guide.js';
 import { mapShape, faceShape } from './map-shape.js';
 import { screenPlane, buildScreenOverlay } from './screen-plane.js';
 import { caseKey, caseCand, caseFp, mergeCaseRows } from './shape-cases.js';
-import { sectionPair, heightsFor, deformPart, refinedFor, minThickness, pathFromLine, swOnPath, ledEll, lineVarH, splineInput, partFrame, shapeReferenceFrame, bumpCenters, fieldThickness, clampField, fieldRoom, lensCandidates, swingCandidates, sideLitEnds, wedgeCandidates } from '../../engine/mech3d/shape-opt.js';
+import { sectionPair, heightsFor, deformPart, refinedFor, minThickness, pathFromLine, swOnPath, ledEll, lineVarH, splineInput, partFrame, shapeReferenceFrame, bumpCenters, fieldThickness, clampField, fieldRoom, lensCandidates, swingCandidates, edgeCandidates, sideLitEnds, wedgeCandidates } from '../../engine/mech3d/shape-opt.js';
 import { interferenceKeys, newInterference, travelDistance } from '../../engine/mech3d/clearance.js';
 import { pacer } from '../../engine/mech3d/yield.js';
 import { scaleMoveMesh, isIdentityXform } from '../../engine/mech3d/xform.js';
@@ -1399,6 +1399,7 @@ async function adRun(opt = {}) {
     const room = Math.min(...rOut), arg = { thick, minWall, pitch, roomOut: Number.isFinite(room) ? room : thick }, cands = opt.shapeDeep ? lensCandidates(arg) : swingCandidates(arg), sm = opt.startShape ?? M0.parts[sp]?.shapeMod;
     // 측면 입광이면 쐐기 후보(아랫면만 입광 반대쪽으로 얇게, 2026-12-15) — 렌즈·두께 후보에 더함. LED 축이 관측 방향과 거의 수직 + 경로 양 끝에서 안쪽으로
     const sideLit = (() => { try { const dt3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sOf = (q) => swOnPath(P0, dt3(q, F.u), dt3(q, F.v))[0]; return sideLitEnds(L.currentEmitters(M0, line).map((e) => { const ax = e.axis ?? F.d, s = sOf(e.pos); return { s, along: sOf(e.pos.map((v, k) => v + ax[k])) - s, normal: Math.abs(dt3(ax, F.d)) }; }), P0.L); } catch { return null; } })();
+    if (!sideLit && line.width > 0 && obs.targetWid > 0) cands.push(...edgeCandidates(arg));   // 폭 목표가 있을 때만
     if (sideLit) { const mt = M0.parts[sp]?.material; cands.push(...wedgeCandidates({ thick, minWall, ends: sideLit, R: Math.round(250 * pitch) / 1e3 || 1, milky: mt?.kind === 'milky' && sp !== st.milkyPart ? mt.milky ?? 0 : 0 })); }   // 도광부 Milky ×0.6 안도(③ Milky 대상이 아닌 부품만)
     if (cands.length && sm) cands.push((({ dt, h, R, e, c, kL, kW, kF }) => ({ dt, h, R, e, c, kL, kW, kF }))(sm));   // 이미 적용한 형상도 후보 — 더 나으면 유지
     const sb = shapeBudget(currentVerified?.eff ?? snap0.photometry?.eff).schedule;

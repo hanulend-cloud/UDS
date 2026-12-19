@@ -114,4 +114,36 @@ const gapsOk = (r, g) => ss(r).every((x, i, a) => i === 0 || x - a[i - 1] >= g -
   const r2 = solveLayout({ G: G4, obs: { targetLen: 0.5, targetWid: 0.8 }, line, cand: c4, maps: m4, rowsOptions: [1, 2], gaps: gs, nMax: 40, uniformOnly: true });
   ok(r2.feasible && r2.rows === 2 && r2.twoRow == null, '2열로 통과하면 대안 따로 없음');
 }
+{ // 2열 엇갈림(2026-12-19 사용자): 나란한 2열이 길이 미달일 때만 둘째 열을 반 피치 밀어 봄 — 열마다 간격은 같음
+  const nw = 2, GW = { ns: 100, nw, ds: 1, cell: 2, w0: -2, L: 100, closed: false, winS: 10, area: new Float64Array(200).fill(1), valid: new Uint8Array(200).fill(1) };
+  const mkW = (c, closed) => c.map(({ s }) => Float32Array.from({ length: 200 }, (_, k) => { const x = Math.abs((k >> 1) + 0.5 - s), d = closed ? Math.min(x, 100 - x) : x; return Math.exp(-(d * d) / 72); }));
+  const byRow = (r) => [...new Set(r.positions.map((q) => q.w))].map((w) => r.positions.filter((q) => q.w === w).map((q) => q.s).sort((a, b) => a - b));
+  const same = (s, L = 0) => { const g = s.map((x, i) => (i ? x - s[i - 1] : L ? x + L - s.at(-1) : null)).filter((x) => x != null); return Math.max(...g) - Math.min(...g) < 1e-6; };
+  for (const closed of [true, false]) {
+    const ln = { length: 100, closed }, c2 = candidateGrid(ln, { sStep: 2, wOffsets: [0, -2, 2] }), A = { G: { ...GW, closed }, line: ln, cand: c2, maps: mkW(c2, closed), gaps: [2], uniformOnly: true, rowsOptions: [2], nMax: 40 };
+    const r = solveLayout({ ...A, obs: { targetLen: 0.8, targetWid: 0 } }), [a, b] = byRow(r), p = a[1] - a[0];
+    const al = [...Array(20)].map((_, i) => solveLayout({ ...A, obs: { targetLen: 0.8, targetWid: 0 }, fixedCount: 2 * (i + 1), noStagger: true })).find((x) => x.feasible);
+    ok(r.feasible && r.stagger === true && r.total < al.total, `${closed ? '링' : '직선'} 엇갈림 ${r.total}개로 통과 (나란히는 ${al.total}개)`);
+    ok(a.length === b.length && same(a, closed ? 100 : 0) && same(b, closed ? 100 : 0) && b.some((x) => Math.abs(x - a[0] - p / 2) < 1e-6), '열마다 같은 간격 · 둘째 열은 반 피치 밀림');
+    ok(layoutText(r).includes('엇갈림') && layoutText(r).includes(`같은 피치 ${p.toFixed(1)} mm`) && r.positions.every((q) => q.s >= 0 && q.s <= 100), layoutText(r));
+    ok(r.atCount(r.n + 1, 2, 2, true).stagger === true, '개수를 늘려도 엇갈림 유지');
+    const w = solveLayout({ ...A, obs: { targetLen: 0.8, targetWid: 0 }, fixedCount: 2 * al.n });
+    ok(w.feasible && !w.stagger, `나란히로 통과하는 개수(${w.total}개)면 나란히`);
+  }
+  { const ln = { length: 100, closed: true }, c2 = candidateGrid(ln, { sStep: 2, wOffsets: [0, -2, 2] }), r = solveLayout({ G: { ...GW, closed: true }, line: ln, cand: c2, maps: mkW(c2, true), gaps: [2], uniformOnly: true, rowsOptions: [1, 2], nMax: 40, obs: { targetLen: 0.8, targetWid: 0 } });
+    ok(r.feasible && r.rows === 1, '폭 목표가 없으면 1열 그대로(엇갈린 2열로 바뀌지 않음)'); }
+  const ln = { length: 100, closed: false }, c2 = candidateGrid(ln, { sStep: 2, wOffsets: [0, -2, 2] }), m = solveLayout({ G: GW, line: ln, cand: c2, maps: mkW(c2, false), gaps: [2], uniformOnly: true, rowsOptions: [2], nMax: 40, sMargin: 4, obs: { targetLen: 0.8, targetWid: 0 } }), q = m.positions.map((x) => x.s);
+  ok(Math.min(...q) >= 4 - 1e-9 && Math.max(...q) <= 96 + 1e-9 && Math.abs(Math.min(...q) + Math.max(...q) - 100) < 1e-6, '직선 엇갈림도 양 끝 여유 · 좌우 끝 여백 같음');
+}
+{ // 엇갈림 간격이 성기면 자리마다 한 열만 비쳐 폭이 무너짐 — 그런 엇갈림은 고르지 않음
+  const nw = 4, G4 = { ns: 100, nw, ds: 1, cell: 2, w0: -4, L: 100, closed: false, winS: 10, area: new Float64Array(400).fill(1), valid: new Uint8Array(400).fill(1) };
+  const wc = [-3, -1, 1, 3], gs = [1, 2, 3], c4 = candidateGrid(line, { sStep: 2, wOffsets: [0, ...gs.flatMap((d) => [-d, d])] });
+  const m4 = c4.map(({ s, w }) => Float32Array.from({ length: 400 }, (_, k) => Math.exp(-(((k >> 2) + 0.5 - s) ** 2) / 72) * Math.exp(-((wc[k % nw] - w) ** 2) / 4.5)));
+  for (const t of [0.5, 0.8, 0.9]) {
+    const r = solveLayout({ G: G4, obs: { targetLen: t, targetWid: 0.8 }, line, cand: c4, maps: m4, rowsOptions: [2], gaps: [2], nMax: 60, uniformOnly: true });
+    ok(r.feasible && r.stats.Uwid >= 0.8, `길이 ${t}: ${layoutText(r)} · 폭 ${r.stats.Uwid.toFixed(3)}`);
+    const q = solveLayout({ G: G4, obs: { targetLen: t, targetWid: null }, line, cand: c4, maps: m4, rowsOptions: [2], gaps: [2], nMax: 60, uniformOnly: true });
+    ok(q.stats.Uwid >= 0.83, `폭 목표 없이 풀어도 폭 유지 ${q.stats.Uwid.toFixed(3)} (${layoutText(q)})`);
+  }
+}
 done();

@@ -485,6 +485,14 @@ export function swingCandidates({ thick, minWall, pitch, roomOut = 0 }) {
   if (grow > two + 0.02) { const room = cut + grow; out.push({ ...base, dt: rd(grow), h: rd(room), R: Rs[1] }); }
   return out;
 }
+// 가장자리 두껍게(2026-12-19 사용자) — 빛이 폭 가운데에 몰려 가장자리가 어두울 때. 가장 두꺼운 곳의 증가량 E = 지금 두께(앞 여유 안), 그중 40%·25% 를 가장자리에만(c = 폭 가장자리 두께).
+// 링 예제 실측: 폭 79% → 87%. 가장자리를 얇게 하면 64% 로 나빠져 두껍게 쪽만
+export function edgeCandidates({ thick, roomOut = 0 }) {
+  const rd = (v) => Math.round(v * 1e3) / 1e3, E = Math.min(Number.isFinite(roomOut) ? Math.max(0, roomOut) : 0, thick);
+  if (!(E > 0.1)) return [];
+  const one = (c, dt) => ({ e: 0, c: rd(c), dt: rd(dt), h: 0, R: 1 });
+  return [one(0.4 * E, 0.6 * E), one(0.25 * E, 0.75 * E), one(0.4 * E, 0)];
+}
 // 측면 입광(2026-12-15) — LED 가 경로 양 끝(길이의 15% 안·밖)에서 길이 방향 안쪽으로 쏘면(관측 방향과 거의 수직) 측면 입광.
 // ems = [{ s, along, normal }] — along = 축의 길이 방향 성분(+ = s 증가 쪽), normal = |축·관측 방향|. 반환 { left, right } | null(하나라도 아니면)
 export function sideLitEnds(ems, L, { edge = 0.15, maxNormal = 0.5 } = {}) {

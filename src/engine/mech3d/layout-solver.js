@@ -5,6 +5,7 @@ import { layoutMap2, nearestRow } from './basis.js';
 import { tallyStats, fmtJudge } from './tally.js';
 import { margin } from './milky-search.js';
 
+const STAGGER_GAIN = 0.01, STAGGER_WID = 0.02;   // 엇갈림은 나란한 2열보다 이만큼은 나아야 고름(차이가 노이즈 수준이면 단순한 나란히) · 폭은 나란한 2열보다 이 이상 나빠지면 안 씀(2열의 목적 = 폭)
 export const SNAP = 0.25;   // 라인 가운데 기준 격자(대칭 쌍 간격 = 0.5 mm 단위)
 const KIND_ORDER = { uniform: 0, endCompress: 1, free: 2 };
 const RATIOS = [0.15, 0.3, 0.45, 0.6], HOPELESS = -0.12, FREE_STEPS = [2, 1, 0.5], FREE_ROUNDS = 6;
@@ -39,8 +40,8 @@ export function layoutText(r) {
   return layoutText0(r) + lat;
 }
 function layoutText0(r) {
-  const head = r.rows >= 2 ? `${r.rows}열 × ${r.n}개` : `${r.n}개`, ss = [...new Set(r.positions.map((q) => q.s))].sort((a, b) => a - b);
-  if (r.kind === 'uniform') return `${head} 같은 피치 ${ss.length > 1 ? (ss[1] - ss[0]).toFixed(1) : '–'} mm${gapText(r)}`;
+  const head = r.rows >= 2 ? `${r.rows}열 × ${r.n}개` : `${r.n}개`, ss = [...new Set((r.stagger ? r.positions.filter((q) => q.w === r.positions[0].w) : r.positions).map((q) => q.s))].sort((a, b) => a - b);   // 엇갈림 = 한 열의 간격
+  if (r.kind === 'uniform') return `${head}${r.stagger ? ' 엇갈림' : ''} 같은 피치 ${ss.length > 1 ? (ss[1] - ss[0]).toFixed(1) : '–'} mm${gapText(r)}`;
   const [c, e] = gapsText(ss);
   return `${head} ${r.kind === 'endCompress' ? '끝 압축' : '자유 배치'} ${c ?? '–'}→${e ?? '–'} mm${gapText(r)}`;
 }
@@ -61,33 +62,37 @@ export async function solveLayoutAsync(args, { tick = async () => {}, cancelled 
   }
 }
 function* solveLayoutSteps(args) {
-  const { G, obs, line, cand, maps, rowsOptions = [1, 2], gaps = [], nMax, emitted = 1, minGap = 2, pitchRange = null, timeBudget = 20000, now = () => Date.now(), safety = 0, sMargin = 0, wCenter = 0, inner = false, uniformOnly = false } = args;   // uniformOnly = 같은 피치만(끝 압축·자유 배치 안 함)
+  const { G, obs, line, cand, maps, rowsOptions = [1, 2], gaps = [], nMax, emitted = 1, minGap = 2, pitchRange = null, timeBudget = 20000, now = () => Date.now(), safety = 0, sMargin = 0, wCenter = 0, inner = false, uniformOnly = false, noStagger = false } = args;   // uniformOnly = 같은 피치만(끝 압축·자유 배치 안 함)
   const sm = line.closed ? 0 : Math.max(0, sMargin);   // 끝 여유: 첫·끝 LED 중심 ≥ sm(몸체가 끝벽에 닿지 않게)
   const L = line.length, closed = !!line.closed, nCell = G.ns * G.nw, t0 = now(), RO = [...new Set(rowsOptions)].sort((a, b) => a - b);
   const gMin = Math.max(minGap, pitchRange?.min ?? 0);
   let evals = 0;
   const ev = (ss, rows, g, kind, extra = {}) => {
-    const ws = rowWs(rows, g, wCenter), pos = ss.flatMap((s) => ws.map((w) => ({ s, w })));
+    const ws = rowWs(rows, g, wCenter), sh = extra.stagger ? extra.shift : 0, pos = ss.flatMap((s) => ws.map((w, j) => ({ s: j && sh ? (closed ? (s + sh) % L : s + sh) : s, w })));
     const sum = layoutMap2(cand, maps, pos, { closed, L, len: nCell }), st = tallyStats(G, [sum], obs);
     evals++;
     if (st.empty) return null;
     let tot = 0; for (let k = 0; k < nCell; k++) tot += sum[k];
-    const ss2 = [...ss];
-    return { n: ss.length, rows, rowGap: rows >= 2 ? g : 0, wCenter: rw4(wCenter), total: pos.length, positions: pos, ss: ss2, kind, stats: st, eff: tot / (emitted * pos.length), margin: margin(st, obs), pitch: 0, endMargin: null, ratio: null, ...extra };
+    const ss2 = [...ss], { shift: _sh, ...ex } = extra;
+    return { n: ss.length, rows, rowGap: rows >= 2 ? g : 0, wCenter: rw4(wCenter), total: pos.length, positions: pos, ss: ss2, kind, stats: st, eff: tot / (emitted * pos.length), margin: margin(st, obs), pitch: 0, endMargin: null, ratio: null, ...ex };
   };
   // 단계 1: 같은 피치(끝 여백 격자 1 mm → 최고점 ±1 mm 를 0.25 mm) · 닫힌 라인 = L/n 균등(시작 위치 4개)
   //   링은 시작 위치만 격자에 맞추고 나머지는 정확히 L/n 씩(2026-11-17 — LED 마다 격자에 맞추면 간격이 5.75/6.00 처럼 섞임)
-  function* stage1(n, rows, g) {
+  //   st = 2열 엇갈림(2026-12-19 사용자): 둘째 열을 반 피치 밀어 길이 방향 무늬를 반으로. 열마다 같은 피치는 그대로
+  function* stage1(n, rows, g, st = false) {
     let best = null;
+    const sx = (p) => (st ? { stagger: true, shift: p / 2 } : {});
     if (closed) {
-      for (let k = 0; k < 4; k++) { const s0 = ((snapS((k * L) / (4 * n), L) % L) + L) % L, r = ev(Array.from({ length: n }, (_, i) => (s0 + (i * L) / n) % L).sort((a, b) => a - b), rows, g, 'uniform', { pitch: 0 }); if (r && better(r, best)) best = r; yield; }
+      for (let k = 0; k < 4; k++) { const s0 = ((snapS((k * L) / (4 * n), L) % L) + L) % L, r = ev(Array.from({ length: n }, (_, i) => (s0 + (i * L) / n) % L).sort((a, b) => a - b), rows, g, 'uniform', { pitch: 0, ...sx(L / n) }); if (r && better(r, best)) best = r; yield; }
       return best;
     }
+    if (st && n < 2) return null;
     if (n === 1) return ev([snapS(L / 2, L)], rows, g, 'uniform', { pitch: 0, endMargin: L / 2 });
-    let eLo = sm, eHi = (L - (n - 1) * gMin) / 2;
-    if (pitchRange) { eLo = Math.max(eLo, (L - (n - 1) * pitchRange.max) / 2); eHi = Math.min(eHi, (L - (n - 1) * pitchRange.min) / 2); }
+    const k = st ? n - 0.5 : n - 1;   // 첫 LED ~ 마지막 LED = 피치의 k 배(엇갈림은 반 피치 더)
+    let eLo = sm, eHi = (L - k * gMin) / 2;
+    if (pitchRange) { eLo = Math.max(eLo, (L - k * pitchRange.max) / 2); eHi = Math.min(eHi, (L - k * pitchRange.min) / 2); }
     if (eHi < eLo - 1e-9) return null;
-    const tryE = function* (e) { const ss = uniformPositions(L, n, e); if (!okGaps(ss, gMin, L, sm)) return; const r = ev(ss, rows, g, 'uniform', { pitch: +(ss[1] - ss[0]).toFixed(2), endMargin: ss[0] }); if (r && better(r, best)) best = r; yield; };
+    const tryE = function* (e) { const p = (L - 2 * e) / k, ss = st ? Array.from({ length: n }, (_, i) => e + i * p) : uniformPositions(L, n, e); if (!okGaps(ss, gMin, L, sm)) return; const r = ev(ss, rows, g, 'uniform', { pitch: +(ss[1] - ss[0]).toFixed(2), endMargin: ss[0], ...sx(p) }); if (r && better(r, best)) best = r; yield; };
     for (let e = eLo; e <= eHi + 1e-9; e += 1) yield* tryE(e);
     yield* tryE(eHi);
     if (best) { const c = best.endMargin; for (let e = Math.max(eLo, c - 1); e <= Math.min(eHi, c + 1) + 1e-9; e += SNAP) yield* tryE(e); }
@@ -124,7 +129,17 @@ function* solveLayoutSteps(args) {
     }
     return cur.ss === start.ss ? null : cur;
   }
-  function* solveN(n, rows, g) {
+  // only = true 면 엇갈림만(고른 안이 엇갈림일 때 개수 늘리기·줄이기). 폭이 모자라서 미달이면 엇갈려도 안 오르므로 계산하지 않음. 폭 목표 없이 1열과 겨룰 때도 안 봄(길이만이면 1열이 단순)
+  function* solveN(n, rows, g, only = false) {
+    if (only) return yield* stage1(n, rows, g, true);
+    const a = yield* alignedN(n, rows, g);
+    if (rows !== 2 || noStagger || (RO.includes(1) && !(obs.targetWid > 0)) || !a || a.margin >= safety || now() - t0 > timeBudget) return a;
+    if (obs.targetWid > 0 && a.stats.Uwid != null && a.stats.Uwid - obs.targetWid <= a.stats.Ulen - obs.targetLen) return a;
+    const z = yield* stage1(n, rows, g, true);
+    const wOk = z?.stats.Uwid == null || a.stats.Uwid == null || z.stats.Uwid >= a.stats.Uwid - STAGGER_WID;   // 간격이 성기면 자리마다 한 열만 비쳐 폭이 무너짐
+    return z && wOk && z.margin > a.margin + STAGGER_GAIN ? z : a;
+  }
+  function* alignedN(n, rows, g) {
     const s1 = yield* stage1(n, rows, g);
     if (uniformOnly) return s1;
     if (!s1 || s1.margin >= safety || s1.margin < HOPELESS + safety || now() - t0 > timeBudget) return s1;
@@ -161,7 +176,7 @@ function* solveLayoutSteps(args) {
     return { ...t, lenOk: !!feasible };
   }
   // 정한 개수(열당 n)의 최선 배치 — 최종 판정에서 개수를 늘리거나 줄일 때. 고른 안과 같은 열 수·열 간격으로(2026-11-07: 전에는 1열만 — 2열 안을 버리고 1열로 바뀜)
-  const atCount = (n, rows = 1, g = 0) => { const r = RO.includes(rows) ? drain(solveN(n, rows, rows === 1 ? 0 : g)) : null; return r ? strip(r) : null; };
+  const atCount = (n, rows = 1, g = 0, stagger = false) => { const r = RO.includes(rows) ? drain(solveN(n, rows, rows === 1 ? 0 : g, rows === 2 && !!stagger)) : null; return r ? strip(r) : null; };
   if (found) return { feasible: true, ...strip(found), reason: '', alts: [...pass, ...spare].slice(0, 2).map(strip), evals, atCount };
   // 폭이 어떤 개수로도 못 닿으면(limit 'wid') 폭을 빼고 다시 풂 — 여유(낮은 쪽)가 폭에 묶이면 길이를 못 맞추고, 안 오르는 폭 때문에 개수만 잔뜩 늘어남(2026-11-02)
   const best = (k) => Math.max(...miss.map((r) => r.stats[k] ?? Infinity)), limit = inner || !miss.length ? null : best('Uwid') < (obs.targetWid ?? -Infinity) + safety ? 'wid' : null;
