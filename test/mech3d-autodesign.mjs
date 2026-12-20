@@ -27,7 +27,7 @@ const rowsOf = (ms, U = (m) => 0.5 + 0.12 * m) => ms.map((m) => ({ milky: m, Ule
   const io = { milkyRows: async (d, ms, o) => { if (!o?.precise) bases.push(ms[10]); return rowsOf(ms, U); }, verify: async (d) => ({ stats: st(U(d.milky), 0.9), eff: 1 }), progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 4.9 }, milkyMax: 5 }, io);
   const vm = r.steps.find((x) => x.stage === 'guard')?.tried.milky ?? r.best.milky;   // 효율이 같아 현재안(4.9) 유지 — 탐색이 고른 값을 봄
-  ok(bases.join() === '0.5,1.5,2.5,3.5' && Math.abs(vm - 3.3) < 1e-9, `통과 창에서 멈춤(필요 3.0 + 여유 3%p): ${bases.map((b) => b.toFixed(2)).join(' → ')} → Milky ${vm}`); }
+  ok(bases.slice(0, 4).join() === '0.5,1.5,2.5,3.5' && vm >= 3.1 && vm <= 3.2, `통과 창에서 멈추고, 정밀 판정 뒤 목표 + 1~2%p 까지 낮춤(필요 3.0): ${bases.map((b) => b.toFixed(2)).join(' → ')} → Milky ${vm}`); }
 { // 상한까지 미달(U 가 천천히 오름) → 가장 가까운 안 = 상한 근처 + 상한 안내
   const io = { milkyRows: async (d, ms) => rowsOf(ms, (m) => 0.6 + 0.01 * m), verify: async (d) => ({ stats: st(0.6 + 0.01 * d.milky, 0.9), eff: 1 }), progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 3 }, milkyMax: 5 }, io);
@@ -49,7 +49,7 @@ const peakRows = (ms, top, { len = 0.5, wid = 0.5, Uw = () => 0.9 } = {}) => ms.
   const bases = [], U = (m) => 0.85 - 0.05 * (m - 4) ** 2;   // verify +0.001: 경계 3.0 의 부동소수 0.7999… 가 정밀 판정에서 미달로 잡히지 않게
   const io = { milkyRows: async (d, ms, o) => { if (!o?.precise) bases.push(ms[10]); return peakRows(ms, 0.85); }, verify: async (d) => ({ stats: st(U(d.milky ?? 1) + 0.001, 0.9), eff: 1 }), progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 1 } }, io);
-  ok(r.feasible && Math.abs(r.best.milky - 3.375) < 1e-9 && Math.max(...bases) <= 3.5 + 1e-9, `단봉형 통과 → 필요한 만큼만 Milky ${r.best.milky} (기준 ${bases.map((b) => b.toFixed(2)).join(' → ')})`); }
+  ok(r.feasible && r.best.milky >= 3.1 && r.best.milky <= 3.25 && Math.max(...bases) <= 3.5 + 1e-9, `단봉형 통과 → 필요한 만큼만 Milky ${r.best.milky} (기준 ${bases.map((b) => b.toFixed(2)).join(' → ')})`); }
 { // 단봉형·미달(길이 끝단이 가장 어두움) → 최고점 Milky ≈ 4 · '가장자리 감쇠' · 거친 탐색은 최고점 뒤 두 번 내려가면 멈춤
   const bases = [], precise = [], U = (m) => 0.75 - 0.05 * (m - 4) ** 2;
   const io = { milkyRows: async (d, ms, o) => { (o?.precise ? precise : bases).push(ms[10]); return peakRows(ms, 0.75, { len: 0.03 }); }, verify: async (d) => ({ stats: st(U(d.milky ?? 1), 0.9), eff: 1 }), progress() {}, cancelled: () => false };
@@ -118,7 +118,7 @@ const peakRows = (ms, top, { len = 0.5, wid = 0.5, Uw = () => 0.9 } = {}) => ms.
 { // ②+①: 후보 지도는 Milky 상한(5)에서 추적, 최소 개수 뒤 ① 이 Milky 를 낮춤
   let basisMilky = null;
   const G = { ns: 2, nw: 1, ds: 1, cell: 1, w0: -0.5, L: 2, closed: false, winS: 5, area: new Float64Array([1, 1]), valid: new Uint8Array([1, 1]) };
-  const io = { basis: async (d) => { basisMilky = d.milky; return { cand: [0, 1, 2], maps: [0, 1, 2].map(() => Float32Array.from([1, 1])), emitted: 1 }; }, milkyRows: async (d, ms) => rowsOf(ms), verify: async () => ({ stats: st(0.9, 0.9), eff: 1 }), progress() {}, cancelled: () => false };
+  const io = { basis: async (d) => { basisMilky = d.milky; return { cand: [0, 1, 2], maps: [0, 1, 2].map(() => Float32Array.from([1, 1])), emitted: 1 }; }, milkyRows: async (d, ms) => rowsOf(ms), verify: async () => ({ stats: st(0.815, 0.9), eff: 1 }), progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true, leds: true }, obs: { targetLen: 0.8, targetWid: 0 }, current: { milky: 3, count: 5, pitch: 0 }, milkyMax: 5, G, line: { length: 2, closed: false }, nMax: 4 }, io);
   ok(basisMilky === 3 && r.best.count === 1 && Math.abs(r.best.milky - 2.75) < 1e-9, `②: 기준 ${basisMilky}(지금 값) 에서 최소 ${r.best.count}개 → ① Milky ${r.best.milky}(필요한 만큼만)`); }
 { // 단계적 압축: 27 → 6 → 2 → 1, 각 단계 광자 수 증가
@@ -234,7 +234,7 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
       skip: (keys) => skip.push(...keys),
       verify: async (d) => ({ stats: { ...st(!ran.length ? 0.6 : ran.includes(stage) ? 0.93 : 0.805, 0.9), relNoise: 0.005 }, eff: 0.6 }),
     });
-    ok(trial.feasible && ran.at(-1) === stage && [...ran, ...skip].join() === 'leds,milky,shape', '목표 여유 확인 후 생략 · 근처는 계속 ' + stage + ' ' + ran.join());
+    ok(trial.feasible && (stage === 'leds' ? ran[0] === 'leds' && !ran.includes('shape') : ran.at(-1) === stage) && [...new Set([...ran, ...skip])].join() === 'leds,milky,shape', '목표 여유 확인 후 생략 · 근처는 계속 ' + stage + ' ' + ran.join());
   }
   {
     let keptOriginal = true, materialRuns = 0;
@@ -342,7 +342,7 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
     const io = { basis: async (d) => { basisD.push(d); return { cand: [0, 1, 2], maps: [0, 1, 2].map(() => Float32Array.from([1, 1])), emitted: 1 }; },
       milkyRows: async (d, ms, o) => { if (!basisD.length && !o?.precise) bases.push(ms[10]); return peakRows(ms, 0.85); },
       evalVariants: async (d, cs) => cs.map((c) => ({ cand: c, ok: true, stats: st(c.finish.R >= 0.9 ? 0.85 : 0.7, 0.9), eff: c.finish.R })),
-      verify: async () => ({ stats: st(0.9, 0.9), eff: 1 }), progress: (s, f, t) => prog.push(`${s}:${t}`), cancelled: () => false };
+      verify: async () => ({ stats: st(0.815, 0.9), eff: 1 }), progress: (s, f, t) => prog.push(`${s}:${t}`), cancelled: () => false };
     const r = await runAutoDesign({ stages, obs, current: { milky: 1, count: 5, pitch: 0, finish: null }, milkyMax: 5, G, line: { length: 2, closed: false }, nMax: 4, finishCands: fins, housingPart: 1 }, io);
     return { r, basisD, bases, prog, ref: r.steps.find((x) => x.stage === 'ledsRef') };
   };
@@ -623,10 +623,10 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   }
 }
 { // 화면 격자 통과 = 통과, 먼 값은 목표 노이즈(1%)까지만 · 점진 결과가 있으면 현재안은 다시 재지 않음
-  const calls = [], cs = { stats: { ...st(0.7, 0.9), relNoise: 0.01 }, eff: 0.5, sharp: true }, io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d, o = {}) => { calls.push(o); return { stats: { ...st(o.screen ? 0.85 : 0.82, 0.9), relNoise: o.noise ?? 0.01 }, eff: 0.5, photons: 1e7 }; }, progress() {}, cancelled: () => false };
+  const calls = [], cs = { stats: { ...st(0.7, 0.9), relNoise: 0.01 }, eff: 0.5, sharp: true }, io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d, o = {}) => { calls.push(o); return { stats: { ...st(o.screen ? 0.818 : 0.82, 0.9), relNoise: o.noise ?? 0.01 }, eff: 0.5, photons: 1e7 }; }, progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs: { ...obs, targetNoise: 0.01 }, current: { milky: 3, count: 5, pitch: 0, shape: null }, milkyMax: 5, screenGrid: true, currentScreen: cs }, io);
   const sc = calls.filter((o) => o.screen);
-  ok(r.feasible && r.verified.stats.Ulen === 0.85 && sc.length === 1 && sc[0].noise === 0.01 && r.current === cs, `통과 ${r.verified.stats.Ulen} · 화면 격자 ${sc.length}회 · 현재안 재사용`); }
+  ok(r.feasible && r.verified.stats.Ulen === 0.818 && sc.length === 1 && sc[0].noise === 0.01 && r.current === cs, `통과 ${r.verified.stats.Ulen} · 화면 격자 ${sc.length}회 · 현재안 재사용`); }
 { // 화면 격자 미달 = 더 많은 LED 를 화면 격자로 확인해 처음 통과한 안 · 끝까지 미달이면 화면 격자 값으로 미달
   const G = { ns: 100, nw: 1, ds: 1, cell: 1, w0: -0.5, L: 100, closed: false, winS: 10, area: new Float64Array(100).fill(1), valid: new Uint8Array(100).fill(1) }, line = { length: 100, closed: false };
   const cand = candidateGrid(line, { sStep: 2 }), maps = cand.map(({ s }) => Float32Array.from({ length: 100 }, (_, i) => Math.exp(-((i + 0.5 - s) ** 2) / 200))), B = { cand, maps, emitted: 1, gaps: [], sMargin: 0 };
@@ -639,13 +639,13 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
 }
 { // 최종 판정 시간(2026-11-12, 3번 묶음 A): LED 재확인이 없으면 저화질 재계산은 짧은 추정(광자 수 정하기용)만 · 화면 격자가 목표 노이즈에 못 닿으면 이어서 더 잼(판정 규칙 그대로)
   const calls = [], io = { milkyRows: async (d, ms) => rowsOf(ms), progress() {}, cancelled: () => false,
-    verify: async (d, o = {}) => { calls.push({ cur: d.milky === 3, ...o, from: o.from ? { screen: !!o.from.screen } : null }); const rn = o.screen ? (o.from?.screen ? o.noise : 0.014) : 0.02; return { stats: { ...st(0.9, 0.9), relNoise: rn }, eff: 0.5, photons: 1e6, screen: !!o.screen }; } };
+    verify: async (d, o = {}) => { calls.push({ cur: d.milky === 3, ...o, from: o.from ? { screen: !!o.from.screen } : null }); const rn = o.screen ? (o.from?.screen ? o.noise : 0.014) : 0.02; return { stats: { ...st(0.818, 0.9), relNoise: rn }, eff: 0.5, photons: 1e6, screen: !!o.screen }; } };
   const r = await runAutoDesign({ stages: { milky: true }, obs: { ...obs, targetNoise: 0.01 }, current: { milky: 3, count: 5, pitch: 0, shape: null }, milkyMax: 5, screenGrid: true }, io);
   const fin = calls.filter((c) => !c.cur), low = fin.filter((c) => !c.screen), scr = fin.filter((c) => c.screen);
   ok(low.length === 1 && low[0].estimate === true && scr.length === 2 && scr[1].from?.screen && scr[1].noise === 0.01 && r.verified.stats.relNoise === 0.01,
     `저화질 = 짧은 추정 ${low.map((c) => c.estimate)} · 화면 격자 ${scr.length}회(못 닿으면 이어서) · 노이즈 ${r.verified.stats.relNoise}`); }
 { // 화면 격자 판정: 목표에서 먼 안은 시간 한도까지만(현재안 40개가 10 분 걸렸음) · 가까운 안은 한도 없음
-  const calls = [], io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d, o = {}) => { if (o.screen) calls.push([d.milky, o.maxMs]); return { stats: { ...st(d.milky === 3 ? 0.45 : 0.85, 0.9), relNoise: o.noise ?? 0.03 }, eff: 0.5, photons: 1e7 }; }, progress() {}, cancelled: () => false };
+  const calls = [], io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d, o = {}) => { if (o.screen) calls.push([d.milky, o.maxMs]); return { stats: { ...st(d.milky === 3 ? 0.45 : 0.818, 0.9), relNoise: o.noise ?? 0.03 }, eff: 0.5, photons: 1e7 }; }, progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 3, count: 5, pitch: 0, shape: null }, milkyMax: 5, screenGrid: true }, io);
   ok(calls.length === 2 && calls.find((c) => c[0] === 3)?.[1] === 60000 && calls.find((c) => c[0] !== 3)?.[1] === undefined && r.feasible, `먼 현재안만 60 초 한도 (${JSON.stringify(calls)})`); }
 { // 형상 후보 표에서 고른 후보(fixedShape) — 지금보다 나빠도 판정 결과로 보여 주고, '변경 없음'도 명시 형상으로 남김(적용된 형상을 되돌릴 수 있게)
@@ -727,7 +727,7 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const U = (m) => 0.5 + 0.12 * m - 0.04;   // 정밀 값이 빠른 검토보다 4%p 낮음 → 최종 2.75 = 79%(목표 근처)
   const io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d) => ({ stats: st(U(d.milky), 0.9), eff: 1 - d.milky / 20 }), progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 1, count: 5, pitch: 0, shape: null }, milkyMax: 5 }, io);
-  ok(r.feasible && Math.abs(r.best.milky - 3.25) < 1e-9 && r.steps.filter((x) => x.stage === 'milkyRecheck').map((x) => x.design.milky).join() === '2.75' && histFromRun(r, { targets: { len: 0.8, wid: 0.6 } }, '12:00', (d) => `Milky ${d.milky}`).length >= 1, `2.75 가 정밀 판정 79% → 조금 올린 ${r.best.milky} 가 최종, 앞 안은 지난 후보(2026-12-15)`);
+  ok(r.feasible && r.best.milky > 2.9 && r.best.milky <= 3.25 && r.steps.filter((x) => x.stage === 'milkyRecheck').some((x) => x.design.milky === 2.75) && histFromRun(r, { targets: { len: 0.8, wid: 0.6 } }, '12:00', (d) => `Milky ${d.milky}`).length >= 1, `2.75 가 정밀 판정 79% → 조금 올린 ${r.best.milky} 가 최종, 앞 안은 지난 후보(2026-12-15)`);
   const far = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d) => ({ stats: st(0.5, 0.9), eff: 1 }), progress() {}, cancelled: () => false };
   const r2 = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 1, count: 5, pitch: 0, shape: null }, milkyMax: 5 }, far);
   ok(!r2.steps.some((x) => x.stage === 'milkyRecheck'), '목표에서 먼 미달(3%p 넘게)은 재확인 안 함');
@@ -799,8 +799,8 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const calls = [];
   const io = { milkyRows: async (d, ms, o = {}) => { calls.push({ m: ms[10], precise: !!o.precise }); return rowsOf(ms); }, verify: async (d) => ({ stats: st(0.5 + 0.12 * d.milky, 0.9), eff: 0.5 }), progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 1, count: 5, pitch: 0, shape: null }, milkyMax: 10 }, io);
-  ok(Math.max(...calls.map((c) => c.m)) <= 2.5 + 1e-9 && Math.min(...calls.slice(-2).map((c) => c.m)) >= 2.5 - 1e-9 && calls.at(-1).precise, `통과 창(2.5)에서 멈춤 — 아래로 다시 안 찾음: ${calls.map((c) => `${c.m}${c.precise ? 'p' : ''}`).join(',')}`);
-  ok(Math.abs(r.best.milky - 2.75) < 1e-9 && r.feasible, `통과 행 중 여유 최대(★) = ${r.best.milky}`);
+  ok(calls.slice(0, 4).map((c) => `${c.m}${c.precise ? 'p' : ''}`).join() === '0.5,1.5,2.5,2.5p', `통과 창(2.5)에서 멈춤 — 탐색은 아래로 다시 안 찾음: ${calls.map((c) => `${c.m}${c.precise ? 'p' : ''}`).join(',')}`);
+  ok(r.best.milky >= 2.58 && r.best.milky <= 2.75 && r.feasible, `정밀 판정 뒤 목표 + 1~2%p 까지 낮춤 = ${r.best.milky}`);
 }
 { // 폭 위치는 빛이 없는(어두운) 쪽으로만(2026-11-25 사용자) — 지도 폭 칸의 왼쪽(−w)·오른쪽(+w) 평균을 비교
   const mk = (l, r, nw = 4, ns = 3) => ({ profile: new Float64Array(ns).fill(1), map: Float64Array.from({ length: ns * nw }, (_, k) => (k % nw < nw / 2 ? l : r)) });
@@ -935,6 +935,6 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
       evalShapes: async (d,cs) => cs.map(cand=>({ok:true,cand,stats:st(.9,cand.kW?.length ? .9 : .55),eff:.3})),
       verify: async d => ({stats:st(P(d.milky),.95),eff:.35}) });
     const first = r.steps.find((x) => x.stage === 'milkyRecheck')?.design.milky;
-    ok(r.feasible && r.best.shape?.kW && first > 6 && r.best.milky >= 4.3 && r.best.milky <= 4.6, `링: 통과 뒤 Milky ${first} → ${r.best.milky}`); }
+    ok(r.feasible && r.best.shape?.kW && first > 6 && r.best.milky >= 3.66 && r.best.milky <= 4, `링: 통과 뒤 Milky ${first} → ${r.best.milky}`); }
 }
 done();

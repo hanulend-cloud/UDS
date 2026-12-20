@@ -1257,7 +1257,7 @@ select[data-r="pal"], select[data-big-pal] { margin-left: 8px; }   /* 색 표 �
 .rs-ba > .rs-h { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; color: inherit; }
 .rs-ba > .rs-h button { font-size: 12px; padding: 2px 8px; }
 .rs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
-.rs-side { min-width: 0; padding: 8px 10px; border: 1px solid var(--m3-line); border-radius: 7px; }
+.rs-side { display: flex; flex-direction: column; min-width: 0; padding: 8px 10px; border: 1px solid var(--m3-line); border-radius: 7px; }
 .rs-side[data-side="after"] { border-color: var(--m3-acc); background: color-mix(in srgb,var(--m3-acc) 5%,transparent); }
 .rs-side-title { font-size: 12px; margin-bottom: 6px; }
 .rs-side-title b { font-size: 15px; margin-right: 4px; }
@@ -1303,7 +1303,10 @@ select[data-r="pal"], select[data-big-pal] { margin-left: 8px; }   /* 색 표 �
 .rs-more > summary::after { content: ' ▾'; }
 .rs-more[open] > summary::after { content: ' ▴'; }
 .rs-more-in { position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--m3-bg, #fff); border: 1px solid var(--m3-line, #d0d5dd); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.15); white-space: nowrap; }
-.rs-btn [data-ad="apply"] { background: var(--m3-acc); color: #fff; border-color: var(--m3-acc); font-weight: 600; padding-inline: 16px; }
+.rs-act { margin-top: auto; padding-top: 8px; }
+.rs-act button { width: 100%; padding-block: 6px; }
+.rs-ba > .rs-btn { margin: 4px 0; }
+.rs-btn [data-ad="apply"], .rs-act [data-ad="apply"] { background: var(--m3-acc); color: #fff; border-color: var(--m3-acc); font-weight: 600; padding-inline: 16px; }
 .rs-more { border-top: 1px solid var(--m3-line); padding-top: 4px; }
 .rs-link { border: 0; background: none; padding: 4px 0; color: var(--m3-mut); cursor: pointer; font-size: 12px; }
 .rs-link::before { content: '▸ '; } .m3-mon.show-chart .rs-link::before { content: '▾ '; }
@@ -2166,3 +2169,8 @@ html :is(button, [role=tab], [role=menuitem]):active:not(:disabled, [aria-disabl
 .press-flash { position: fixed; z-index: 2147483000; box-sizing: border-box; pointer-events: none; border: 2px solid #2f80ff; background: rgba(47, 128, 255, .22); animation: press-flash .42s ease-out forwards; }
 @keyframes press-flash { 0%, 35% { opacity: 1; box-shadow: 0 0 0 0 rgba(47, 128, 255, .55); } 100% { opacity: 0; box-shadow: 0 0 0 7px rgba(47, 128, 255, 0); } }
 @media (prefers-reduced-motion: reduce) { html :is(button, [role=tab], [role=menuitem]):active { scale: none !important; } .press-flash { animation: none; } }
+
+/* 밝기(휘도·효율)는 선택 항목(2026-12-20 사용자) — ③ 목표 설정의 [밝기도 확인]을 켰을 때만. 꺼졌을 때만 보이는 글 = .lum-off */
+html:not([data-lum="on"]) :is(.lum-only, .om-ue, .m3-sum-c) { display: none !important; }
+html[data-lum="on"] .lum-off { display: none !important; }
+.m3-lumon { display: flex; align-items: center; gap: 6px; margin-top: 6px; cursor: pointer; }

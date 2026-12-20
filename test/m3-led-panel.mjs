@@ -57,12 +57,14 @@ const commonLight = m => {
   return html;
 };
 { const basic = ledPanelHtml(man, ui());
+  ok(!/data-lp-spec="fluxLm"/.test(commonLight(man)) && /밝기도 확인/.test(commonLight(man)), '밝기 확인 꺼짐 = 밝기 칸 대신 안내(2026-12-20)');
+  man.observe = { ...man.observe, targetLumOn: true };
   let h = commonLight(man);
   ok(h.includes('data-lp-tab="basic"') && !h.includes('◀') && !h.includes('하나씩'), '탭 · ◀ ▶ 없음');
   ok(/data-lp-beam="120" aria-pressed="true"/.test(h) && /data-lp-beam="90" aria-pressed="false"/.test(h) && /data-lp-beam="60" aria-pressed="false"/.test(h), '120 = 넓게 눌림');
   ok(h.includes('넓게 120°') && h.includes('data-m3-sec="ledmodel"') && h.includes('가우시안'), '광원 밝기·배광에서 모델은 접어 둠');
   ok(basic.includes('data-lp-spec="sizeX"') && basic.includes('data-lp-spec="sizeY"') && basic.includes('data-lp-light') && !/data-lp-mauto|m3-ledlist|data-lp-beam|data-lp-unit/.test(basic), 'LED 기본은 발광면·거리와 광원 설정 바로가기');
-  ok(/data-lp-spec="fluxLm"/.test(h) && h.includes('lm/개') && h.includes('0 = 1 lm 가정') && h.indexOf('data-lp-spec="fluxLm"') < h.indexOf('data-lp-beam='), '광원 공통 밝기와 단위가 지향각 위에 표시됨');
+  ok(/data-lp-spec="fluxLm"/.test(h) && h.includes('lm/개') && h.includes('사양서의 LED 밝기') && h.indexOf('data-lp-spec="fluxLm"') < h.indexOf('data-lp-beam='), '광원 공통 밝기와 단위가 지향각 위에 표시됨');
   setLpTab('leds', 'detail'); h = ledPanelHtml(man, ui());
   ok(!/data-lp-spec="fluxLm"/.test(h), '상세 탭엔 밝기 없음(중복 없음)');
   ok(/value="6.3" data-lp-dist/.test(basic) && !/data-lp-dist[^>]*disabled/.test(basic), '커버까지 거리 — LED 를 안 골라도 보임');
@@ -146,7 +148,7 @@ const commonLight = m => {
   const m1 = { ...man, light: { ...man.light, spec: { ...man.light.spec, lumUnit: 'cd', intensityCd: 2, fluxLm: 2 * Math.PI } } }, h = commonLight(m1);
   ok(/data-lp-unit/.test(h) && /<option value="cd" selected>/.test(h) && /value="2" data-lp-spec="fluxLm"/.test(h) && /≈ 6\.28 lm/.test(h), '상세 탭: 단위 고르기 · cd 값 · 환산 광속 표시');
   const h2 = commonLight(man);
-  ok(/<option value="mcd" selected>/.test(h2) && h2.includes('0 = 1 lm 가정'), '기본 = mcd · 빈칸 1 lm 가정');
+  ok(/<option value="mcd" selected>/.test(h2) && h2.includes('사양서의 LED 밝기'), '기본 = mcd · 빈칸 = 입력 안내');
   const { migrateMech3d } = await import('../src/engine/mech3d/defs.js');
   const a = migrateMech3d({ light: { ...defaultLight(), spec: { model: 'lambertian', beam: 120, fluxLm: 5 } } }), b = migrateMech3d({ light: { ...defaultLight(), spec: { model: 'lambertian', beam: 120, fluxLm: 1, lumUnit: 'cd', intensityCd: 3 } } });
   ok(a.light.spec.lumUnit === 'lm' && a.light.spec.fluxLm === 5 && Math.abs(b.light.spec.fluxLm - 3 * Math.PI) < 1e-3, '예전 저장 = lm 그대로 · cd 저장은 cd 로 광속 맞춤');

@@ -332,7 +332,7 @@ export function itemTableHtml(t, tl, tw, maxShow = 5, k = '', only = null) {   /
     const sorted = [...g].sort((a, b) => scoreOf(b, tl, tw) - scoreOf(a, tl, tw)), shown = sorted.slice(0, maxShow), more = sorted.length - shown.length;
     const out = shown.map((e, j) => {
       const star = e === best, sp = splitLabel(e.label), nm = sp ? `<td>${esc(sp[0])}</td><td>${esc(sp[1])}</td>` : `<td colspan="2">${esc(e.label)}</td>`;
-      return `<tr class="fb-tr${j === 0 ? ' fb-tr-top fb-tr-g' : ''}${star ? ' fb-tr-best' : ''}"${k && star ? ` data-ev="${k}"` : ''}>${j === 0 ? `<td class="fb-n" rowspan="${shown.length + (more > 0 ? 1 : 0)}">${n + 1}</td>` : ''}${nm.replace('<td', `<td title="${esc(e.label)}"`)}<td class="fb-v">${star ? `${k ? bdg(k) : ''}★ ` : ''}${val(e, e.Ulen, tl)}</td><td class="fb-v">${val(e, e.Uwid, tw)}</td>${hasEff ? `<td class="fb-v">${Number.isFinite(e.eff) ? `${(e.eff * 100).toFixed(1)}%` : '–'}</td>` : ''}</tr>`;
+      return `<tr class="fb-tr${j === 0 ? ' fb-tr-top fb-tr-g' : ''}${star ? ' fb-tr-best' : ''}"${k && star ? ` data-ev="${k}"` : ''}>${j === 0 ? `<td class="fb-n" rowspan="${shown.length + (more > 0 ? 1 : 0)}">${n + 1}</td>` : ''}${nm.replace('<td', `<td title="${esc(e.label)}"`)}<td class="fb-v">${star ? `${k ? bdg(k) : ''}★ ` : ''}${val(e, e.Ulen, tl)}</td><td class="fb-v">${val(e, e.Uwid, tw)}</td>${hasEff ? `<td class="fb-v lum-only">${Number.isFinite(e.eff) ? `${(e.eff * 100).toFixed(1)}%` : '–'}</td>` : ''}</tr>`;
     });
     const base = g.find((e) => e.base)?.base ?? null;
     if (!only && base && base !== prevBase) out.unshift(`<tr class="fb-base"><td colspan="${nCol}" class="mut">기준: ${esc(base)}</td></tr>`);
@@ -340,7 +340,7 @@ export function itemTableHtml(t, tl, tw, maxShow = 5, k = '', only = null) {   /
     if (more > 0) out.push(`<tr class="fb-more-r"><td colspan="${nCol - 1}" class="mut">외 ${more}개(더 낮음)</td></tr>`);
     return out;
   });
-  return `<table class="fb-tbl"><tr><th>#</th><th>항목</th><th>치수</th><th>길이</th><th>폭</th>${hasEff ? '<th>효율</th>' : ''}</tr>${rows.join('')}</table>`;
+  return `<table class="fb-tbl"><tr><th>#</th><th>항목</th><th>치수</th><th>길이</th><th>폭</th>${hasEff ? '<th class="lum-only">효율</th>' : ''}</tr>${rows.join('')}</table>`;
 }
 // 의미 있는 후보만(순수, 2026-12-15 사용자) — 묶음 최고 중 그때까지의 최고보다 1%p 이상 좋아진 것과 단계 최고(★). ★ 과 1%p 안쪽 차이인 바로 앞 줄은 뺌
 export function keyEvals(t, tl, tw, min = 0.01) {
@@ -374,10 +374,10 @@ export function histTableHtml(list, tl, tw, busy, { pick = 'h', max = 0 } = {}) 
   const QN = { likely: '유력', maybe: '가능성 있음', ref: '참고용' }, qg = (e) => chanceGrade(e.chance, e.se ?? 0);
   const qTag = (e) => (e.quick ? ` <span class="om-q om-q-${qg(e)}" title="빠른 검토 값${e.se > 0 ? ` · 오차 ±${(e.se * 100).toFixed(1)}%p` : ''}${qg(e) === 'ref' ? ' — 오차가 커서(±2.5%p 초과) 참고용' : ''} — 적용한 뒤 계산하면 정밀 값이 나옴">${QN[qg(e)] ?? ''} ${fmtChance(e.chance)}${e.se > 0 ? ` · ±${(e.se * 100).toFixed(1)}%p` : ''}</span>` : '');
   const rows = list.map((e, i) => ({ e, i })).sort((a, b) => mg(b.e) - mg(a.e) || sum(b.e) - sum(a.e) || (b.e.eff || 0) - (a.e.eff || 0)).slice(0, max > 0 ? max : undefined).map(({ e, i }, n) =>
-    `<tr${e.applied ? ' class="om-h-on"' : ''}><td>${n + 1}</td><td class="om-mx-l" title="${esc(e.label)}">${esc(e.label)}${e.kind === 'final' ? '' : ' <span class="mut">(대안)</span>'}${qTag(e)}</td><td>${cell(e.Ulen, tl, e.quick)}</td><td>${cell(e.Uwid, tw, e.quick)}</td><td>${Number.isFinite(e.eff) ? `${(e.eff * 100).toFixed(1)}%` : '–'}</td><td class="mut">${esc(e.at ?? '')}</td>`
+    `<tr${e.applied ? ' class="om-h-on"' : ''}><td>${n + 1}</td><td class="om-mx-l" title="${esc(e.label)}">${esc(e.label)}${e.kind === 'final' ? '' : ' <span class="mut">(대안)</span>'}${qTag(e)}</td><td>${cell(e.Ulen, tl, e.quick)}</td><td>${cell(e.Uwid, tw, e.quick)}</td><td class="lum-only">${Number.isFinite(e.eff) ? `${(e.eff * 100).toFixed(1)}%` : '–'}</td><td class="mut">${esc(e.at ?? '')}</td>`
     + `<td><button type="button" ${pick === 'ad' ? `data-ad="hpick" data-v="${i}"` : `data-hpick="${i}"`}${busy ? ' disabled title="최적화가 끝난 뒤 고르세요"' : e.applied ? ' disabled title="지금 설계에 적용된 안"' : ''}>${e.applied ? '적용됨' : '적용'}</button></td></tr>`);
-  if (pick === 'ad') return `<div class="om-hist-sc rs-histt"><table class="om-mx-t"><colgroup><col style="width:26px"><col><col style="width:58px"><col style="width:58px"><col style="width:52px"><col style="width:48px"><col style="width:58px"></colgroup><tr><th>#</th><th>사양</th><th>길이</th><th>폭</th><th>효율</th><th>시각</th><th></th></tr>${rows.join('')}</table></div>`;   // 결과 화면 안(머리는 결과 화면이 씀)
-  return `<div class="om-mx om-hist"><div class="om-lh" title="값 = 정밀 재계산(≈ = 빠른 검토 값) · 원하는 사양을 골라 [적용]"><b>지난 후보</b> <span class="mut">균일도 순 · ${list.length}개</span></div><div class="om-hist-sc"><table class="om-mx-t"><tr><th>#</th><th>사양</th><th>길이</th><th>폭</th><th>효율</th><th>시각</th><th></th></tr>${rows.join('')}</table></div></div>`;
+  if (pick === 'ad') return `<div class="om-hist-sc rs-histt"><table class="om-mx-t"><colgroup><col style="width:26px"><col><col style="width:58px"><col style="width:58px"><col class="lum-only" style="width:52px"><col style="width:48px"><col style="width:58px"></colgroup><tr><th>#</th><th>사양</th><th>길이</th><th>폭</th><th class="lum-only">효율</th><th>시각</th><th></th></tr>${rows.join('')}</table></div>`;   // 결과 화면 안(머리는 결과 화면이 씀)
+  return `<div class="om-mx om-hist"><div class="om-lh" title="값 = 정밀 재계산(≈ = 빠른 검토 값) · 원하는 사양을 골라 [적용]"><b>지난 후보</b> <span class="mut">균일도 순 · ${list.length}개</span></div><div class="om-hist-sc"><table class="om-mx-t"><tr><th>#</th><th>사양</th><th>길이</th><th>폭</th><th class="lum-only">효율</th><th>시각</th><th></th></tr>${rows.join('')}</table></div></div>`;
 }
 // 후보의 점수(목표 대비 여유 — 둘 다 있으면 작은 쪽)
 const scoreOf = (e, tl, tw) => (e.ok === false || !Number.isFinite(e.Ulen) ? -Infinity : Math.min(e.Ulen - tl, Number.isFinite(e.Uwid) && Number.isFinite(tw) ? e.Uwid - tw : Infinity));

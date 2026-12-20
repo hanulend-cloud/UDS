@@ -20,6 +20,12 @@ export function defaultObserve() {
 export function defaultChecks() {
   return { minWall: 0.8, minReach: 0.5, maxLeak: 0.2 };
 }
+// [밝기도 확인] 켜기·끄기 — 끄면 휘도 목표는 보관만(최적화·판정에 안 씀), 다시 켜면 돌아옴. LED 광속 입력은 그대로 둠
+export function setLumOn(m, on) {
+  const O = m.observe; O.targetLumOn = !!on;
+  if (on) { O.targetLum ??= O.targetLumKeep ?? null; delete O.targetLumKeep; }
+  else if (O.targetLum != null) { O.targetLumKeep = O.targetLum; O.targetLum = null; }
+}
 export function migrateMech3d(m) {
   if (!m) return m;
   m.light ??= defaultLight();
@@ -32,6 +38,8 @@ export function migrateMech3d(m) {
   m.light.spec.fluxLm = Number.isFinite(f) && f > 0 ? f : 0;
   normLedBright(m.light.spec);   // 밝기 단위 lm | cd(2026-11-26) — cd 면 지향각으로 광속 맞춤
   m.observe.targetLum ??= null;
+  // 밝기(휘도·효율)는 선택 항목(2026-12-20 사용자) — 기본 꺼짐, 광속이나 휘도 목표가 저장된 예전 파일은 켜진 채로
+  m.observe.targetLumOn ??= m.light.spec.fluxLm > 0 || m.observe.targetLum > 0;
   if (!['', 'box3', 'tri3'].includes(m.observe.smooth)) m.observe.smooth = 'tri3';   // 결과 평활(2026-12-08, LightTools 비교용) — 기본 3칸 1:2:1(사용자: LT 와 가장 비슷) · 예전 파일·잘못된 값 = 1:2:1 · 직접 끈 값('')은 그대로
   // 투명 소재 예전 기본값(2 mm 100%) → 그 소재 값(2026-11-05, 사용자 요청). 입력한 값·측정 항목은 그대로
   if (m.clearRev !== 1) { for (const p of m.parts ?? []) { const q = p.material; if (q?.kind === 'clear' && q.T === 1 && q.tRef === 2 && q.matId == null && !Number.isFinite(q.n)) q.T = (CLEAR_BASE.find((e) => e.id === q.resin) ?? CLEAR_BASE[0]).T; } m.clearRev = 1; }

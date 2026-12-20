@@ -70,7 +70,7 @@ import { sectionPair, heightsFor, deformPart, refinedFor, minThickness, pathFrom
 import { interferenceKeys, newInterference, travelDistance } from '../../engine/mech3d/clearance.js';
 import { pacer } from '../../engine/mech3d/yield.js';
 import { scaleMoveMesh, isIdentityXform } from '../../engine/mech3d/xform.js';
-import { defaultChecks } from '../../engine/mech3d/defs.js';
+import { defaultChecks, setLumOn } from '../../engine/mech3d/defs.js';
 import { validAdjust } from '../../engine/mech3d/led-adjust.js';
 import { beamSpec, syncFlux, setLedBright, setLedUnit, ledOfHit, ledClashItems, dropStaleAdjust, setLedAdjust, pcbNodeOfHit } from './led-select.js';
 import { keepStepSource } from '../step-sources.js';
@@ -864,7 +864,7 @@ function factorNow() {
     housing: (() => { const hp = sel.housingPart; if (!(hp >= 0) || !M.parts[hp]) return '–'; const f = M.parts[hp].finish; return `${M.parts[hp].name} · ${f ? finishText({ ...f, ...(M.parts[hp].coating ? { coating: M.parts[hp].coating } : {}) }, reflCat()) : '–'}`; })(),
     on: { milky: on('milky'), position: on('leds') || on('height') || on('position'), shape: on('shape'), housing: on('housing') }, Ulen: stt?.Ulen, Uwid: stt?.Uwid, eff: A.prog?.snapshot()?.photometry?.eff, tgLen: M.observe.targetLen, tgWid: M.observe.targetWid, locked: st.locked ?? {} };
 }
-const withChecks = (r) => (r ? { ...r, targetLum: A.store.mspec.observe.targetLum ?? null, matPending: A.store.mspec.parts.filter((p) => p.matAuto).length } : null);   // 항목별 판정에 쓰는 지금 값
+const withChecks = (r) => (r ? { ...r, targetLum: A.store.mspec.observe.targetLum ?? null, lumOn: !!A.store.mspec.observe.targetLumOn, matPending: A.store.mspec.parts.filter((p) => p.matAuto).length } : null);   // 항목별 판정에 쓰는 지금 값
 // 양끝에서 축 방향으로 쏘는 도광 바는 길이 전체에 LED를 재배치하지 않는 것이 기본.
 // 사용자가 LED 변경을 직접 선택하면 일반 배치 탐색과 간섭 검사를 진행한다.
 function endFed(M, line) {
@@ -2342,6 +2342,9 @@ function propHandlers() {
     onObsDir: (v) => st.update('observe', (m) => { m.observe.dir = v ? (() => { const l = Math.hypot(...v); return v.map((x) => x / l); })() : null; }),
     onRetryLine: () => { A.lineKey = ''; refreshLine(); },
     onTarget: (key, v) => st.update('target', (m) => { m.observe[key] = v; }),
+    onLumOn: (on) => st.update('target', (m) => setLumOn(m, on)),   // [밝기도 확인] — 휘도·효율 보이기
+    onLedBright: (v) => st.update('target', (m) => { setLedBright(m.light.spec, v); }),
+    onLedUnit: (u) => st.update('target', (m) => { setLedUnit(m.light.spec, u); }),
     onCheckParam: (key, v) => st.update('target', (m) => { m.checks[key] = v; }),
     // 반사 소재표 — id = null → 기본값으로(저장 삭제). 계산에는 영향 없음(기구 최적화 ④ 후보·부품 편집기 상한만)
     // 반사 소재 DB 칸 고침(spec P4 §2.3e) — 사용자 항목은 그대로, 공용 항목은 사용자 사본 "… (수정)" 을 만들어 고침. 부품 반사율은 그대로(다음 편집부터 새 상한)
@@ -2646,6 +2649,7 @@ function renderMaterialReview(store) {
 
 function renderAll(tag = 'all') {
   const st = A.store, M = st.mspec, S = st.session;
+  document.documentElement.dataset.lum = M.observe.targetLumOn ? 'on' : 'off';   // 휘도·효율 표시(styles.css .lum-only · .lum-off)
   const LS = ledsNow();
   if (A.ledTotal > 0 && LS.list.length > 0 && A.ledTotal !== LS.list.length && S.hiddenLeds?.length) S.hiddenLeds = [];   // 개수가 바뀌면(최적화 적용 등) 번호가 달라짐. 라인·LED 를 읽는 중(0개)은 판단 안 함 — 저장된 숨김이 새로고침 때 지워지지 않게
   if (LS.list.length > 0) A.ledTotal = LS.list.length;
@@ -2728,7 +2732,7 @@ function renderAll(tag = 'all') {
   renderAuto();
 }
 // LED 광속 입력 칸으로 — 결과의 '미확인' 휘도 · 하단 안내
-const goFlux = () => { setLpTab('light', 'detail'); A.store.update('session', (_, x) => { x.node = 'light'; x.multi = []; x.sel = null; x.ledSel = null; x.pick = null; }); setTimeout(() => { const f = document.querySelector('#m3-props [data-lp-spec="fluxLm"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); f.select?.(); } }, 60); };
+const goFlux = () => { setLpTab('obs', 'basic'); A.store.update('session', (_, x) => { x.node = 'obs'; x.multi = []; x.sel = null; x.ledSel = null; x.pick = null; }); setTimeout(() => { const f = document.querySelector('#m3-props [data-lp-spec="fluxLm"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); f.select?.(); } }, 60); };
 // 하단 안내(2026-12-15 사용자) — 지금 하는 일 · 다음 할 일. 화면·계산·최적화가 바뀔 때마다
 function renderGuide() {
   if (!A) return;

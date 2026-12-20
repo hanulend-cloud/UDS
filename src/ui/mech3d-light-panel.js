@@ -126,8 +126,8 @@ const ledSizeRow = (L) => {
 function lightSettingsHtml(m, ui) {
   const L = m.light, pre = beamPreset(L.spec);
   const seg = BEAM_PRESETS.map(([a, t]) => `<button type="button" data-lp-beam="${a}" aria-pressed="${pre === a ? 'true' : 'false'}">${t} ${a}°</button>`).join('');
-  return `<div class="m3-card"><div class="m3-sub">LED 한 개당 밝기</div>
-      ${ledBrightRow(L.spec, ui, m, '밝기')}</div>
+  return `${m.observe?.targetLumOn ? `<div class="m3-card"><div class="m3-sub">LED 한 개당 밝기</div>
+      ${ledBrightRow(L.spec, ui, m, '밝기')}</div>` : '<div class="m3-row mut" title="균일도는 밝기와 상관없이 계산됨">밝기 입력 = ③ 목표 설정의 [밝기도 확인]</div>'}
     <div class="m3-card"><div class="m3-sub">지향각 <span class="mut">모든 LED</span></div>
       <div class="m3-seg m3-seg3" role="group" aria-label="지향각">${seg}</div>
       <label class="prop-field"><span title="120°는 램버시안, 그 외 각도는 가우시안으로 설정합니다">직접 입력</span><input type="number" min="10" max="180" step="5" data-lp-beamc value="${pre === 'custom' ? L.spec.beam : ''}" aria-label="지향각 °"><span>°</span></label>
@@ -296,7 +296,7 @@ function ledBrightRow(spec, ui, m, label) {
 // LED 광속 옆 예상 휘도(2026-11-11) — 입력한 lm 과 지금 설계의 광 효율로(계산 다시 안 함). 목표가 있으면 비교
 export function ledLumHtml(spec, ph, targetLum) {
   const f = spec?.fluxLm ?? 0;
-  if (!(f > 0)) return '<span class="mut" title="휘도는 광속에 비례 — 1 lm 가정 휘도 × 실제 광속 = 실제 휘도. 데이터시트 광속(lm)을 넣으면 정확한 휘도와 밝기 목표 판정">0 = 1 lm 가정 · 휘도 판정 안 함</span>';
+  if (!(f > 0)) return '<span class="mut" title="휘도는 LED 광속에 비례 — 광속을 넣어야 휘도와 밝기 목표를 판정할 수 있음">사양서의 LED 밝기를 넣으면 휘도가 나옴</span>';
   const v = lumFor(ph, f);
   if (v == null) return '<span class="mut">예상 휘도 — 시뮬레이션 계산 뒤 표시</span>';
   const li = Math.floor(v + 1e-9), ti = targetLum > 0 ? Math.floor(targetLum + 1e-9) : null;
@@ -365,8 +365,10 @@ export function renderObserveProps(el, m, ui, h) {
         <tr><th>길이</th><td><input type="number" min="0" max="100" step="1" value="${+(O.targetLen * 100).toFixed(1)}" data-lp-tgt="targetLen" data-lp-pct aria-label="길이 균일도 목표 %">%</td><td data-lp-now="len">${pass(R?.Ulen, O.targetLen, R?.seLen)}${verdict(R?.Ulen, O.targetLen, R?.seLen)}</td></tr>
         <tr><th>폭</th><td><input type="number" min="0" max="100" step="1" value="${+(O.targetWid * 100).toFixed(1)}" data-lp-tgt="targetWid" data-lp-pct aria-label="폭 균일도 목표 %">%</td><td data-lp-now="wid">${pass(R?.Uwid, O.targetWid, R?.seWid)}${verdict(R?.Uwid, O.targetWid, R?.seWid)}</td></tr>
         </table>
+      <label class="m3-lumon" title="평균 휘도와 광 효율을 상단·2D·최적화 화면에 함께 표시. 끄면 균일도만 보고 휘도 목표는 쓰지 않음"><input type="checkbox" data-lp-lumon${O.targetLumOn ? ' checked' : ''}> 밝기도 확인 <span class="mut">(선택)</span></label>
+      ${O.targetLumOn ? `${m.light?.spec ? ledBrightRow(m.light.spec, ui, m, 'LED 밝기') : ''}
       <label class="prop-field obs-lum" title="선택 사항 · LED 광속 입력 시 밝기를 판정합니다"><span>휘도 목표</span><input type="number" min="0" step="10" value="${O.targetLum ?? ''}" placeholder="선택" data-lp-tgt="targetLum" data-lp-auto aria-label="평균 휘도 목표 cd/m²"><span>cd/m²</span></label>
-      <div class="m3-row" data-lp-now="need">${obsNeedHtml(O, ui.photometry ?? null)}</div></div>`;
+      <div class="m3-row" data-lp-now="need">${obsNeedHtml(O, ui.photometry ?? null)}</div>` : ''}</div>`;
   const detail = obsDetailHtml(O, C, ui);
   const dSum = [O.dir ? '방향 지정' : '', O.cone !== 30 ? `원뿔 ±${O.cone}°` : '', O.dist > 0 ? `거리 ${O.dist} mm` : ''].filter(Boolean).join(' · ');
   el.innerHTML = `<div class="m3-h">속성 · 관측면</div>${tabsHtml('obs', dSum)}<div class="m3-edit m3-observe" role="tabpanel">${tab === 'basic' ? basic : detail}</div>`;
@@ -377,6 +379,9 @@ export function renderObserveProps(el, m, ui, h) {
   on(el, '[data-lp-obs]', 'change', (x) => { const v = readNum(x); if (v != null || 'lpAuto' in x.dataset) h.onObs(x.dataset.lpObs, v); });   // 자동 칸은 빈칸 = null
   const val = (x) => { const v = readNum(x); return v == null ? null : 'lpPct' in x.dataset ? v / 100 : v; };
   on(el, '[data-lp-tgt]', 'change', (x) => { const v = val(x); if (v != null || 'lpAuto' in x.dataset) h.onTarget?.(x.dataset.lpTgt, v); });   // 밝기 목표는 빈칸 = 없음
+  on(el, '[data-lp-lumon]', 'change', (x) => h.onLumOn?.(x.checked));
+  on(el, '[data-lp-spec="fluxLm"]', 'change', (x) => h.onLedBright?.(readNum(x) ?? 0));
+  on(el, '[data-lp-unit]', 'change', (x) => h.onLedUnit?.(x.value));
   on(el, '[data-lp-chk]', 'change', (x) => { const v = val(x); if (v != null) h.onCheckParam?.(x.dataset.lpChk, v); });
   on(el, '[data-lp-clear]', 'click', () => h.onClearObs());
   on(el, '[data-lp-dir]', 'change', () => {

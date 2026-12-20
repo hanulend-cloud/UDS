@@ -47,6 +47,14 @@ export function partOpacity({ kind, op0 = 1, xray = false, ghost = false, dim = 
   return op;
 }
 
+// 전후 비교 화면의 모습(2026-12-20 사용자) — mark = 바뀐 부품만 또렷(나머지 10%), solid·xray = 주 3D 의 일반·투시 보기와 같음, lines = 면 없음(0).
+// on = 바뀐 부품, value = 모양은 그대로이고 값(Milky)만 바뀜
+export function compareOpacity({ look = 'mark', kind, op0 = 1, on = false, value = false }) {
+  if (look === 'lines') return 0;
+  if (look === 'solid' || look === 'xray') return partOpacity({ kind, op0, xray: look === 'xray', picked: on });
+  return kind === 'led' ? 1 : !on ? 0.1 : value ? Math.max(0.5, op0) : 1;
+}
+
 // 선 보기 색(2026-11-08) — 투명 = 파랑, 반투명(Milky·백색 투과) = 빨강, 불투명 = 남색, PCB = 짙은 초록.
 // 면 처리는 살짝 물들임: 경면 = 주황, 백색 = 노랑, 흑색 = 초록(광택·없음 = 그대로)
 const LINE_TINT = { metal: 0xf08a24, whiteDiffuse: 0xe6c619, black: 0x2fa84a };

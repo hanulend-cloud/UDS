@@ -53,6 +53,22 @@ const M = (o = {}) => ({ parts: [{ name: '하우징', material: { kind: 'opaque'
   const r = { feasible: true, cur: { Ulen: 0.5, Uwid: 0.9, milky: 2 }, best: { Ulen: 0.82, Uwid: 0.9, milky: 3 }, targets: { len: 0.8, wid: 0.8 } };
   ok(/data-ad="cmp3d"[^>]*>3D로 전후 비교</.test(resultViewHtml(r)) && /data-ad="cmp3d"/.test(resultViewHtml(r, { viewOnly: true })) && !/data-ad="cmp3d"/.test(resultViewHtml({ ...r, unchanged: true })), '결과 화면에 [3D로 전후 비교] — 현재안 유지면 없음');
   ok(/data-ad="cmp3d"/.test(resultViewHtml(null, { applied: { ...r, ctx: {}, design: {} } })) && !/data-ad="cmp3d"/.test(resultViewHtml(null, { applied: r })), '적용한 뒤에도 비교 가능(비교할 자료가 있을 때)');
+  const ap = resultViewHtml(null, { applied: { ...r, ctx: {}, design: {} } });   // 2026-12-20 사용자: 적용 뒤에도 위쪽 2D 전후 결과 옆에서(예전엔 맨 아래 [되돌리기] 옆)
+  ok((ap.match(/data-ad="cmp3d"/g) ?? []).length === 1 && /2D 광량 분포(?:(?!rs-grid).)*data-ad="cmp3d"/s.test(ap) && /2D 광량 분포(?:(?!rs-grid).)*data-ad="cmp3d"/s.test(resultViewHtml(r)), '[3D로 전후 비교] 는 적용 전·후 모두 2D 전후 결과 제목 줄에 한 개');
+  const card = (h, side) => h.match(new RegExp(`<section class="rs-side" data-side="${side}".*?</section>`, 's'))?.[0] ?? '', n = (h, k) => h.split(`data-ad="${k}"`).length - 1;   // 2026-12-20 사용자: 이전 카드 = 이전 설계로 · 이후 카드 = 이후 설계로
+  const h1 = resultViewHtml(r), h2 = resultViewHtml(null, { applied: r }), h3 = resultViewHtml({ ...r, unchanged: true }), h4 = resultViewHtml(r, { viewOnly: true });
+  ok(n(card(h1, 'before'), 'cancel') === 1 && n(card(h1, 'after'), 'apply') === 1 && n(h1, 'cancel') === 1 && n(h1, 'apply') === 1, '이전 카드 [적용 안 함] · 이후 카드 [적용], 한 개씩');
+  ok(n(card(h2, 'before'), 'revert') === 1 && n(h2, 'revert') === 1 && !n(h2, 'apply') && !n(h2, 'cancel'), '적용한 뒤 이전 카드 [되돌리기]');
+  ok(n(h3, 'cancel') === 1 && !n(h3, 'apply') && !n(h4, 'cancel') && !n(h4, 'apply'), '현재안 유지 = 적용 없음 · 보기만 = 결정 단추 없음');
+  ok(n(card(resultViewHtml({ ...r, clash: 2 }), 'after'), 'applyBlocked') === 1, '간섭이면 이후 카드에 막힌 [적용]');
+  ok(/data-ad="cancel"/.test(resultViewHtml({ ...r, cur: null })), '비교 그림이 없어도 결정 단추는 있음');
   ok(/cmp3d: /.test(app) && /closeCompare\(\)/.test(app), '앱 연결');
+}
+{ // 비교 화면의 모습(2026-12-20 사용자: 반투명·투명 보기) — 강조(예전과 같음) · 실물 · 투시 · 선
+  const { compareOpacity: op } = await import('../src/ui/m3/part-look.js'), house = { kind: 'opaque', op0: 1 }, milk = { kind: 'milky', op0: 0.6 };
+  ok(op({ look: 'mark', ...house }) === 0.1 && op({ look: 'mark', ...milk, on: true }) === 1 && op({ look: 'mark', ...milk, on: true, value: true }) === 0.6 && op({ look: 'mark', kind: 'led' }) === 1, '강조 = 바뀐 부품만 또렷하게');
+  ok(op({ look: 'solid', ...house }) === 1 && op({ look: 'solid', ...milk }) === 0.6, '실물 = 주 3D 일반 보기와 같음');
+  ok(op({ look: 'xray', ...house }) === 0.16 && op({ look: 'xray', ...milk, on: true }) === 0.45 && op({ look: 'xray', kind: 'led' }) === 0.55, '투시 = 모두 반투명, 바뀐 부품은 조금 진하게');
+  ok(op({ look: 'lines', ...house }) === 0 && op({ look: 'lines', ...milk, on: true }) === 0, '선 = 면 없음');
 }
 done();

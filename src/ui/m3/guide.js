@@ -44,7 +44,7 @@ export function guideOf({ M, S, calc = {}, ad = {}, flux = true, checksBad = fal
     const now = `${ad.undo ? '적용 후 ' : ''}${thin ? '균일도 목표 근처 — 수치는 목표 이상' : '균일도 목표 통과'}`;
     if (checksBad) return r('near', now, '오른쪽 점검 경고를 눌러 위치 확인');
     if (thin) return r(bothUniformitiesMet(s, O, cs) ? 'ok' : 'near', now, '고화질로 재확인 후 저장');
-    return flux ? r('ok', now, '파일로 저장') : r('ok', now, 'LED 광속을 입력하면 밝기도 확인 가능', 'flux');
+    return flux || !O.targetLumOn ? r('ok', now, '파일로 저장') : r('ok', now, 'LED 광속을 입력하면 밝기도 확인 가능', 'flux');
   }
   const word = J === 'near' ? '목표 근처' : '목표 미달';
   return ad.undo ? r(J === 'near' ? 'near' : 'bad', `적용 후에도 ${word}`, '다른 항목으로 이어서 최적화', 'opt') : r(J === 'near' ? 'near' : 'bad', word, '기구 최적화로 개선', 'opt');

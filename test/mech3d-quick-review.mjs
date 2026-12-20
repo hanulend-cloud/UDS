@@ -31,7 +31,10 @@ const near = (a, b, e = 0.005) => Math.abs(a - b) < e;
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 3, count: 5, pitch: 0, shape: null }, milkyMax: 5 }, io);
   const q = calls.filter((c) => c[1]), p = calls.filter((c) => !c[1]);
   ok(calls[0][0] === 3 && calls[0][1], '현재 설계 = 빠른 검토로 먼저');
-  ok(q.length === 1 && p.length === 2 && p.some((c) => c[0] === r.best.milky) && p.some((c) => c[0] === 3), `빠른 검토 ${q.length}회 · 정밀 ${p.length}회(최종안·현재안)`);
+  // 통과 뒤 Milky 낮추기(2026-12-19 사용자: 목표에 닿는 최소값)도 정밀로 판정 — 낮추기 전까지는 처음 고른 안·현재안 2회뿐
+  const low = r.steps.filter((s) => s.lower), from = low[0]?.from, lows = p.filter((c) => c[0] !== 3 && c[0] < from);
+  ok(q.length === 1 && p.length - lows.length === 2 && p.some((c) => c[0] === from) && p.some((c) => c[0] === 3), `빠른 검토 ${q.length}회 · 정밀 ${p.length - lows.length}회(처음 고른 안·현재안)`);
+  ok(low.length > 0 && lows.length === low.length && lows.length <= 5 && lows.some((c) => c[0] === r.best.milky), `Milky 낮추기 = 정밀 ${lows.length}회(${from} → ${r.best.milky})`);
   ok(!r.verified.stats.quick && !r.current.stats.quick && r.verified.stats.Ulen === 0.84, '결과 값 = 정밀 재계산 값');
 }
 { // 지난 후보: 빠른 검토 값에는 가능성·오차를 붙이고 30% 미만은 뺌

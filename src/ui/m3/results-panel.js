@@ -115,7 +115,7 @@ export function uTip(kind, winS = null) {   // 짧은 한 줄(사용자: 설명�
   if (kind === 'eff') return 'LED 빛 중 정면으로 나온 몫 — 낮으면 흡수·새는 빛 많음';
   return `${winS > 0 ? `약 ${Math.round(winS)} mm ` : ''}구간마다 폭 방향 밝기 최저 ÷ 최고 — 가장 낮은 구간 값`;
 }
-export const ASSUMED_TIP = `LED 광속 미입력 — 1개 = ${ASSUMED_FLUX} lm 가정 값(광속에 비례) · 데이터시트 광속을 넣으면 판정 · 클릭 = 입력`;
+export const ASSUMED_TIP = 'LED 광속 미입력 — 사양서의 광속을 넣으면 휘도(cd/m²)가 나옴 · 클릭 = 입력';
 export const fmtLum = (v) => (v >= 1e4 ? `${(Math.floor(v / 1e3) / 10).toFixed(1)}만` : String(Math.floor(v + 1e-9)));   // 휘도 짧은 표기(1만 이상 = 3.2만)
 // 광량 단위(2026-11-24 사용자) — 'lum' = 휘도 cd/m²(기본) · 'pct' = 100% 기준(최대 = 100%). 2D 눈금·마우스 값·상단 칸이 함께 바뀜
 export const BAR_STEPS = [0, 20, 40, 60, 80, 100];
@@ -130,7 +130,7 @@ export function mapLumMax(G, map, mx, avgLum) { const f = avgLum > 0 ? mapMeanFr
 export const barLabels = (unit, lumMax) => BAR_STEPS.map((p) => (unit === 'lum' && lumMax > 0 ? fmtLum((lumMax * p) / 100) : `${p}%`));
 export const levelText = (frac, unit, lumMax) => (unit === 'lum' && lumMax > 0 ? `${fmtLum(frac * lumMax)} cd/m²` : `${(frac * 100).toFixed(1)}%`);
 export function renderLumValue(value, sub, lc) {
-  value.innerHTML = lc.value.replace(/ cd\/m²$/, '<small class="u"> cd/m²</small>') + (lc.assumed ? '<span class="m3-unk" title="LED 광속 미입력 — 실제 밝기 미확인 · 클릭 = 광속 입력">미확인</span>' : '');
+  value.innerHTML = lc.value.replace(/ cd\/m²$/, '<small class="u"> cd/m²</small>');
   sub.textContent = lc.sub;
   const verdict = lc.pass == null ? '' : lc.pass ? ' ok' : ' bad';
   value.className = lc.assumed ? 'v assumed' : 'v' + verdict;
@@ -143,7 +143,7 @@ export function lumCard(st, ph, targetLum, unit = 'lum', meanFrac = null) {
     const ratio = targetLum > 0 ? ph.lum / targetLum : null, li = Math.floor(ph.lum + 1e-9), ti = Math.floor(targetLum + 1e-9), pass = ratio == null ? null : li >= ti;
     return { value: `${fmtLum(ph.lum)} cd/m²`, sub: ratio == null ? '목표 없음' : `목표 ${ti} cd/m² · ${pass ? '합격' : `미달 −${Math.max(1, ti - li)}`}`, ratio, pass };
   }
-  { const v = lumFor(ph, ASSUMED_FLUX); if (v != null && Number.isFinite(v)) return { value: `≈${fmtLum(v)} cd/m²`, sub: `광속 가정 ${ASSUMED_FLUX} lm/개${targetLum > 0 ? ' · 판정 안 함' : ''}`, ratio: null, pass: null, assumed: true, tip: ASSUMED_TIP }; }   // 광속 미입력 = 가정 휘도(판정 안 함)
+  { const v = lumFor(ph, ASSUMED_FLUX); if (v != null && Number.isFinite(v)) return { value: '광속 입력', sub: '', ratio: null, pass: null, assumed: true, tip: ASSUMED_TIP }; }   // 광속 미입력 = 숫자 대신 입력 안내(2026-12-20 사용자: 정확하지 않은 휘도는 안 보임)
   const p = Array.from(st?.profile ?? []).filter(Number.isFinite), mx = finiteMax(p), mean = p.reduce((a, b) => a + b, 0) / p.length;
   if (!p.length || !(mx > 0)) return { value: '–', sub: '최대 대비', ratio: null, pass: null };
   return { value: `${((mean / mx) * 100).toFixed(0)}%`, sub: '최대 대비', ratio: null, pass: null };
@@ -201,6 +201,8 @@ export function ledGapCells(leds, dx) {
 
 // 256단계 색 표(RGB, 0~255) — colormap.js 의 ramp 에서 한 번만 만든다
 let LUT = null;
+let LUM_ON = false;   // 밝기 확인 켜짐(관측 설정 targetLumOn) — 꺼지면 2D 눈금·마우스 값은 늘 %
+const lumU = () => (LUM_ON ? LUM_UNIT : 'pct');
 let LUM_UNIT = 'lum';   // 광량 단위(2026-11-24) — 'lum' 휘도 · 'pct' 100% 기준. 이 브라우저에 기억(uds.m3.lumUnit)
 try { if (localStorage.getItem('uds.m3.lumUnit') === 'pct') LUM_UNIT = 'pct'; } catch {}
 // 색 표 선택 상자(메인 2D·큰 창 같은 모양) — Classic(기본) · Turbo · Viridis · 회색조
@@ -519,8 +521,8 @@ function colorBar(x, W, H, dpr, v = null) {   // v.lumMax 가 있고 단위가 �
   for (let i = 0; i < PH; i++) { const l = lutIndex(1 - i / PH) * 3; x.fillStyle = `rgb(${LUT[l]},${LUT[l + 1]},${LUT[l + 2]})`; x.fillRect(bx, cTop + i, bw, 1.5); }
   x.strokeStyle = 'rgba(128,140,160,.7)'; x.strokeRect(bx, cTop, bw, PH);
   x.fillStyle = '#8a93a6'; x.textAlign = 'left'; x.textBaseline = 'middle';
-  const lab = barLabels(LUM_UNIT, v?.lumMax); BAR_STEPS.forEach((p, n) => x.fillText(lab[n], bx + bw + 4 * dpr, cTop + (1 - p / 100) * PH));
-  if (LUM_UNIT === 'lum' && v?.lumMax > 0) { x.textAlign = 'left'; x.textBaseline = 'top'; x.fillText(`${v.lumAssumed ? '≈' : ''}cd/m²`, bx - 2 * dpr, cTop + PH + 5 * dpr); }   // 단위(가정 휘도면 ≈)
+  const lab = barLabels(lumU(), v?.lumMax); BAR_STEPS.forEach((p, n) => x.fillText(lab[n], bx + bw + 4 * dpr, cTop + (1 - p / 100) * PH));
+  if (lumU() === 'lum' && v?.lumMax > 0) { x.textAlign = 'left'; x.textBaseline = 'top'; x.fillText('cd/m²', bx - 2 * dpr, cTop + PH + 5 * dpr); }
 }
 // 모양대로 그리기(2026-11-06): mode 'ring' = 링(두께 확대) · 'real' = 관측면 실제 모양(실제 비율). 칸 값은 그대로 — map-shape.js
 // 선택 영역 테두리 점(순수, 2026-11-13) — 링·실제 모양 그림은 s·w 가 곧은 선이 아니므로 위(큰 w)·아래 변을 n 칸으로 나눠 따라감. toPx(s, w) → [px, py]
@@ -614,7 +616,7 @@ function drawShapeMap(cv, v, dpr, hover, mode) {
     for (let k = 0; k < map.length; k++) if (G.valid[k]) { col[k] = lutIndex(dm[k] / mx) * 3; if (kMin < 0 || map[k] < map[kMin]) kMin = k; }
     for (let p = 0, q = 0; p < idx.length; p++, q += 4) { const k = idx[p]; if (k < 0 || (!face && col[k] < 0)) continue; const fraction = pixValue(G, dm, rows, k, T.fu[p], T.fv[p]) / mx;
       if (v.lit) {
-        const level = Math.max(0, fraction * v.lumMax / 1000);
+        const level = Math.max(0, fraction * v.litMax / 1000);
         d[q] = d[q + 1] = d[q + 2] = Math.round(255 * Math.sqrt(level / (1 + level)));
         d[q + 3] = 255;
         continue;
@@ -642,7 +644,7 @@ function drawShapeMap(cv, v, dpr, hover, mode) {
     x.setLineDash(R === cv._drag ? [5 * dpr, 4 * dpr] : []); x.strokeStyle = 'rgba(10,14,22,.85)'; x.lineWidth = 3.5 * dpr; x.stroke(); x.strokeStyle = PIN_COLOR; x.lineWidth = 1.6 * dpr; x.stroke(); x.setLineDash([]);
   }
   if (hover && mx > 0) {
-    const [i, j] = hover, k = i * G.nw + j, [cs, cw] = mapCellSW(G, i, j), val = G.valid[k] ? levelText(map[k] / mx, LUM_UNIT, v.lumMax) : '관측면 밖', q = Ly.quad(i, j);
+    const [i, j] = hover, k = i * G.nw + j, [cs, cw] = mapCellSW(G, i, j), val = G.valid[k] ? levelText(map[k] / mx, lumU(), v.lumMax) : '관측면 밖', q = Ly.quad(i, j);
     x.beginPath(); x.moveTo(q[0][0], q[0][1]); for (let a = 1; a < 4; a++) x.lineTo(q[a][0], q[a][1]); x.closePath(); x.strokeStyle = '#ffffff'; x.lineWidth = 1.5 * dpr; x.stroke();
     const lbl = `s ${cs.toFixed(1)} · w ${cw.toFixed(1)} mm · ${val}`, tw = x.measureText(lbl).width;
     x.fillStyle = 'rgba(20,26,38,.88)'; x.fillRect(box.x, box.y, tw + 8 * dpr, 16 * dpr);
@@ -722,7 +724,7 @@ export function drawMap(cv, v, dpr = 1, hover = null, equal = false) {
   x.restore();
   // 마우스 위치 읽기(칸 [i, j]) — 그 줄 안에서 십자선
   if (hover && mx > 0) {
-    const [i, j] = hover, k = i * G.nw + j, [cs, cw] = mapCellSW(G, i, j), val = G.valid[k] ? levelText(map[k] / mx, LUM_UNIT, v.lumMax) : '관측면 밖';
+    const [i, j] = hover, k = i * G.nw + j, [cs, cw] = mapCellSW(G, i, j), val = G.valid[k] ? levelText(map[k] / mx, lumU(), v.lumMax) : '관측면 밖';
     const [px, py] = xy(cs, cw), ry = oy + Math.max(0, Math.min(K - 1, Math.floor(cs / segL - 1e-9))) * pitch;
     x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = dpr; x.setLineDash([3 * dpr, 3 * dpr]);
     x.beginPath(); x.moveTo(px, ry); x.lineTo(px, ry + rowH); x.moveTo(ox, py); x.lineTo(ox + PW, py); x.stroke(); x.setLineDash([]);
@@ -798,7 +800,7 @@ export function mapToolsHtml(large = false) {
     <span class="m3-quality-menu" id="${toolsId}" popover="auto"><label>색상 ${PAL_SELECT(large ? 'data-big-pal' : 'data-r="pal"')}</label>
     <label>해상도 <select ${large ? 'data-big-q' : 'data-r="quality"'} title="해상도(칸 크기) — 저 1.5 mm(빠름) · 중 1.0 mm(광선 ≈2배) · 고 0.5 mm(광선 ≈4배) · 직접 입력 = 길이×폭 · 2D·1D·균일도가 같은 해상도 · 관측면 상세 탭과 같은 값" aria-label="해상도">${qualityOptsHtml()}</select></label>
     <span class="m3-resv" ${large ? 'data-big-resbox' : 'data-r="resbox"'} hidden> <input type="number" min="0.2" step="0.5" ${large ? 'data-big-resS' : 'data-r="resS"'} aria-label="해상도 길이 mm">×<input type="number" min="0.1" step="0.1" ${large ? 'data-big-resW' : 'data-r="resW"'} aria-label="해상도 폭 mm"> mm</span>
-    ${large ? `<label>광량 단위 <select data-big-unit title="2D 눈금·마우스 값·상단 칸 단위 — 휘도 cd/m²(정면 ±10° · 광속을 안 넣으면 1 lm 가정 ≈) · 100% 기준(가장 밝은 칸 = 100%). 색·판정은 그대로" aria-label="광량 단위"><option value="lum">cd/m²</option><option value="pct">100%</option></select></label>` : ''}</span>`;
+    ${large ? `<label class="lum-only">광량 단위 <select data-big-unit title="2D 눈금·마우스 값·상단 칸 단위 — 휘도 cd/m²(정면 ±10° · LED 광속을 넣었을 때) · 100% 기준(가장 밝은 칸 = 100%). 색·판정은 그대로" aria-label="광량 단위"><option value="lum">cd/m²</option><option value="pct">100%</option></select></label>` : ''}</span>`;
 }
 
 function wireQualityMenu(more, tools) {
@@ -982,7 +984,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     const v = VIEW[kind], dpr = dprNow();
     if (!v) { clearCanvas(cv); return; }
     if (kind === 'map') {
-      const preview = (cv === big?.cvs.map ? big.lit : lit) && v.shape && v.lumMax > 0;
+      const preview = (cv === big?.cvs.map ? big.lit : lit) && v.shape && v.litMax > 0;
       drawMap(cv, preview ? { ...v, lit: true } : v, dpr, hover, preview || (cv === big?.cvs.map ? big.equal : mapEq));
     }
     else drawPlot(cv, v.curves, v.tg, v.opt, dpr, hover);
@@ -1210,7 +1212,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
   };
   const syncBig = () => {
     if (!big || big.el.hidden) return;
-    big.el.querySelector('[data-big-lit]').disabled = !big.lit && !(VIEW.map?.shape && VIEW.map.lumMax > 0);
+    big.el.querySelector('[data-big-lit]').disabled = !big.lit && !(VIEW.map?.shape && VIEW.map.litMax > 0);
     syncQ(big.el.querySelector('[data-big-q]'), big.el.querySelector('[data-big-resbox]'), last?.observe ?? {});
     resInputs(big.el.querySelector('[data-big-resS]'), big.el.querySelector('[data-big-resW]'), last?.observe, last?.snap?.G ?? null, !!last?.snap?.stats?.preview);
     const su = big.el.querySelector('[data-big-sum]'), st0 = last?.snap?.stats, O = last?.observe, u = (t, v, g) => `<b class="${!st0?.preview && Number.isFinite(v) && Number.isFinite(g) ? (v + 1e-9 >= g ? 'ok' : 'bad') : ''}">${t} ${fmtJudge(v)}</b>`;
@@ -1259,7 +1261,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     modeSync(modeBand(null)); q('pv').hidden = true; kpiTip();
   }
   function update(args) {
-    last = args;
+    last = args; LUM_ON = !!args?.observe?.targetLumOn;
     const { snap, observe, message } = args, st = snap?.stats, G = snap?.G;
     if (observe) syncQ(q('quality'), q('resbox'), observe);
     el.querySelectorAll('.m3-blk').forEach((b) => b.classList.toggle('dim', !st || !!st.empty));
@@ -1280,9 +1282,9 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     const rev = orientRev(args.shape ?? null, orient);   // 펼친 2D·1D·CSV 가 따라갈 길이·폭 방향
     tipWinS = G?.winS ?? null; VIEW.map = { G: FG, map: mapF, draw: smoothMap(FG, mapF, leds.map((p) => p.s)), leds, pin, smooth: true, shape: orientedShape(args.shape ?? null), rev, showMax: showMax(st) };
     { const ph = snap.photometry, real = ph?.lum != null && Number.isFinite(ph.lum), avg = real ? ph.lum : lumFor(ph, ASSUMED_FLUX); let mx = 0; for (let k = 0; k < mapF.length; k++) if (FG.valid[k] && mapF[k] > mx) mx = mapF[k];
-      VIEW.map.meanFrac = mapMeanFrac(G, st.map, mx); VIEW.map.lumMax = avg > 0 && VIEW.map.meanFrac > 0 ? avg / VIEW.map.meanFrac : null; VIEW.map.lumAssumed = !real; }   // 2D 휘도 눈금(2026-11-24) — 최대 칸 휘도
+      VIEW.map.meanFrac = mapMeanFrac(G, st.map, mx); VIEW.map.litMax = avg > 0 && VIEW.map.meanFrac > 0 ? avg / VIEW.map.meanFrac : null; VIEW.map.lumMax = real ? VIEW.map.litMax : null; VIEW.map.lumAssumed = !real; }   // 2D 휘도 눈금(2026-11-24) — 최대 칸 휘도
     { const k = JSON.stringify([observe?.faces ?? null, observe?.dir ?? null]); if (k !== regKey) { if (regKey != null) { region = null; if (big) big.cvs.map._view = null; } regKey = k; } }
-    q('lit').disabled = !lit && !(VIEW.map.shape && VIEW.map.lumMax > 0);
+    q('lit').disabled = !lit && !(VIEW.map.shape && VIEW.map.litMax > 0);
     showRegion(snap, observe);
     VIEW.prof = plotView([{ ys: Array.from(st.profile, (v) => v / pm), color: '#1f6fd1', name: '폭 평균', band: st.relNoise ?? 0 }, ...(pp ? [{ ys: Array.from(pp.along), color: PIN_COLOR, name: `지정 점 w=${pin.w.toFixed(1)}` }] : [])], observe.targetLen, { x0: 0, x1: G.L, xl: 's (mm)', leds: leds.map((p) => p.s), ledsOrig: (args.ledsOrig ?? []).map((p) => p.s), rev: rev.s });
     q('psub').title = `${pin ? `폭 평균 + 지정 점(주황, ${ring} 방향) · 같은 점 다시 클릭 또는 바깥 클릭 = 해제` : '폭 평균 · 2D 클릭 = 그 점 기준 곡선 추가'} · 옅은 띠 = 계산 노이즈 범위 · 빨간 점선 = 목표 하한 · 곡선은 노이즈만 살짝 다듬어 그림(LED 리플 높이 유지) · 최저점·마우스 값·CSV·판정 = 원자료`;

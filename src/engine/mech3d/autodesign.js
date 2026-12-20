@@ -324,10 +324,12 @@ export function lowestEnough(rows) {
 }
 // 형상으로 통과한 뒤 Milky 를 낮춤(2026-12-18 사용자: 사양을 만족하면 확산도는 최소) — 빠른 값으로 자리를 찾고 정밀 판정으로 확정.
 // 새로 시작하는 정밀 판정은 LOWER_TRIES 번 · LOWER_MS 안에서만
-const LOWER_TRIES = 3, LOWER_MS = 240000, LOWER_MIN = 0.5, LOWER_GAP = 0.15;
-// 낮출 자리(순수) — (lo, hi) 안에서 빠른 여유 + off(정밀 − 빠른) 가 ENOUGH 이상으로 이어지는 가장 낮은 Milky. 없으면 null. rowsAt(m) = m 둘레 창의 행
+// 목표에 닿는 최소값(2026-12-19 사용자) — 정밀 여유 LOWER_AIM(1.5%p)을 겨누고 1%p(또는 오차) 이상이면 받아들임. 여유가 LOWER_STOP(2%p) 이하면 다 낮춘 것
+// 한 번 빗나가면 빠른 값은 더 안 쓰고 정밀 값 두 개(미달·통과) 사이를 좁힘(2026-12-20 라이트바: 빠른 값이 어긋나 여유 5.8%p 를 남기고 멈췄음)
+const LOWER_TRIES = 5, LOWER_MS = 600000, LOWER_MIN = 0.5, LOWER_GAP = 0.1, LOWER_AIM = 0.015, LOWER_STOP = 0.02, LOWER_FAR = 0.03;   // FAR = 짧은 추정(큰 칸 = 더 좋게 나옴)이 이만큼 미달이면 정밀 계산 생략
+// 낮출 자리(순수) — (lo, hi) 안에서 빠른 여유 + off(정밀 − 빠른) 가 LOWER_AIM 이상으로 이어지는 가장 낮은 Milky. 없으면 null. rowsAt(m) = m 둘레 창의 행
 export async function lowerPick(rowsAt, lo, hi, off) {
-  const good = (r) => r.margin + off >= ENOUGH - 1e-9;
+  const good = (r) => r.margin + off >= LOWER_AIM - 1e-9;
   let a = lo, b = hi, pick = null;
   for (let k = 0; k < 6 && b - a > LOWER_GAP; k++) {
     const m = (a + b) / 2, R = (await rowsAt(m))?.filter((r) => r.trusted && r.milky > a && r.milky < b);
@@ -620,7 +622,7 @@ export function ringPlan({ line, mounts, gapOptions, half, thick, minWall, maxCo
 }
 
 export async function runAutoDesign(cfg, io) {
-  const { obs } = cfg, stages = cfg.partial ? {} : { ...cfg.stages }, steps = [], sCap = Math.min(cfg.milkyMax ?? MILKY_OPT_MAX, MILKY_OPT_MAX);   // partial = 중지 때 받은 안 — 항목은 다시 안 돌리고 최종 판정만(2026-11-12)
+  const { obs } = cfg, stages = cfg.partial ? {} : { ...cfg.stages }, milkyOn = !!stages.milky, steps = [], sCap = Math.min(cfg.milkyMax ?? MILKY_OPT_MAX, MILKY_OPT_MAX);   // partial = 중지 때 받은 안 — 항목은 다시 안 돌리고 최종 판정만(2026-11-12)
   let d = { ...cfg.current }, feasible = true, reason = '', hint = null, peek = null, shapeNote = null, ledAlts = null, ledMore = null, ledLimit = null, milkyFound = false, ledRows = 1, lateralLayout = null, ledTwoRow = null, ledMore2 = null;
   const stop = () => io.cancelled?.();
   const withChance = (v) => (v?.stats?.quick ? { ...v, chance: passChance(v.stats, obs) } : v), qv = async (e) => withChance(await io.verify(e, { quick: true }));
@@ -1268,8 +1270,8 @@ export async function runAutoDesign(cfg, io) {
     for (const t of T) if (t !== best) steps.push({ stage: 'milkyRecheck', design: t.design, verified: t.verified, from: m0r });
     d = best.design; verified = best.verified;
   }
-  // 형상까지 정하고 여유 있게 통과했으면 Milky 를 필요한 만큼으로 낮춤 — Milky 단계는 형상 전이라 미달이면 최고 여유 값을 골라 두기 때문(링·일반 공통)
-  if (stages.milky && d.shape && quickMargin(verified.stats, obs) > ENOUGH && d.milky > LOWER_MIN) {
+  // 통과했으면 Milky 를 목표에 닿는 최소값으로 낮춤(링·일반·형상 없음·LED 단계에서 끝난 경우 공통) — 탐색 단계는 여유 3%p 나 최고 여유 값을 골라 두기 때문
+  if (milkyOn && quickMargin(verified.stats, obs) > Math.max(LOWER_STOP, 2 * seNow(verified.stats)) && d.milky > LOWER_MIN) {
     const mg = (v) => quickMargin(v.stats, obs), from = d.milky, t0 = clock(), cache = new Map(), base = d;
     const rowsAt = async (m) => {
       const c = Math.round(m / MILKY_STEP) * MILKY_STEP, key = c.toFixed(3);
@@ -1282,28 +1284,30 @@ export async function runAutoDesign(cfg, io) {
       return cache.get(key);
     };
     const offAt = async (v, m) => { const R = (await rowsAt(m))?.filter((r) => r.trusted && Number.isFinite(r.margin)); return R?.length ? mg(v) - R.reduce((a, b) => (Math.abs(b.milky - m) < Math.abs(a.milky - m) ? b : a)).margin : null; };
-    let lo = LOWER_MIN, missed = false, off = await offAt(verified, d.milky);
-    for (let k = 0; k < LOWER_TRIES && off != null && clock() - t0 < LOWER_MS; k++) {
-      let m = await lowerPick(rowsAt, lo, d.milky, off);
+    let lo = LOWER_MIN, mLo = null, missed = false, off = await offAt(verified, d.milky);
+    for (let k = 0; k < LOWER_TRIES && (missed || off != null) && clock() - t0 < LOWER_MS; k++) {
+      const gap = d.milky - lo, snap = (x) => +(Math.round(x / MILKY_STEP) * MILKY_STEP).toFixed(3);
+      let m = null;
+      if (missed) { const hi = mg(verified), t = Number.isFinite(mLo) && hi > mLo ? (LOWER_AIM - mLo) / (hi - mLo) : 0.5; m = snap(lo + Math.min(0.5, Math.max(0.25, t)) * gap); }   // 두 정밀 값을 이은 선에서 목표 + 1.5%p 자리(가운데까지만 — 위로 갈수록 덜 느는 곡선이라 이은 선은 높게 잡힘)
+      else { m = await lowerPick(rowsAt, lo, d.milky, off); if (m == null || d.milky - m < LOWER_GAP) m = snap(d.milky - 0.25 * gap); }   // 빠른 값으로는 낮출 자리가 없어도 여유가 남았으면 조금 낮춰 정밀로 확인
       if (stop()) return halt();
-      if (m != null && missed) m = Math.max(m, Math.round((lo + d.milky) / 2 / MILKY_STEP) * MILKY_STEP);   // 빠른 값이 한 번 빗나갔으면 미달한 값과 통과한 값의 가운데부터
-      if (m == null || d.milky - m < LOWER_GAP) break;
+      if (d.milky - m < LOWER_GAP || (missed && gap < 2 * LOWER_GAP)) break;
       io.progress?.('verify', 0.9, `목표 통과 — Milky ${fmtMilky(m)} 로 낮춰 정밀 확인`);
       const e = { ...d, milky: m }, v0 = await io.verify(e, cfg.screenGrid ? { estimate: true } : {});
       if (stop()) return halt();
       // 판정 격자·노이즈는 judge 와 같음. 다만 여유 1%p 가 안 되면 어차피 쓰지 않으므로 목표 근처 추가 계산(최대 5분)은 하지 않음
-      const tn = obs.targetNoise ?? 0.01, enough = (x) => mg(x) >= Math.max(0.01, 2 * seNow(x.stats));
+      const tn = obs.targetNoise ?? 0.01, enough = (x) => mg(x) >= Math.max(0.01, seNow(x.stats));
       let v = v0;
-      if (cfg.screenGrid) for (let j = 0; j < 2 && !stop() && (j === 0 || v.stats.relNoise > tn * 1.1); j++) v = await io.verify(e, { noise: tn, from: v, screen: true });
+      if (cfg.screenGrid && mg(v0) > -LOWER_FAR) for (let j = 0; j < 2 && !stop() && (j === 0 || v.stats.relNoise > tn * 1.1); j++) v = await io.verify(e, { noise: tn, from: v, screen: true });
       if (!stop() && mg(v) >= 0.01) v = await sharpTo(v, (o) => io.verify(e, o), cfg.screenGrid ? { screen: true } : {});
       v = { ...v, sharp: true };
       const keepIt = !v.stats.empty && enough(v);
       if (stop()) return halt();
       const old = keepIt ? { design: d, verified } : { design: e, verified: v };
       steps.push({ stage: 'milkyRecheck', ...old, from, lower: true });   // 안 쓴 안 = 지난 후보
-      if (keepIt) { d = e; verified = v; } else { lo = m; missed = true; }
-      if (keepIt && mg(v) < ENOUGH + 0.02) break;
-      off = await offAt(v, m);
+      if (keepIt) { d = e; verified = v; const t = steps.find((x) => x.stage === 'targetMet'); if (t) t.skipped = t.skipped.filter((x) => x !== 'milky'); } else { lo = m; mLo = mg(v); missed = true; }
+      if (keepIt && mg(v) <= Math.max(LOWER_STOP, 2 * seNow(v.stats))) break;   // 오차 2배 안이면 더 낮춰도 통과를 가릴 수 없음
+      if (!missed) off = await offAt(v, m);
     }
     if (stop()) return halt();
   }

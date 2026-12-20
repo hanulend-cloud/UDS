@@ -22,7 +22,8 @@ t(g({ calc: calc('paused', 0.5, 0.6) }), '멈춤', '이어서', 'resume', '일�
 t(g({ calc: calc('error', null, null, { error: 'x' }) }), '계산 실패', '다시 계산', 'run', '실패');
 t(g({ calc: calc('done', 0.5, 0.9) }), '목표 미달', '기구 최적화', 'opt', '미달');
 t(g(), '목표 통과', '저장', null, '통과');
-t(g({ flux: false }), '목표 통과', '광속', 'flux', '통과·광속 미입력');
+t(g({ flux: false, M: M({ observe: { faces: [{}], targetLen: 0.8, targetWid: 0.8, targetLumOn: true } }) }), '목표 통과', '광속', 'flux', '통과·광속 미입력(밝기도 확인 켬)');
+t(g({ flux: false }), '목표 통과', '저장', null, '통과·밝기 확인 끔 = 광속을 권하지 않음(2026-12-20)');
 t(g({ checksBad: true }), '목표 통과', '점검', null, '통과·점검 경고');
 t(g({ ad: { running: { frac: 0.62, text: '확산도 후보 비교' } } }), '기구 최적화 62.0% — 확산도 후보 비교', '기다', null, '최적화 중');
 t(g({ ad: { running: { frac: 0.62 }, paused: true } }), '기구 최적화 멈춤', '이어서', 'opt', '최적화 멈춤');

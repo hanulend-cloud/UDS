@@ -77,7 +77,7 @@ ok(JSON.stringify(judgeText(0.85, 0.8)) === '{"cls":"ok","text":"목표 80% · �
   const value = {}, sub = {};
   for (const [assumed, pass, cls] of [[true, null, 'assumed'], [false, true, 'ok'], [false, false, 'bad'], [true, null, 'assumed']]) {
     renderLumValue(value, sub, { value: '10 cd/m²', sub: cls, assumed, pass });
-    ok(value.className.trim() === 'v ' + cls && sub.textContent === cls && value.innerHTML.includes('미확인') === assumed, '휘도 표시 전환 ' + cls);
+    ok(value.className.trim() === 'v ' + cls && sub.textContent === cls && !value.innerHTML.includes('미확인'), '휘도 표시 전환 ' + cls);
   }
   const rel = lumCard(st, { eff: 0.2, lum: null }, null), abs = lumCard(st, { eff: 0.2, lum: 1234.4 }, 1000), none = lumCard(st, { eff: 0.2, lum: 800 }, null);
   ok(rel.value === '75%' && rel.ratio === null && abs.value === '1234 cd/m²' && abs.pass === true && Math.abs(abs.ratio - 1.2344) < 1e-12 && none.pass === null && none.sub === '목표 없음',
@@ -104,7 +104,7 @@ ok(needText({ total: 123.2, perLed: 0.5 }) === '필요 광속 LED당 0.50 lm · 
   ok(Math.abs(lumFor(ph, n.perLed) - 1000) < 1e-6 && lumFor(ph, 0) === null && lumFor(null, 5) === null, `예상 휘도 = 필요 광속의 역 (${lumFor(ph, n.perLed)})`);
   const a = ledLumHtml({ fluxLm: 2 * n.perLed }, ph, 1000), b = ledLumHtml({ fluxLm: 0.5 * n.perLed }, ph, 1000);
   ok(/예상 휘도 <b>2000 cd\/m²<\/b>/.test(a) && /목표 1000/.test(a) && /class="ok"/.test(a) && /class="bad"/.test(b), `예상 휘도 · 목표 비교: ${a} / ${b}`);
-  ok(/1 lm 가정/.test(ledLumHtml({ fluxLm: 0 }, ph, 1000)) && /비례/.test(ledLumHtml({ fluxLm: 0 }, ph, 1000)) && /계산 뒤/.test(ledLumHtml({ fluxLm: 3 }, null, null)) && !/목표/.test(ledLumHtml({ fluxLm: 3 }, ph, null)), '광속 0 = 상대값 · 계산 전 = 안내 · 목표 없으면 비교 없음'); }
+  ok(/넣으면 휘도/.test(ledLumHtml({ fluxLm: 0 }, ph, 1000)) && !/가정/.test(ledLumHtml({ fluxLm: 0 }, ph, 1000)) && /비례/.test(ledLumHtml({ fluxLm: 0 }, ph, 1000)) && /계산 뒤/.test(ledLumHtml({ fluxLm: 3 }, null, null)) && !/목표/.test(ledLumHtml({ fluxLm: 3 }, ph, null)), '광속 0 = 입력 안내 · 계산 전 = 안내 · 목표 없으면 비교 없음'); }
 { const css = (await import('fs')).readFileSync('styles.css', 'utf8');
   ok(/\.m3-res \.m3-m \.s\.m3-need\s*\{[^}]*display:\s*block/.test(css), '넓은 화면에서도 결과 카드의 필요 광속 줄은 보임'); }
 { const { leakText } = await import('../src/ui/m3/status-bar.js');
@@ -1451,7 +1451,7 @@ done();
   c(/fb-tr-top/.test(h.match(/<tr class="fb-tr[^"]*">[\s\S]*?Milky<\/td><td>2\.00/)[0]) && /★/.test(rows[2]) && !/★/.test(rows[0]), '묶음 최고 = 굵게(fb-tr-top) · 전체 최고 = ★');
   c(/60\.0%/.test(rows[0]) && /35\.0%/.test(rows[0]), '길이·폭 값 칸');
   const many = { evals: Array.from({ length: 40 }, (_, i) => ({ label: `후보 ${i}`, Ulen: i / 100, Uwid: i / 100, bi: 1, eff: 0.5 })) }, hm = itemTableHtml(many, 0.8, 0.8);
-  c((hm.match(/<tr class="fb-tr[ "]/g) ?? []).length === 5 && /외 35개/.test(hm) && /후보<\/td><td>39/.test(hm) && /<th>효율<\/th>/.test(hm) && /50\.0%/.test(hm), '후보가 많은 묶음 = 좋은 순 5줄 + 외 N개 · 효율 있으면 효율 칸');
+  c((hm.match(/<tr class="fb-tr[ "]/g) ?? []).length === 5 && /외 35개/.test(hm) && /후보<\/td><td>39/.test(hm) && /<th class="lum-only">효율<\/th>/.test(hm) && /50\.0%/.test(hm), '후보가 많은 묶음 = 좋은 순 5줄 + 외 N개 · 효율 있으면 효율 칸');
   { // 2026-11-21 사용자: 묶음마다 '기준'(그때 함께 정해진 다른 인자) 한 줄 — 앞 묶음과 같으면 반복하지 않음
     const tb = { evals: [{ label: '폭 위치 0 mm', Ulen: 0.5, Uwid: 0.5, bi: 1, base: 'Milky 4.50' }, { label: '폭 위치 -1 mm', Ulen: 0.4, Uwid: 0.5, bi: 2, base: 'Milky 4.50' }, { label: '높이 +0.00 mm', Ulen: 0.7, Uwid: 0.8, bi: 3, base: 'Milky 7.35 · 2열×29개' }, { label: '높이 +0.48 mm', Ulen: 0.6, Uwid: 0.8, bi: 3, base: 'Milky 7.35 · 2열×29개' }, { label: '폭 위치 +1 mm', Ulen: 0.3, Uwid: 0.3, bi: 4 }] };
     const hb = itemTableHtml(tb, 0.8, 0.8), bl = [...hb.matchAll(/<tr class="fb-base"><td colspan="(\d)"[^>]*>기준: ([^<]*)<\/td><\/tr>/g)];
@@ -1550,7 +1550,7 @@ done();
   const { readFileSync } = await import('node:fs'), rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8'), od = rd('../src/ui/m3/opt-dash.js'), ap = rd('../src/ui/m3/autodesign-panel.js'), rp = rd('../src/ui/m3/results-panel.js');
   okS(/title="적용은 위 \[적용\]">후보 \$\{n\}개 중 최고</.test(od), '후보 n개 중 최고(적용 안내는 툴팁)');
   okS(/title="[^"]*관측면 화살표[^"]*">[^<]{1,30}</.test(od) && /title="관측면 쪽을 뺀 바깥면을 반사 처리[^"]*">[^<]{1,30}</.test(od), '빛 적음 안내 2줄 짧게');
-  okS(/title="길이 프로파일\(각 최대 = 1\)[^"]*">회색 현재 · 색 최적</.test(ap) && /title="[^"]*다른 인자는 최적안 그대로의 추정[^"]*">— 낮추면 효율↑ · 균일도↓</.test(ap), '최적화 결과 회색 글 짧게');
+  okS(/title="길이 프로파일\(각 최대 = 1\)[^"]*">회색 현재 · 색 최적</.test(ap) && /title="[^"]*다른 인자는 최적안 그대로의 추정[^"]*">— 낮추면 <span class="lum-only">효율↑ · <\/span>균일도↓</.test(ap), '최적화 결과 회색 글 짧게');
   okS(rp.includes("'링 · 두께 확대 — [실제 비율] = 실제 모양'"), '2D 링 캡션 짧게');
 }
 { // 2026-11-18 사용자: 광분포 창 = 파랑 · 기구 최적화 창 = 주황, 상단 ④·⑤ 칩과 같은 색(일체형) · 더 심플하게
@@ -1755,15 +1755,15 @@ done();
   const bad = flowState({ state: 'done' }, { Ulen: 0.58, Uwid: 0.64 }, M).opt, ok = flowState({ state: 'done' }, { Ulen: 0.85, Uwid: 0.9 }, M).opt;
   say(bad.chip === '필요' && bad.text === '필요 — 목표 미달' && ok.chip === '불필요' && flowState({ state: 'done' }, { Ulen: 0.58, Uwid: 0.64 }, M, { running: true, frac: 0.3 }).opt.chip === '진행 중 30.0%', `⑤ 칩 짧게 (${bad.chip} | ${ok.chip})`);
 }
-{ // 광속 가정 휘도(2026-11-23 사용자 3안 — 1단계): LED 광속을 안 넣었으면 20 lm/개 가정으로 휘도 표시 · 회색 · 판정 안 함 · 실제 광속 넣으면 그대로
+{ // 광속 미입력(2026-12-20 사용자: 정확하지 않은 휘도는 안 보임 — 2026-11-23 의 1 lm 가정 숫자를 대신함) = 입력 안내 · 판정 안 함 · 실제 광속 넣으면 그대로
   const say = (c, t) => { console.log(`${c ? 'PASS' : 'FAIL'} ${t}`); if (!c) process.exitCode = 1; };
-  const { lumCard, ASSUMED_FLUX } = await import('../src/ui/m3/results-panel.js'), { lumFor } = await import('../src/ui/m3/progressive.js');
+  const { lumCard } = await import('../src/ui/m3/results-panel.js');
   const st = { profile: Float64Array.from([1, 0.5]) }, ph = { eff: 0.2, lum: null, effLum: 0.1, area: 1000, nLeds: 10 };
   const { fmtLum } = await import('../src/ui/m3/results-panel.js');
   say(fmtLum(999.7) === '999' && fmtLum(32984) === '3.2만' && fmtLum(211125) === '21.1만', `휘도 짧은 표기 (${fmtLum(32984)})`);
-  const want = fmtLum(lumFor(ph, 1)), a = lumCard(st, ph, null), b = lumCard(st, ph, 500);
-  say(ASSUMED_FLUX === 1 && a.value === `≈${want} cd/m²` && a.assumed === true && a.pass === null && a.sub === '광속 가정 1 lm/개' && /비례/.test(a.tip) && /데이터시트/.test(a.tip), `가정 휘도 (${a.value} · ${a.sub})`);
-  say(b.pass === null && b.assumed && /판정 안 함/.test(b.sub), `목표가 있어도 가정이면 판정 안 함 (${b.sub})`);
+  const a = lumCard(st, ph, null), b = lumCard(st, ph, 500);
+  say(a.value === '광속 입력' && a.assumed === true && a.pass === null && a.sub === '' && /사양서/.test(a.tip), `광속 미입력 = 입력 안내 (${a.value})`);
+  say(b.pass === null && b.assumed && b.value === '광속 입력', '목표가 있어도 광속이 없으면 판정 안 함');
   const r = lumCard(st, { ...ph, lum: 1234.4 }, 1000);
   say(r.value === '1234 cd/m²' && r.pass === true && !r.assumed, '실제 광속이면 판정 그대로');
 }
