@@ -22,7 +22,7 @@
   {
    "id": 0,
    "name": "P0",
-   "udsName": "부품 1",
+   "udsName": "하우징",
    "bbox": {
     "min": [
      0,
@@ -265,7 +265,7 @@
   {
    "id": 1,
    "name": "P1",
-   "udsName": "부품 2",
+   "udsName": "확산판",
    "bbox": {
     "min": [
      2,
@@ -461,7 +461,7 @@
   {
    "id": 2,
    "name": "P2",
-   "udsName": "부품 3",
+   "udsName": "도광 바",
    "bbox": {
     "min": [
      2,

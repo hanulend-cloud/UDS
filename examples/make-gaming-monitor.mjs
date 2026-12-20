@@ -1,7 +1,9 @@
 // 게이밍 모니터 조명 예제 STEP 만들기(2026-12-15) — 도면 안 LED(기구 STEP 하나), 소재·관측면은 project.json.
 //  monitor-sidelit-bar : 하단 베젤 앞면 라이트바 — 양 끝 측면 입광(사이드뷰 LED 2개씩, 세운 PCB) · 도광 바 192×9×3(사방 공기 틈 0.5) · 덮개 확산판 172×10×2(입광부 10 mm 는 베젤이 가림)
 //  monitor-stand-logo  : 스탠드 로고 조명 — 하우징 60×40×12 · 흑색 앞판(로고 따냄) · 로고 확산 인서트(Λ, 두께 3) · LED 12개 뒤에서 비춤(2026-12-16 최적화 결과를 기본 설계로)
-// 직접 실행: node examples/make-gaming-monitor.mjs  → 이어서 node examples/make-uds.mjs <폴더>
+//  monitor-screen-bar  : 화면 위 스크린바(직하형) — 하우징 404×16×14 · 덮개 확산판 400×12×2 · LED 40개 같은 피치 10 mm (2026-12-20)
+//  monitor-back-arc    : 뒷면 호형 조명 — 반지름 80 · 120° · 덮개 확산판 폭 12 · LED 16개 같은 간격 7.5°(약 10.5 mm) (2026-12-20)
+// 직접 실행: node examples/make-gaming-monitor.mjs [폴더]  → 이어서 node examples/make-uds.mjs <폴더>
 import { box, translate, fuseAll, shapesToStepText } from '../src/export/oc-build.js';
 const { default: init } = await import('opencascade.js/dist/node.js');
 const { writeFileSync, mkdirSync } = await import('node:fs');
@@ -17,7 +19,8 @@ function prism(pts, z0, h) {
   const face = new oc.BRepBuilderAPI_MakeFace_15(poly.Wire(), false).Face();
   return new oc.BRepPrimAPI_MakePrism_1(face, new oc.gp_Vec_4(0, 0, h), false, true).Shape();
 }
-const out = (id, shapes) => { const d = new URL(`./${id}/`, import.meta.url); mkdirSync(d, { recursive: true }); writeFileSync(new URL(`${id}.stp`, d), shapesToStepText(oc, shapes)); console.log(`wrote examples/${id}/${id}.stp`); };
+const only = process.argv[2];   // 폴더 하나만
+const out = (id, shapes) => { if (only && id !== only) return; const d = new URL(`./${id}/`, import.meta.url); mkdirSync(d, { recursive: true }); writeFileSync(new URL(`${id}.stp`, d), shapesToStepText(oc, shapes)); console.log(`wrote examples/${id}/${id}.stp`); };
 
 // ── 1) 측면 입광 라이트바 (x = 길이, y = 보이는 폭, +z = 보는 쪽)
 {
@@ -51,4 +54,34 @@ const out = (id, shapes) => { const d = new URL(`./${id}/`, import.meta.url); mk
   const half = [[48.73, 11.66], [45.27, 13.95], [42.11, 17.42], [38.97, 20.88], [35.82, 24.35], [32.64, 27.85]];
   const pts = half.flatMap(([x, y]) => [[x, y], [60 - x, y]]);
   out('monitor-stand-logo', [housing, plate, logo, pcb, ...pts.map(([x, y]) => led(+x.toFixed(2), +y.toFixed(2)))]);
+}
+
+// ── 2026-12-20 추가 2종: 백색 하우징(앞이 열린 홈) + PCB + LED + 덮개 확산판 — 같은 단면(벽·바닥 2 mm, 덮개 두께 2 mm)
+const rotZ = (shape, rad, dx, dy, dz) => {
+  const r = new oc.gp_Trsf_1(); r.SetRotation_1(new oc.gp_Ax1_2(new oc.gp_Pnt_3(0, 0, 0), new oc.gp_Dir_4(0, 0, 1)), rad);
+  return translate(oc, new oc.BRepBuilderAPI_Transform_2(shape, r, true).Shape(), dx, dy, dz);
+};
+// 탑뷰 LED: 몸체 3×3×1.4 + 렌즈 1×1×0.3(+z 발광). rad = 배치 경로를 따라 돌린 각
+const topLed = (x, y, z, rad = 0) => rotZ(fuseAll(oc, [B(-1.5, -1.5, 0, 1.5, 1.5, 1.4), B(-0.5, -0.5, 1.4, 0.5, 0.5, 1.7)]), rad, x, y, z);
+
+// ── 3) 화면 위 스크린바 (x = 길이, +z = 비추는 쪽)
+{
+  const housing = cut(B(0, 0, 0, 404, 16, 14), B(2, 2, 2, 402, 14, 15));
+  const leds = Array.from({ length: 40 }, (_, k) => topLed(7 + 10 * k, 8, 2.8));
+  out('monitor-screen-bar', [housing, B(2, 2, 12, 402, 14, 14), B(2, 4, 2, 402, 12, 2.8), ...leds]);
+}
+
+// ── 4) 뒷면 호형 조명 (+z = 벽 쪽). 호는 +y 를 가운데로 ±60°
+{
+  // 반지름 r0~r1 · z0~z1 · ±half(도) 부채꼴 띠
+  const sector = (r0, r1, z0, z1, half) => {
+    const a0 = Math.PI / 2 - half * Math.PI / 180, c = Math.cos(a0), q = Math.sin(a0), poly = new oc.BRepBuilderAPI_MakePolygon_1();
+    for (const [r, z] of [[r0, z0], [r1, z0], [r1, z1], [r0, z1]]) poly.Add_1(new oc.gp_Pnt_3(r * c, r * q, z));
+    poly.Close();
+    const face = new oc.BRepBuilderAPI_MakeFace_15(poly.Wire(), false).Face();
+    return new oc.BRepPrimAPI_MakeRevol_1(face, new oc.gp_Ax1_2(new oc.gp_Pnt_3(0, 0, 0), new oc.gp_Dir_4(0, 0, 1)), 2 * half * Math.PI / 180, true).Shape();
+  };
+  const housing = cut(sector(72, 88, 0, 14, 61.5), sector(74, 86, 2, 15, 60));
+  const leds = Array.from({ length: 16 }, (_, k) => { const a = (30 + 3.75 + 7.5 * k) * Math.PI / 180; return topLed(80 * Math.cos(a), 80 * Math.sin(a), 2.8, a); });
+  out('monitor-back-arc', [housing, sector(74, 86, 12, 14, 60), sector(76, 84, 2, 2.8, 60), ...leds]);
 }

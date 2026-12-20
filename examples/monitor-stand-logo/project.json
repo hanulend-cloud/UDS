@@ -1,5 +1,5 @@
 {
- "version": "examples-2026-12-16",
+ "version": "examples-2026-12-20",
  "about": "모니터 스탠드 로고 조명 — 하우징 백색 85% · 흑색 앞판(반사 5%) · 로고 Λ 확산 인서트 두께 3 mm · Milky 0.68 PC(획 폭 약 3.7 mm) · LED 12개 Λ 따라 같은 피치 4.7 mm · 목표 0.80/0.80 (2026-12-16 기구 최적화 결과를 기본 설계로)",
  "mech": "examples/monitor-stand-logo/monitor-stand-logo.stp",
  "led": null,
@@ -24,7 +24,8 @@
      40,
      12
     ],
-    "matKeep": true
+    "matKeep": true,
+    "reflMaterial": "abs-white"
    },
    {
     "id": 1,
@@ -43,7 +44,8 @@
      40,
      1.5
     ],
-    "matKeep": true
+    "matKeep": true,
+    "reflMaterial": "abs-black"
    },
    {
     "id": 2,
@@ -803,7 +805,8 @@
      13,
      14,
      15
-    ]
+    ],
+    "virtual": null
    },
    "manual": {
     "pcb": {
@@ -837,12 +840,15 @@
    "targetLum": null,
    "smooth": "tri3",
    "targetNoise": 0.02,
-   "noiseRev": 2
+   "noiseRev": 2,
+   "targetLumOn": false
   },
   "checks": {
    "minWall": 0.8,
    "minReach": 0.5,
    "maxLeak": 0.2
-  }
+  },
+  "clearRev": 1,
+  "groups": []
  }
 }

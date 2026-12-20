@@ -1,8 +1,778 @@
 {
- "version": "examples-2026-11-07",
- "about": "링 확산판 + 링 PCB + 도면 안 LED 12개 — 링 모양 2D 광분포 확인용 (소재·관측면은 직접 지정)",
+ "version": "examples-2026-12-20",
+ "about": "소형 링 조명(연습용) — 바닥판 백색 85% · 링 확산판 r 32~40 · Milky 3 PC · 링 PCB · LED 12개 · 목표 0.80/0.80",
  "mech": "examples/ring-12led/ring-12led.stp",
  "led": null,
  "theme": "dark",
- "mech3d": null
+ "mech3d": {
+  "name": "ring-12led.stp",
+  "parts": [
+   {
+    "id": 0,
+    "name": "바닥판",
+    "volume": 12164.246754699652,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     87.99502944946289,
+     87.99751281738281,
+     2
+    ],
+    "matKeep": true,
+    "reflMaterial": "abs-white"
+   },
+   {
+    "id": 1,
+    "name": "링 확산판",
+    "volume": 3619.114736935512,
+    "material": {
+     "kind": "milky",
+     "dbId": "",
+     "milky": 3,
+     "resin": "PC"
+    },
+    "finish": {
+     "kind": "gloss"
+    },
+    "faceFinish": {},
+    "size": [
+     79.99501419067383,
+     79.99750518798828,
+     2
+    ],
+    "matFirst": {
+     "kind": "milky",
+     "dbId": "",
+     "milky": 3,
+     "resin": "PC"
+    }
+   },
+   {
+    "id": 2,
+    "name": "PCB",
+    "volume": 2171.4688421613073,
+    "size": [
+     77.99504089355469,
+     77.99752044677734,
+     1.600000023841858
+    ],
+    "role": "pcb",
+    "pcbOrig": {
+     "name": "부품 3",
+     "material": {
+      "kind": "opaque"
+     },
+     "finish": {
+      "kind": "whiteDiffuse",
+      "R": 0.85
+     },
+     "faceFinish": {}
+    },
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.3
+    },
+    "faceFinish": {}
+   },
+   {
+    "id": 3,
+    "name": "LED 1",
+    "volume": 9.407999999999985,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.8000030517578125,
+     2.799999952316284,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 4"
+   },
+   {
+    "id": 4,
+    "name": "LED 2",
+    "volume": 9.407999999999985,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.799999952316284,
+     2.8000030517578125,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 5"
+   },
+   {
+    "id": 5,
+    "name": "LED 3",
+    "volume": 9.407999999999985,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.8000030517578125,
+     2.799999952316284,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 6"
+   },
+   {
+    "id": 6,
+    "name": "LED 4",
+    "volume": 9.407999999999985,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.799999952316284,
+     2.8000030517578125,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 7"
+   },
+   {
+    "id": 7,
+    "name": "LED 5",
+    "volume": 9.407999999999976,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.8000011444091797,
+     2.799999237060547,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 8"
+   },
+   {
+    "id": 8,
+    "name": "LED 6",
+    "volume": 9.407999999999976,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.799999237060547,
+     2.8000011444091797,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 9"
+   },
+   {
+    "id": 9,
+    "name": "LED 7",
+    "volume": 9.407999999999976,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.799999237060547,
+     2.8000011444091797,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 10"
+   },
+   {
+    "id": 10,
+    "name": "LED 8",
+    "volume": 9.407999999999976,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.8000011444091797,
+     2.799999237060547,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 11"
+   },
+   {
+    "id": 11,
+    "name": "LED 9",
+    "volume": 9.407999999999976,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.8000011444091797,
+     2.799999237060547,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 12"
+   },
+   {
+    "id": 12,
+    "name": "LED 10",
+    "volume": 9.407999999999976,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.799999237060547,
+     2.8000011444091797,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 13"
+   },
+   {
+    "id": 13,
+    "name": "LED 11",
+    "volume": 9.407999999999976,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.799999237060547,
+     2.8000011444091797,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 14"
+   },
+   {
+    "id": 14,
+    "name": "LED 12",
+    "volume": 9.407999999999976,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     2.8000011444091797,
+     2.799999237060547,
+     1.1999999284744263
+    ],
+    "role": "light",
+    "nameOrig": "부품 15"
+   }
+  ],
+  "contacts": [
+   {
+    "a": 0,
+    "faceA": 1,
+    "b": 2,
+    "faceB": 2,
+    "area": 1357.0450045375092,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 3,
+    "faceB": 4,
+    "area": 7.840008411407327,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 4,
+    "faceB": 4,
+    "area": 7.840008411407327,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 5,
+    "faceB": 4,
+    "area": 7.8400084114073305,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 6,
+    "faceB": 4,
+    "area": 7.8400084114073225,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 7,
+    "faceB": 4,
+    "area": 7.840001068114333,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 8,
+    "faceB": 4,
+    "area": 7.84000106811439,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 9,
+    "faceB": 4,
+    "area": 7.840001068114361,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 10,
+    "faceB": 4,
+    "area": 7.840001068114361,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 11,
+    "faceB": 4,
+    "area": 7.840001068114418,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 12,
+    "faceB": 4,
+    "area": 7.840001068114361,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 13,
+    "faceB": 4,
+    "area": 7.840001068114333,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 1,
+    "b": 14,
+    "faceB": 4,
+    "area": 7.840001068114361,
+    "mode": "contact"
+   }
+  ],
+  "light": {
+   "kind": "step",
+   "pcbR": 0.3,
+   "spec": {
+    "model": "lambertian",
+    "beam": 120,
+    "sizeX": 2,
+    "sizeY": 2,
+    "fluxLm": 0,
+    "lumUnit": "mcd",
+    "intensityCd": 0
+   },
+   "step": {
+    "name": "ring-12led · 도면 광원 12개",
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ],
+    "ref": {
+     "part": 0,
+     "face": 5
+    },
+    "leds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11
+    ],
+    "excluded": [],
+    "pcb": -1,
+    "emitters": [
+     {
+      "part": 0,
+      "face": 5,
+      "pos": [
+       36,
+       0,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.8000030517578125,
+       2.799999952316284
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 1,
+      "face": 5,
+      "pos": [
+       0,
+       36,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.799999952316284,
+       2.8000030517578125
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 2,
+      "face": 5,
+      "pos": [
+       -36,
+       0,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.8000030517578125,
+       2.799999952316284
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 3,
+      "face": 5,
+      "pos": [
+       0,
+       -36,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.799999952316284,
+       2.8000030517578125
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 4,
+      "face": 5,
+      "pos": [
+       31.176915168762207,
+       18,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.8000011444091797,
+       2.799999237060547
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 5,
+      "face": 5,
+      "pos": [
+       18,
+       31.176915168762207,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.799999237060547,
+       2.8000011444091797
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 6,
+      "face": 5,
+      "pos": [
+       -18,
+       31.176915168762207,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.799999237060547,
+       2.8000011444091797
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 7,
+      "face": 5,
+      "pos": [
+       -31.176915168762207,
+       18,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.8000011444091797,
+       2.799999237060547
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 8,
+      "face": 5,
+      "pos": [
+       -31.176915168762207,
+       -18,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.8000011444091797,
+       2.799999237060547
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 9,
+      "face": 5,
+      "pos": [
+       -18,
+       -31.176915168762207,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.799999237060547,
+       2.8000011444091797
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 10,
+      "face": 5,
+      "pos": [
+       18,
+       -31.176915168762207,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.799999237060547,
+       2.8000011444091797
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 11,
+      "face": 5,
+      "pos": [
+       31.176915168762207,
+       -18,
+       2.799999952316284
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       2.8000011444091797,
+       2.799999237060547
+      ],
+      "needsCheck": false
+     }
+    ],
+    "fromMech": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14
+    ],
+    "virtual": null
+   },
+   "manual": {
+    "pcb": {
+     "kind": "depth",
+     "depth": 10
+    },
+    "count": 10,
+    "pitch": 0,
+    "side": "direct",
+    "rows": 1,
+    "rowGap": 0
+   }
+  },
+  "observe": {
+   "faces": [
+    {
+     "part": 1,
+     "face": 1
+    }
+   ],
+   "dir": null,
+   "cone": 30,
+   "cell": null,
+   "cellS": null,
+   "cellW": null,
+   "quality": "low",
+   "winS": null,
+   "edgeExcl": 0.5,
+   "targetLen": 0.8,
+   "targetWid": 0.8,
+   "targetLum": null,
+   "smooth": "tri3",
+   "targetNoise": 0.02,
+   "noiseRev": 2,
+   "targetLumOn": false
+  },
+  "checks": {
+   "minWall": 0.8,
+   "minReach": 0.5,
+   "maxLeak": 0.2
+  },
+  "clearRev": 1,
+  "groups": []
+ }
 }

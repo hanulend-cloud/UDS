@@ -72,6 +72,19 @@ process.exitCode = fail ? 1 : 0;
     const roles = U.files.map((f) => f.role).join(), want = P.led ? 'mech,led' : 'mech';
     let same = true; for (const f of U.files) same &&= readFileSync(f.role === 'mech' ? P.mech : P.led).equals(Buffer.from(await f.file.arrayBuffer()));
     ok(/\.uds$/.test(ex.project) && roles === want && same && S.mode === 'mech3d' && !S.mech3d && JSON.stringify(S.mech3dPending ?? null) === JSON.stringify(P.mech3d ?? null), `예제 ${ex.id}: .uds · 도면 ${roles} · 설정 보관분`);
+    // 형식 통일(2026-12-20 사용자): 소재·LED·관측면·목표까지 지정, 부품 이름은 알아볼 수 있게
+    const M = P.mech3d, O = M?.observe, L = M?.light?.step, names = (M?.parts ?? []).map((p) => p.name), bad = [];
+    if (!M) bad.push('설정 없음'); else {
+      if (!O.faces?.length || !M.parts[O.faces[0].part]) bad.push('관측면');
+      if (!((L?.leds?.length ?? 0) >= 2)) bad.push('LED');
+      if (O.targetLen !== 0.8 || O.targetWid !== 0.8) bad.push('목표');
+      if (O.quality !== 'low' || O.smooth !== 'tri3' || O.targetNoise !== 0.02 || O.noiseRev !== 2 || O.cone !== 30) bad.push('계산 조건');
+      if (!M.parts.some((p) => p.material.kind === 'milky')) bad.push('확산 소재');
+      if (M.parts.some((p) => !['light', 'pcb'].includes(p.role) && p.material.kind === 'opaque' && !p.reflMaterial)) bad.push('미지정 소재');
+      if (names.some((n) => /^부품 \d+$/.test(n))) bad.push('부품 이름');
+      if (M.name !== P.mech.split('/').pop()) bad.push('도면 이름');
+    }
+    ok(!bad.length && P.about.length > 20 && ex.title && ex.about && ex.theme === P.theme, `예제 ${ex.id}: 형식 통일${bad.length ? ' — ' + bad.join(' · ') : ''}`);
   } }
 // STEP 도면은 반드시 함께(2026-11-13 사용자 결정): 빠지면 저장 안 함 · 덮어쓸 파일 안의 도면은 되살림 · 쓰는 도면은 보관 한도에서 안 밀림
 { const { pickSources, bundleProject, dropKeys } = await import('../src/ui/step-sources.js');

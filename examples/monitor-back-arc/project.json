@@ -1,0 +1,1026 @@
+{
+ "version": "examples-2026-12-20",
+ "about": "모니터 뒷면 호형 조명 — 반지름 80 mm · 120° · 하우징 백색 85% · 덮개 확산판 폭 12 · Milky 3 PC · LED 16개 피치 약 10.5 mm · 목표 0.80/0.80",
+ "mech": "examples/monitor-back-arc/monitor-back-arc.stp",
+ "led": null,
+ "theme": "dark",
+ "mech3d": {
+  "name": "monitor-back-arc.stp",
+  "parts": [
+   {
+    "id": 0,
+    "name": "하우징",
+    "volume": 14342.417661194748,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     154.67181396484375,
+     53.63960266113281,
+     14
+    ],
+    "matKeep": true,
+    "reflMaterial": "abs-white"
+   },
+   {
+    "id": 1,
+    "name": "덮개 확산판",
+    "volume": 4021.238596594856,
+    "material": {
+     "kind": "milky",
+     "dbId": "",
+     "milky": 3,
+     "resin": "PC"
+    },
+    "finish": {
+     "kind": "gloss"
+    },
+    "faceFinish": {},
+    "size": [
+     148.9563751220703,
+     49,
+     2
+    ],
+    "matFirst": {
+     "kind": "milky",
+     "dbId": "",
+     "milky": 3,
+     "resin": "PC"
+    }
+   },
+   {
+    "id": 2,
+    "name": "PCB",
+    "volume": 1072.3302924252964,
+    "size": [
+     145.4922637939453,
+     46,
+     0.7999999523162842
+    ],
+    "role": "pcb",
+    "pcbOrig": {
+     "name": "부품 3",
+     "material": {
+      "kind": "opaque"
+     },
+     "finish": {
+      "kind": "whiteDiffuse",
+      "R": 0.85
+     },
+     "faceFinish": {}
+    },
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.3
+    },
+    "faceFinish": {}
+   },
+   {
+    "id": 3,
+    "name": "LED 1",
+    "volume": 12.90000000001824,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3.8051090240478516,
+     3.80511474609375,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 4"
+   },
+   {
+    "id": 4,
+    "name": "LED 2",
+    "volume": 12.900000000013918,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.161121368408203,
+     4.1611175537109375,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 5"
+   },
+   {
+    "id": 5,
+    "name": "LED 3",
+    "volume": 12.90000000000897,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.233558654785156,
+     4.233554840087891,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 6"
+   },
+   {
+    "id": 6,
+    "name": "LED 4",
+    "volume": 12.900000000001393,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.1611175537109375,
+     4.161121368408203,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 7"
+   },
+   {
+    "id": 7,
+    "name": "LED 5",
+    "volume": 12.900000000001329,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3.189785957336426,
+     3.189788818359375,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 8"
+   },
+   {
+    "id": 8,
+    "name": "LED 6",
+    "volume": 12.899999999999642,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.017486572265625,
+     4.017486572265625,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 9"
+   },
+   {
+    "id": 9,
+    "name": "LED 7",
+    "volume": 12.90000000000011,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.161121368408203,
+     4.1611175537109375,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 10"
+   },
+   {
+    "id": 10,
+    "name": "LED 8",
+    "volume": 12.899999999999517,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3.5276260375976562,
+     3.5276260375976562,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 11"
+   },
+   {
+    "id": 11,
+    "name": "LED 9",
+    "volume": 12.899999999999272,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.233554840087891,
+     4.233558654785156,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 12"
+   },
+   {
+    "id": 12,
+    "name": "LED 10",
+    "volume": 12.899999999999265,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.233558654785156,
+     4.233554840087891,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 13"
+   },
+   {
+    "id": 13,
+    "name": "LED 11",
+    "volume": 12.899999999999427,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3.189785957336426,
+     3.189788818359375,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 14"
+   },
+   {
+    "id": 14,
+    "name": "LED 12",
+    "volume": 12.8999999999975,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3.8051090240478516,
+     3.80511474609375,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 15"
+   },
+   {
+    "id": 15,
+    "name": "LED 13",
+    "volume": 12.8999999999904,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.017486572265625,
+     4.017486572265625,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 16"
+   },
+   {
+    "id": 16,
+    "name": "LED 14",
+    "volume": 12.89999999997903,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     3.5276260375976562,
+     3.5276260375976562,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 17"
+   },
+   {
+    "id": 17,
+    "name": "LED 15",
+    "volume": 12.899999999977386,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.233554840087891,
+     4.233558654785156,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 18"
+   },
+   {
+    "id": 18,
+    "name": "LED 16",
+    "volume": 12.899999999978586,
+    "material": {
+     "kind": "opaque"
+    },
+    "finish": {
+     "kind": "whiteDiffuse",
+     "R": 0.85
+    },
+    "faceFinish": {},
+    "size": [
+     4.1611175537109375,
+     4.161121368408203,
+     1.7000000476837158
+    ],
+    "role": "light",
+    "nameOrig": "부품 19"
+   }
+  ],
+  "contacts": [
+   {
+    "a": 0,
+    "faceA": 6,
+    "b": 1,
+    "faceB": 1,
+    "area": 360.2291081141733,
+    "mode": "contact"
+   },
+   {
+    "a": 0,
+    "faceA": 7,
+    "b": 1,
+    "faceB": 5,
+    "area": 24.00001082666614,
+    "mode": "contact"
+   },
+   {
+    "a": 0,
+    "faceA": 8,
+    "b": 1,
+    "faceB": 3,
+    "area": 309.963627463237,
+    "mode": "contact"
+   },
+   {
+    "a": 0,
+    "faceA": 9,
+    "b": 1,
+    "faceB": 4,
+    "area": 24.000010826666085,
+    "mode": "contact"
+   },
+   {
+    "a": 0,
+    "faceA": 7,
+    "b": 2,
+    "faceB": 5,
+    "area": 6.399997219841026,
+    "mode": "contact"
+   },
+   {
+    "a": 0,
+    "faceA": 9,
+    "b": 2,
+    "faceB": 4,
+    "area": 6.399997219841026,
+    "mode": "contact"
+   },
+   {
+    "a": 0,
+    "faceA": 10,
+    "b": 2,
+    "faceB": 0,
+    "area": 1340.3490736131903,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 3,
+    "faceB": 4,
+    "area": 9.000012700183788,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 4,
+    "faceB": 4,
+    "area": 8.999999370513706,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 5,
+    "faceB": 4,
+    "area": 8.999999770763452,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 6,
+    "faceB": 4,
+    "area": 8.999999370513478,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 7,
+    "faceB": 4,
+    "area": 8.999998455968978,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 8,
+    "faceB": 4,
+    "area": 9.000012036994804,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 9,
+    "faceB": 4,
+    "area": 8.999999370513024,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 10,
+    "faceB": 4,
+    "area": 8.999999240462785,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 11,
+    "faceB": 4,
+    "area": 8.999999770763452,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 12,
+    "faceB": 4,
+    "area": 8.999999770763452,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 13,
+    "faceB": 4,
+    "area": 8.999998455968978,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 14,
+    "faceB": 4,
+    "area": 9.000012700183902,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 15,
+    "faceB": 4,
+    "area": 9.000012036994804,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 16,
+    "faceB": 4,
+    "area": 8.999999240462557,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 17,
+    "faceB": 4,
+    "area": 8.999999770763452,
+    "mode": "contact"
+   },
+   {
+    "a": 2,
+    "faceA": 2,
+    "b": 18,
+    "faceB": 4,
+    "area": 8.999999370513706,
+    "mode": "contact"
+   }
+  ],
+  "light": {
+   "kind": "step",
+   "pcbR": 0.3,
+   "spec": {
+    "model": "lambertian",
+    "beam": 120,
+    "sizeX": 2,
+    "sizeY": 2,
+    "fluxLm": 0,
+    "lumUnit": "mcd",
+    "intensityCd": 0
+   },
+   "step": {
+    "name": "monitor-back-arc · 도면 광원 16개",
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ],
+    "ref": {
+     "part": 0,
+     "face": 10
+    },
+    "leds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15
+    ],
+    "excluded": [],
+    "pcb": -1,
+    "emitters": [
+     {
+      "part": 0,
+      "face": 10,
+      "pos": [
+       -25.715157508850098,
+       75.75440979003906,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000023211458313,
+       0.9999999019202745
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 1,
+      "face": 10,
+      "pos": [
+       -44.44561809245986,
+       66.51756905399051,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000051660620808,
+       0.9999988224493432
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 2,
+      "face": 10,
+      "pos": [
+       -52.74766540527344,
+       60.14718437194824,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000031568916194,
+       0.9999977736449663
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 3,
+      "face": 10,
+      "pos": [
+       66.51756905399051,
+       44.44561809245986,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000051660620808,
+       0.9999988224493432
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 4,
+      "face": 10,
+      "pos": [
+       5.232250843966139,
+       79.82871428774145,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000048264584562,
+       1.0000003177875625
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 5,
+      "face": 10,
+      "pos": [
+       35.3830959934728,
+       71.74982090274806,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000017935219438,
+       1.0000017935219438
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 6,
+      "face": 10,
+      "pos": [
+       44.44561809245987,
+       66.51756905399051,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000051660620808,
+       0.9999988224493432
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 7,
+      "face": 10,
+      "pos": [
+       15.607225686922504,
+       78.46282203387223,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000002683154356,
+       0.9999965269173093
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 8,
+      "face": 10,
+      "pos": [
+       60.14718437194824,
+       52.74766540527343,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000031568916194,
+       0.9999977736449664
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 9,
+      "face": 10,
+      "pos": [
+       52.74766540527343,
+       60.14718437194824,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000031568916194,
+       0.9999977736449664
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 10,
+      "face": 10,
+      "pos": [
+       -5.232250843966139,
+       79.82871428774145,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000048264584562,
+       1.0000003177875625
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 11,
+      "face": 10,
+      "pos": [
+       25.715157508850098,
+       75.75440979003906,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000023211458313,
+       0.9999999019202745
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 12,
+      "face": 10,
+      "pos": [
+       -35.3830959934728,
+       71.74982090274806,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000017935219438,
+       1.0000017935219438
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 13,
+      "face": 10,
+      "pos": [
+       -15.607225686922504,
+       78.46282203387223,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000002683154356,
+       0.9999965269173093
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 14,
+      "face": 10,
+      "pos": [
+       -60.14718437194824,
+       52.74766540527343,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000031568916194,
+       0.9999977736449664
+      ],
+      "needsCheck": false
+     },
+     {
+      "part": 15,
+      "face": 10,
+      "pos": [
+       -66.51756905399051,
+       44.44561809245986,
+       4.5
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "xAxis": null,
+      "size": [
+       1.0000051660620808,
+       0.9999988224493432
+      ],
+      "needsCheck": false
+     }
+    ],
+    "fromMech": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "virtual": null
+   },
+   "manual": {
+    "pcb": {
+     "kind": "depth",
+     "depth": 10
+    },
+    "count": 10,
+    "pitch": 0,
+    "side": "direct",
+    "rows": 1,
+    "rowGap": 0
+   }
+  },
+  "observe": {
+   "faces": [
+    {
+     "part": 1,
+     "face": 2
+    }
+   ],
+   "dir": null,
+   "cone": 30,
+   "cell": null,
+   "cellS": null,
+   "cellW": null,
+   "quality": "low",
+   "winS": null,
+   "edgeExcl": 0.5,
+   "targetLen": 0.8,
+   "targetWid": 0.8,
+   "targetLum": null,
+   "smooth": "tri3",
+   "targetNoise": 0.02,
+   "noiseRev": 2,
+   "targetLumOn": false
+  },
+  "checks": {
+   "minWall": 0.8,
+   "minReach": 0.5,
+   "maxLeak": 0.2
+  },
+  "clearRev": 1,
+  "groups": []
+ }
+}

@@ -1,5 +1,5 @@
 {
- "version": "examples-2026-11-07",
+ "version": "examples-2026-12-20",
  "about": "평판 2열 — 1열 예제와 같은 하우징·확산판, 도광 바만 폭 12 mm · LED STEP 2열×10개(y 7·13 mm) · 케이스 백색 85% · 확산판 Milky 2 · 목표 0.80/0.80",
  "mech": "examples/flat-2row/mech3d-sample-2row.stp",
  "led": "examples/flat-2row/mech3d-led-sample-2row.stp",
@@ -9,7 +9,7 @@
   "parts": [
    {
     "id": 0,
-    "name": "부품 1",
+    "name": "하우징",
     "volume": 10240.000000000004,
     "material": {
      "kind": "opaque"
@@ -23,11 +23,12 @@
      120,
      20,
      12
-    ]
+    ],
+    "reflMaterial": "abs-white"
    },
    {
     "id": 1,
-    "name": "부품 2",
+    "name": "도광 바",
     "volume": 8352,
     "material": {
      "kind": "clear",
@@ -47,7 +48,7 @@
    },
    {
     "id": 2,
-    "name": "부품 3",
+    "name": "확산판",
     "volume": 3711.999999999999,
     "material": {
      "kind": "milky",
@@ -132,7 +133,9 @@
     "beam": 120,
     "sizeX": 2,
     "sizeY": 2,
-    "fluxLm": 0
+    "fluxLm": 0,
+    "lumUnit": "lm",
+    "intensityCd": 0
    },
    "step": {
     "name": "mech3d-led-sample-2row.stp",
@@ -174,7 +177,8 @@
     ],
     "excluded": [],
     "pcb": 0,
-    "emitters": []
+    "emitters": [],
+    "virtual": null
    },
    "manual": {
     "pcb": {
@@ -207,13 +211,16 @@
    "targetWid": 0.8,
    "targetLum": null,
    "smooth": "tri3",
-   "targetNoise": 0.015,
-   "noiseRev": 1
+   "targetNoise": 0.02,
+   "noiseRev": 2,
+   "targetLumOn": false
   },
   "checks": {
    "minWall": 0.8,
    "minReach": 0.5,
    "maxLeak": 0.2
-  }
+  },
+  "clearRev": 1,
+  "groups": []
  }
 }
