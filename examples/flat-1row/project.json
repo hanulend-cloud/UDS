@@ -1,6 +1,6 @@
 {
  "version": "examples-2026-12-20",
- "about": "평판 1열 — 케이스 백색 85% · 확산판 Milky 2 · 도광 바 투명(폭 4 mm) · LED STEP 10개 1열 · 목표 0.80/0.80",
+ "about": "평판 1열 — 하우징(백색 85%) + 덮개 확산판 Milky 2 · LED STEP 10개 1열 · 목표 0.80/0.80",
  "mech": "examples/flat-1row/mech3d-sample.stp",
  "led": "examples/flat-1row/mech3d-led-sample.stp",
  "theme": "dark",
@@ -45,26 +45,6 @@
      16,
      2
     ]
-   },
-   {
-    "id": 2,
-    "name": "도광 바",
-    "volume": 2784,
-    "material": {
-     "kind": "clear",
-     "resin": "PC",
-     "T": 0.89,
-     "tRef": 2
-    },
-    "finish": {
-     "kind": "gloss"
-    },
-    "faceFinish": {},
-    "size": [
-     116,
-     4,
-     6
-    ]
    }
   ],
   "contacts": [
@@ -98,30 +78,6 @@
     "b": 1,
     "faceB": 0,
     "area": 32,
-    "mode": "contact"
-   },
-   {
-    "a": 0,
-    "faceA": 7,
-    "b": 2,
-    "faceB": 1,
-    "area": 24,
-    "mode": "contact"
-   },
-   {
-    "a": 0,
-    "faceA": 9,
-    "b": 2,
-    "faceB": 0,
-    "area": 24,
-    "mode": "contact"
-   },
-   {
-    "a": 1,
-    "faceA": 4,
-    "b": 2,
-    "faceB": 5,
-    "area": 464,
     "mode": "contact"
    }
   ],

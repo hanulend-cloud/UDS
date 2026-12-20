@@ -18,7 +18,7 @@ UDS 확산판(Milky) 계산 모델의 조사 · 설계 · LightTools(LT) 비교 
 
 | 항목 | 내용 |
 |---|---|
-| 조건 | 보는 각도 ±30°, 1 mm 칸, Milky 2 (PC + PMMA 3 µm 비드) |
+| 조건 | 보는 각도 ±30°, 1 mm 칸, Milky 2 (PC + PMMA 3 µm 비드). 도면 = 투명 바가 있는 원본 `examples/flat-1row/lighttools/flat-1row-lt.uds` (예제 flat-1row 는 2026-12-20 에 바를 뺌) |
 | 폭 방향 분포 차이의 원인 | LT 수신기의 기본 data smoothing(3 bin). 보는 각도나 투명 바 접촉 때문이 아니었음 |
 | 조치 (2026-12-08) | UDS에 Data smoothing 추가. 기본값 **3칸 1:2:1** (관측면 › 상세 › Data smoothing) |
 

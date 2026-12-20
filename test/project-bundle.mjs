@@ -83,6 +83,7 @@ process.exitCode = fail ? 1 : 0;
       if (M.parts.some((p) => !['light', 'pcb'].includes(p.role) && p.material.kind === 'opaque' && !p.reflMaterial)) bad.push('미지정 소재');
       if (names.some((n) => /^부품 \d+$/.test(n))) bad.push('부품 이름');
       if (M.name !== P.mech.split('/').pop()) bad.push('도면 이름');
+      if (/^flat-/.test(ex.id) && (M.parts.length !== 2 || /도광/.test(JSON.stringify(P) + ex.about))) bad.push('평판 예제에 도광 바(2026-12-20 사용자: 직하형이라 필요 없음)');
     }
     ok(!bad.length && P.about.length > 20 && ex.title && ex.about && ex.theme === P.theme, `예제 ${ex.id}: 형식 통일${bad.length ? ' — ' + bad.join(' · ') : ''}`);
   } }

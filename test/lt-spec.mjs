@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { buildLtSpec } from '../tools/make-lt-spec.mjs';
 import { ok, done } from './mech3d-util.mjs';
 const near = (a, b, e) => Math.abs(a - b) <= e;
-const s = await buildLtSpec(fs.readFileSync(new URL('../examples/flat-1row/flat-1row.uds', import.meta.url)));
+const s = await buildLtSpec(fs.readFileSync(new URL('../examples/flat-1row/lighttools/flat-1row-lt.uds', import.meta.url)));
 ok(s.schema === 'uds-lt-spec/1' && s.warnings.length === 0, `경고 0: ${JSON.stringify(s.warnings)}`);
 ok(s.files.length === 2 && s.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256)), 'STEP 2개 sha256');
 const [hs, df, bar] = s.parts;

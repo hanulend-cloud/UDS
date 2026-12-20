@@ -6,8 +6,8 @@
 
 | 폴더 | 내용 | 설정 |
 |---|---|---|
-| `flat-1row` | 평판 1열 — 하우징 120×20×12 · 확산판 116×16×2 (Milky 2) · 도광 바 폭 4 mm (투명) · LED STEP 10개 1열 | 소재·관측면·LED 지정됨 |
-| `flat-2row` | 평판 2열 — 1열과 같은 하우징·확산판, 도광 바 폭 12 mm · LED STEP 2열×10개 (y 7·13 mm) | 소재·관측면·LED 지정됨 |
+| `flat-1row` | 평판 1열 — 하우징 120×20×12 · 확산판 116×16×2 (Milky 2) · LED STEP 10개 1열 | 소재·관측면·LED 지정됨 |
+| `flat-2row` | 평판 2열 — 1열과 같은 하우징·확산판 · LED STEP 2열×10개 (y 7·13 mm) | 소재·관측면·LED 지정됨 |
 | `ring-12led` | 소형 링(연습용) — 바닥판 · 링 확산판 r 32~40(Milky 3) · LED 12개 (도면 안 LED) | 소재·관측면·LED 지정됨 |
 | `monitor-ring-72led` | 모니터 뒷면 링 조명 — 뒷커버 620×370 + 미세 타공 그릴 8장(구멍 약 2.5만 개) + 링 PCB · LED 72개 · 링 확산판(r 95~118, Milky 3). STEP 약 100 MB — `node test/fixtures/monitor-ring-72led.mjs` 로 만듦(STEP 은 git 에 없음) | 소재·관측면·LED 지정됨 |
 | `monitor-screen-bar` | 모니터 상단 스크린바(직하형) — 하우징 404×16×14 백색 85% · 덮개 확산판 400×12×2(Milky 3) · LED 40개 피치 10 mm, LED 끝에서 확산판까지 7.5 mm | 소재·관측면·LED 지정됨 |
@@ -20,7 +20,7 @@
 1열·2열은 케이스 백색 85% · 목표 0.80/0.80 으로 조건을 맞춰 두어 그대로 비교할 수 있습니다.
 Data smoothing은 모든 예제가 기본 **3칸 1:2:1**(LightTools 수신기 smoothing 3 bin 과 가장 비슷, 2026-12-08) — 모든 `project.json` 에 `smooth: "tri3"` 로 적어 둠. 끄면(관측면 › 상세 › Data smoothing › 끔) 균일도가 4~12%p 낮게 나옵니다.
 
-## 1열 vs 2열 비교 기록 (2026-11-07, Milky 최적화 기준)
+## 1열 vs 2열 비교 기록 (2026-11-07, Milky 최적화 기준 — 투명 바가 있던 옛 도면)
 
 | 기구 | Milky | 길이 | 폭 | 광효율 |
 |---|---|---|---|---|
@@ -51,4 +51,4 @@ Data smoothing은 모든 예제가 기본 **3칸 1:2:1**(LightTools 수신기 sm
 ## 다시 만들기
 
 원본(STEP · `project.json`)을 고친 뒤 `node examples/make-uds.mjs` 로 `.uds` 를 다시 만듭니다.
-2열 STEP: `node examples/make-flat-2row.mjs` · 모니터 라이트바·로고 STEP: `node examples/make-gaming-monitor.mjs` · 1열 STEP 원본 생성기: `test/fixtures/mech3d-sample.mjs`, `mech3d-led-sample.mjs`.
+1열·2열 STEP: `node examples/make-flat.mjs` · 모니터 라이트바·로고 STEP: `node examples/make-gaming-monitor.mjs`. LightTools 비교용 옛 1열 도면(투명 바 포함)은 `flat-1row/lighttools/` 에 있습니다.

@@ -1,5 +1,5 @@
 [
- {"id":"flat-1row","title":"평판 1열 (LED 10개)","about":"연습용 기본 — 하우징 + 확산판 + 도광 바(폭 4 mm) + LED 1열","project":"examples/flat-1row/flat-1row.uds","theme":"dark"},
+ {"id":"flat-1row","title":"평판 1열 (LED 10개)","about":"연습용 기본 — 하우징 + 확산판 + LED 1열","project":"examples/flat-1row/flat-1row.uds","theme":"dark"},
  {"id":"flat-2row","title":"평판 2열 (LED 20개)","about":"연습용 — 1열과 같은 하우징·확산판에 LED 2열. 1열과 폭 균일도 비교","project":"examples/flat-2row/flat-2row.uds","theme":"dark"},
  {"id":"ring-12led","title":"소형 링 조명 (LED 12개)","about":"연습용 — 지름 80 mm 링 확산판. 링 모양 2D 광분포 확인","project":"examples/ring-12led/ring-12led.uds","theme":"dark"},
  {"id":"monitor-screen-bar","title":"모니터 상단 스크린바 — 직하형 (LED 40개)","about":"화면 위에 얹는 404 mm 조명 바. LED 간격·Milky 로 점 무늬 없애기","project":"examples/monitor-screen-bar/monitor-screen-bar.uds","theme":"dark"},
