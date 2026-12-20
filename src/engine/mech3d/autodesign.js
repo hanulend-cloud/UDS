@@ -1176,6 +1176,7 @@ export async function runAutoDesign(cfg, io) {
       if (free.length && free.length < tried.length) tried.splice(0, tried.length, ...free);
     }
     steps.push({ stage: 'ledsVerify', tried });
+    const quickMg = new Map(tried.map((t) => [t, quickMargin(t.verified.stats, obs)]));   // 화면 격자로 다시 재기 전 빠른 검토 여유
     const fewestPass = () => { const P = tried.filter((t) => quickMargin(t.verified.stats, obs) >= 0); return P.length ? P.reduce((a, b) => (totalLeds(b.design) < totalLeds(a.design) ? b : a)) : null; };   // 통과안 선택은 ledLimit과 무관하게 길이·폭 목표를 모두 만족해야 함
     const near = () => { const top = Math.max(...tried.map(mgOf)); return tried.filter((t) => mgOf(t) >= top - (top < -FAR_MARGIN ? 1e-9 : SCORE_EPS)).reduce((a, b) => (totalLeds(b.design) < totalLeds(a.design) ? b : a)); };   // 못 닿으면 가장 가까운 안 — 차이가 노이즈 수준이면 적은 개수
     // 1% 로는 미달이어도 근처 후보는 노이즈로 낮게 나온 것일 수 있음 — 적은 개수부터 최대 3개를 0.5% 로 재서 처음 통과한 안
@@ -1193,15 +1194,50 @@ export async function runAutoDesign(cfg, io) {
     if (ledMore) {   // 빠른 검토 통과안이 정밀 판정(화면 격자 · 저화질은 노이즈 0.5%)에서 조금 미달이면 LED 를 늘려 정밀 확인(최대 SHARPEN_MAX 개) — 저화질도(2026-11-22 사용자: 2열 × 29 가 79.2% 로 끝남)
       pick.verified = await judge(pick.design, pick.verified);
       let left = SHARPEN_MAX - 1;
-      for (let n = upTo(totalLeds(pick.design) + 1); left > 0 && quickMargin(pick.verified.stats, obs) < 0 && quickMargin(pick.verified.stats, obs) >= -JUDGE_BAND && n <= cfg.nMax * ledRows; n += ledRows) {   // 상한 = 열당 nMax(몸체 한계, 2026-11-25)
-        if (stop()) return halt();
+      // 한 개수를 정밀 판정(이미 잰 안이면 그 값에서) — 못 놓는 개수·겹침이면 null
+      const judgeN = async (n) => {
         const known = tried.find((t) => totalLeds(t.design) === n && (t.design.rows ?? 1) === ledRows), L = known ? null : ledMore(n);
-        if (!known && (!L || await clashes({ ...d, ...L }))) continue;
+        if (!known && (!L || await clashes({ ...d, ...L }))) return null;
         io.progress?.('verify', 0.5, `최종 화질 미달 — LED ${n}개로 늘려 재확인(몇 분 걸림)`);
         const t = known ?? { design: { ...d, ...L }, verified: await qv({ ...d, ...L }) };
         if (!known) { tried.push(t); more = true; }
         t.verified = await judge(t.design, t.verified);
         left--;
+        return t;
+      };
+      const mgQ = (t) => quickMargin(t.verified.stats, obs), capN = cfg.nMax * ledRows;
+      // 빠른 검토(저화질 격자)는 통과(근처)인데 최종 화질에서 JUDGE_BAND 넘게 미달(2026-12-20 사용자, 스크린바 44개 71%) — 모자란 비율만큼 한 번에 늘려 재고,
+      // 통과하면 그 사이 개수도 재서 적은 쪽으로. 모두 미달이면 잰 것 중 가장 나은 안. 폭이 개수로 안 오르고 길이는 통과(ledLimit)면 늘리지 않음
+      if (mgQ(pick) < -JUDGE_BAND && (quickMg.get(pick) ?? -1) >= -JUDGE_BAND && !(ledLimit && mgOf(pick) >= 0)) {
+        const tgMin = Math.min(...[obs.targetLen, obs.targetWid].filter((x) => x > 0));
+        let lo = totalLeds(pick.design), from = pick;
+        while (left > 0 && mgQ(from) < 0) {
+          let t = null;
+          for (let n = Math.min(downTo(capN), upTo(Math.max(lo + 1, Math.ceil(lo * (1 - mgQ(from) / tgMin))))); n > lo && !t; n -= ledRows) {   // 못 놓는 개수면 한 열씩 줄여 봄
+            if (stop()) return halt();
+            t = await judgeN(n);
+          }
+          if (!t) break;
+          if (stop()) return halt();
+          if (mgQ(t) >= 0 || mgQ(t) > mgQ(pick) + SCORE_EPS) pick = t;
+          if (mgQ(t) >= 0) {
+            for (let hi = totalLeds(t.design); left > 0 && hi - lo > ledRows;) {
+              const mid = upTo(Math.floor((lo + hi) / 2));
+              if (mid <= lo || mid >= hi) break;
+              const m = await judgeN(mid);
+              if (stop()) return halt();
+              if (m && mgQ(m) >= 0) { pick = m; hi = mid; } else lo = mid;
+            }
+            break;
+          }
+          lo = totalLeds(t.design); from = t;
+        }
+        left = 0;
+      }
+      for (let n = upTo(totalLeds(pick.design) + 1); left > 0 && quickMargin(pick.verified.stats, obs) < 0 && quickMargin(pick.verified.stats, obs) >= -JUDGE_BAND && n <= cfg.nMax * ledRows; n += ledRows) {   // 상한 = 열당 nMax(몸체 한계, 2026-11-25)
+        if (stop()) return halt();
+        const t = await judgeN(n);
+        if (!t) continue;
         if (quickMargin(t.verified.stats, obs) >= 0 || quickMargin(t.verified.stats, obs) > quickMargin(pick.verified.stats, obs) + SCORE_EPS) pick = t;
       }
       if (stop()) return halt();
@@ -1209,7 +1245,7 @@ export async function runAutoDesign(cfg, io) {
     d = pick.design; verified = pick.verified;
     if (more && mgOf(pick) < 0) {
       const s = verified.stats, wid = s.Uwid != null && s.Uwid - obs.targetWid < s.Ulen - obs.targetLen;
-      reason = `LED ${ledRows >= 2 ? `${ledRows}열 총 ` : '1열 '}${Math.max(...tried.map((t) => totalLeds(t.design)))}개까지 늘려도 목표 미달 — ${uText(s)} · 한계: ${wid ? '폭 방향 확산 부족(LED 개수로는 안 오름) — Milky·형상으로 보완' : '길이 방향 끝 어두움 — Milky·형상으로 보완'}`;
+      reason = `LED ${ledRows >= 2 ? `${ledRows}열 총 ` : '1열 '}${Math.max(...tried.filter((t) => t.verified.sharp || mgOf(t) < 0).map((t) => totalLeds(t.design)))}개까지 늘려도 목표 미달 — ${uText(s)} · 한계: ${wid ? '폭 방향 확산 부족(LED 개수로는 안 오름) — Milky·형상으로 보완' : '길이 방향 끝 어두움 — Milky·형상으로 보완'}`;
     }
   }
   // 개수별 후보(2026-11-21 사용자 3번) — 고른 배치와 같은 열 수로 총수 ±1·±2 열 단위를 빠른 검토로 재서 지난 후보 표에(최종안 선택은 그대로). 이미 잰 개수는 건너뜀

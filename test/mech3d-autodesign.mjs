@@ -637,6 +637,22 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const b = await run((n) => (n === 3 ? 0.4 : n > first ? 0.81 : 0.79));
   ok(b.r.feasible && b.r.best.count > first && b.r.verified.stats.Ulen === 0.81, `저화질 통과 ${first}개가 화면 격자 미달 → ${b.r.best.count}개 (${b.seen.join()})`);
 }
+{ // 2026-12-20 사용자(스크린바 고화질): 빠른 검토는 통과했는데 화면 격자에서 3%p 넘게 미달 — 전에는 늘려 보지 않고 그 안으로 끝났음(44개 71% 추천, 50개는 재지도 않고 '50개까지 늘려도 미달')
+  const G = { ns: 100, nw: 1, ds: 1, cell: 1, w0: -0.5, L: 100, closed: false, winS: 10, area: new Float64Array(100).fill(1), valid: new Uint8Array(100).fill(1) }, line = { length: 100, closed: false };
+  const cand = candidateGrid(line, { sStep: 2 }), maps = cand.map(({ s }) => Float32Array.from({ length: 100 }, (_, i) => Math.exp(-((i + 0.5 - s) ** 2) / 20))), B = { cand, maps, emitted: 1, gaps: [], sMargin: 0 };
+  const run = async (hi, quick = (n) => (n >= 10 ? 0.85 : 0.5), wid = () => 0.9) => { const seen = []; const r = await runAutoDesign({ stages: { leds: true }, obs: { targetLen: 0.8, targetWid: 0.5 }, current: { milky: 1, count: 3, pitch: 0, rows: 1 }, G, line, nMax: 30, rowsOptions: [1], ladderMs: 1e9, screenGrid: true },
+    { progress() {}, cancelled: () => false, basis: async () => B, verify: async (d, o = {}) => { if (o.screen && d.count !== 3 && seen.at(-1) !== d.count) seen.push(d.count); return { stats: { Ulen: o.screen ? hi(d.count) : quick(d.count), Uwid: wid(d.count, !!o.screen), empty: false, relNoise: o.noise ?? 0.01 }, eff: 0.2, photons: 1e7 }; } }); return { r, seen }; };
+  const a = await run((n) => (n >= 12 ? 0.82 : 0.71));
+  ok(a.seen[0] === 10 && a.r.feasible && a.r.best.count === 12 && a.seen.length <= 3, `화면 격자 9%p 미달 → 늘려서 통과: ${a.r.best.count}개 (${a.seen.join()})`);
+  const b = await run((n) => (n >= 11 ? 0.82 : 0.71));
+  ok(b.r.feasible && b.r.best.count === 11, `통과하면 그 사이 개수도 재서 적은 쪽: ${b.r.best.count}개 (${b.seen.join()})`);
+  const c = await run((n) => (n < 10 ? 0.3 : n === 10 ? 0.71 : 0.76));
+  ok(!c.r.feasible && c.r.best.count > 10 && c.r.verified.stats.Ulen === 0.76 && c.seen.length <= 3, `모두 미달이면 화면 격자로 잰 것 중 가장 나은 안: ${c.r.best.count}개 ${c.r.verified.stats.Ulen}`);
+  const n0 = +(/(\d+)개까지 늘려도/.exec(c.r.reason)?.[1] ?? 0);
+  ok(n0 === 0 || c.seen.includes(n0), `'N개까지 늘려도 미달' 의 N 은 화면 격자로 잰 개수: ${c.r.reason} (${c.seen.join()})`);
+  const e = await run(() => 0.4, () => 0.6);
+  ok(!e.r.feasible && e.seen.length === 1, `빠른 검토부터 크게 미달이면 화면 격자로 더 늘려 재지 않음: ${e.seen.join()}`);
+}
 { // 최종 판정 시간(2026-11-12, 3번 묶음 A): LED 재확인이 없으면 저화질 재계산은 짧은 추정(광자 수 정하기용)만 · 화면 격자가 목표 노이즈에 못 닿으면 이어서 더 잼(판정 규칙 그대로)
   const calls = [], io = { milkyRows: async (d, ms) => rowsOf(ms), progress() {}, cancelled: () => false,
     verify: async (d, o = {}) => { calls.push({ cur: d.milky === 3, ...o, from: o.from ? { screen: !!o.from.screen } : null }); const rn = o.screen ? (o.from?.screen ? o.noise : 0.014) : 0.02; return { stats: { ...st(0.818, 0.9), relNoise: rn }, eff: 0.5, photons: 1e6, screen: !!o.screen }; } };
