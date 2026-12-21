@@ -51,5 +51,6 @@ ok(g({calc:above}).cls==='ok' && g({calc:above,checksBad:true}).cls==='near', '�
 ok(g({calc:calc('done',.72,.94)}).cls==='bad' && g({calc:calc('running')}).cls==='run', '미달과 계산 중 램프 구분');
 ok(g({ad:{running:{frac:.4}}}).task==='opt' && !g({ad:{running:{},paused:true}}).task &&
   !g({ad:{result:{feasible:true}}}).task, '최적화 실행 중에만 상단 진행 표시');
-ok(['run','ok','bad','check'].every(key=>css.includes('background: var(--uniform-'+key+')') && css.includes('--gd: var(--uniform-'+key+')')), '상단과 하단의 상태 색상 공유');
+ok(['run','ok','bad','check'].every(key=>css.includes('border-color: var(--uniform-'+key+')') && css.includes('--gd: var(--uniform-'+key+')')), '상단과 하단의 상태 색상 공유');
+ok(!/m3-sum-u[^{]*\{[^}]*background: var\(--uniform-/.test(css), '균일도 칸 바탕 전체를 판정 색으로 칠하지 않음(2026-12-21 사용자: 너무 강렬 — 글씨·테두리만)');
 done();

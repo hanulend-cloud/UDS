@@ -13,6 +13,24 @@ export function splitPx(W, frac) {
   return { l: Math.round(l), r: Math.round(r) };
 }
 
+// 결과 요약(길이·폭 균일도) 칸을 ④ 결과창과 같은 폭·같은 오른쪽 끝에 맞춤(2026-12-21 사용자) — 순수. 좁은 화면(쌓인 배치)·결과창 숨김 = null(원래 배치)
+export function kpiAlign(row, right, winW) {
+  if (!right || !(right.width > 0) || winW <= NARROW) return null;
+  return { w: Math.round(right.width), mr: Math.max(0, Math.round(row.right - right.right)) };
+}
+export function mountKpiAlign(kpi, right) {
+  if (!kpi || !right || kpi.dataset.align) return;
+  kpi.dataset.align = '1';
+  const row = kpi.parentElement;
+  const apply = () => {
+    const a = kpiAlign(row.getBoundingClientRect(), right.getBoundingClientRect(), window.innerWidth);
+    kpi.classList.toggle('m3-kpi-al', !!a);
+    if (a) { kpi.style.width = `${a.w}px`; kpi.style.marginRight = `${a.mr}px`; } else { kpi.style.removeProperty('width'); kpi.style.removeProperty('margin-right'); }
+  };
+  const ro = new ResizeObserver(apply); ro.observe(right); ro.observe(row);
+  apply();
+}
+
 export function mountSplitter(main) {
   if (!main || main.dataset.split) return;
   main.dataset.split = '1';

@@ -408,6 +408,15 @@ ok(clampCap(12) === 10 && clampCap(0.1) === 0.5 && clampCap(3) === 3 && clampCap
   const d = splitPx(1400, null), a = splitPx(1000, { l: 0.3, r: 0.4 }), b = splitPx(1000, { l: 0.05, r: 0.05 }), c = splitPx(900, { l: 0.5, r: 0.5 });
   ok(d.l === 260 && d.r === 430 && a.l === 300 && a.r === 400 && b.l === 180 && b.r === 260 && 900 - c.l - c.r >= 280 - 1, `splitPx: ${JSON.stringify([d, a, b, c])}`);
 }
+{ // 결과 요약(길이·폭 균일도) 칸 = ④ 결과창과 같은 폭·같은 오른쪽 끝(2026-12-21 사용자) — 좁은 화면(쌓인 배치)은 원래대로
+  const { kpiAlign } = await import('../src/ui/m3/splitter.js');
+  const a = kpiAlign({ left: 0, right: 1920 }, { left: 1486, right: 1916, width: 430 }, 1920);
+  ok(a && a.w === 430 && a.mr === 4, `kpiAlign 기본: ${JSON.stringify(a)}`);
+  const b = kpiAlign({ left: 0, right: 1600 }, { left: 1100.4, right: 1596.2, width: 495.8 }, 1600);
+  ok(b && b.w === 496 && b.mr === 4, `kpiAlign 끌어서 넓힘: ${JSON.stringify(b)}`);
+  ok(kpiAlign({ left: 0, right: 1000 }, { left: 0, right: 1000, width: 1000 }, 1000) === null, 'kpiAlign 좁은 화면 = null');
+  ok(kpiAlign({ left: 0, right: 1920 }, { left: 0, right: 0, width: 0 }, 1920) === null, 'kpiAlign 결과창 숨김 = null');
+}
 { // 1D 프로파일 세로 범위: 최저·목표보다 5% 아래를 10% 단위로 내림
   const { plotRange } = await import('../src/ui/m3/results-panel.js');
   const a = plotRange([{ ys: [1, 0.79, NaN, 0.9] }], 0.8), b = plotRange([{ ys: [1, 0.3] }], 0.8), c = plotRange([{ ys: [1, 0.95] }], null);
@@ -1695,7 +1704,7 @@ done();
   const pl = od.slice(od.indexOf('plots.innerHTML'), od.indexOf('plots.innerHTML') + 600);
   say(pl.length > 100 && /계산 추이/.test(pl) && /광경로/.test(pl) && /od-simplot/.test(pl) && !/<details/.test(pl), '계산 추이·광경로 = 늘 보임(접는 칸 아님)');
   say(/q\('avgs'\)\.classList\.toggle\('m3-unit', lc\.ratio == null\)/.test(rp) && /\.m3-reshead \.m3-sum-c > \.s\.m3-unit\s*\{\s*display:\s*none/.test(css), '보드: 광량 보조 줄은 밝기 목표가 있을 때만("최대 대비" 는 툴팁)');
-  say(/\.m3-sum-u:has\(> \.v\.ok\)\s*\{[^}]*background/.test(css) && /\.m3-sum-u:has\(> \.v\.bad\)\s*\{[^}]*background/.test(css) && /\.m3-sum-u:has\(> \.v\.near\)/.test(css), '길이/폭 카드 바탕색 = 판정 색(합격·미달·근처)');
+  say(/\.m3-sum-u:has\(> \.v\.ok\)\s*\{[^}]*border-color/.test(css) && /\.m3-sum-u:has\(> \.v\.bad\)\s*\{[^}]*border-color/.test(css) && /\.m3-sum-u:has\(> \.v\.near\)/.test(css), '길이/폭 카드 테두리·글씨 = 판정 색(합격·미달·근처, 2026-12-21 사용자: 바탕 전체는 너무 강렬)');
 }
 
 // 2D 분포 표시 다듬기(2026-11-22 사용자: 고화질인데 분포가 얼룩져 보임 — 표시만, 판정은 그대로): 1D 와 같은 SG 다듬기를 길이(s)·폭(w) 방향으로.

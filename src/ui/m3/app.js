@@ -31,7 +31,7 @@ import * as L from './leds.js';
 import { buildObsOverlay, cellColors, extractFaces, mapMinCell, mapMaxCell, obsPoint, startSection, paletteCss } from './colormap.js';
 import { mountCommandBar, obsCmd, stepState } from './command-bar.js';
 import { matchingParts, renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
-import { mountSplitter, mountDockSplitter, mountFacSplitter } from './splitter.js';
+import { mountSplitter, mountDockSplitter, mountFacSplitter, mountKpiAlign } from './splitter.js';
 import { createOptDash, createSimDash, simPct, traceFrac, histAfterRestore, symNote } from './opt-dash.js';
 import { geomQuery, geomLimit, geomClash } from './geom-client.js';
 import { renderPropertyPanel } from './property-panel.js';
@@ -246,6 +246,7 @@ let monitor = null;   // ⑤ 기구 최적화 창 — 화면(DOM) 하나에 하�
 export async function mount(ctx) {
   installCommitInputs();
   mountSplitter(document.querySelector('.m3-main'));   // 좌·우 창 폭 끌어서 조절(한 번만 붙음)
+  mountKpiAlign(document.getElementById('m3-kpi'), document.querySelector('.m3-right'));   // 결과 요약 칸 = ④ 결과창 폭(2026-12-21 사용자)
   mountDockSplitter(document.querySelector('#m3-dock'), document.querySelector('#mech3d-wrap'));   // 아래 칸 높이 조절
   // ⑤ 기구 최적화 창(떠 있는 창) — 설계 인자 현황·기구 최적화 칸을 기본 화면에서 빼서 담음. 여닫기 = 명령줄 [5 기구 최적화]
   monitor ??= createMonitor({ anchor: () => document.querySelector('#m3-cmd [data-c="opt"]'), host: $('#mech3d-wrap'), items: [$('#m3-factor'), $('#m3-dock')], onTab: (m) => { if (!A) return; adState().view = m; renderAuto(); }, onChange: (on) => { const b = document.querySelector('#m3-cmd [data-c="opt"]'); if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } winOpenChip('opt', on); if (on && A && !adState().open) adSetOpen(true); if (A) { renderMarkers(); adDetectPath(); } } });

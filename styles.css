@@ -1820,7 +1820,7 @@ button.rs-note { border: 0; background: none; padding: 0; cursor: pointer; }
 .m3-cmdrow { flex-wrap: wrap; }
 .m3-cmdrow .m3-step i { flex: none; }
 #mech3d-wrap:has([data-s="detail"][aria-expanded="false"]) .m3-kpi [data-u="eff"] { display: none; }
-#mech3d-wrap:has(.m3-mon[data-mode="result"]:not([hidden])) .m3-kpi::before { content: "현재안"; padding: 0 6px; color: #dde3ea; }
+#mech3d-wrap:has(.m3-mon[data-mode="result"]:not([hidden])) .m3-kpi::before { content: "현재안"; padding: 0 6px; color: #2f3744; }
 @media (min-width: 1260px) and (max-width: 1650px) {
   .m3-cmdrow .m3-cmd .m3-step { padding-inline: 6px; gap: 2px; }
   .m3-cmdrow .m3-cmd .m3-winic { display: none; }
@@ -1849,19 +1849,21 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 
 /* 결과 요약 영역 배색 B(2026-11-23 사용자 선택: 네이비 + 시안, 굵은 글씨)
    광량·효율 = 네이비 칸·시안 글씨 / 길이·폭 = 판정 색 칸(미달 빨강 · 통과 초록 · 근처 주황), 판정 전엔 광량·효율과 같은 칸 */
-#mech3d-wrap .m3-kpi, #mech3d-wrap[data-theme="dark"] .m3-kpi { background: #232b36; border: 1px solid #3a4452; padding: 3px; }   /* 평상시 = 차분한 슬레이트(2026-11-25 사용자 A안) — 판정 파랑·빨강이 돋보이게 */
+#mech3d-wrap .m3-kpi, #mech3d-wrap[data-theme="dark"] .m3-kpi { background: #b8bec7; border: 1px solid #a3aab4; padding: 3px; }   /* 회색 톤(2026-12-21 사용자: 슬레이트는 어두움) */   /* 평상시 = 차분한 슬레이트(2026-11-25 사용자 A안) — 판정 파랑·빨강이 돋보이게 */
 #mech3d-wrap .m3-kpi .m3-sum .l, #mech3d-wrap .m3-kpi .m3-sum .v { font-weight: 800; text-shadow: none; }
-#mech3d-wrap .m3-kpi .m3-sum > div:not(.m3-sum-x) { background: #2b3441; border: 1px solid #46505f; }
-#mech3d-wrap .m3-kpi .m3-sum .l, #mech3d-wrap .m3-kpi .m3-sum .v { color: #dde3ea; }
-#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u { background: #2b3441; border-color: #46505f; }   /* 길이·폭 균일도 = 흰 글씨 + 진한 파랑 글자 테두리(2026-11-23 사용자), 판정은 칸 바탕색: 통과 파랑 · 미달 빨강 · 근처/계산 중 주황 */
-#mech3d-wrap .m3-kpi .m3-sum-u :is(.l, .v) { color: #b9c3cf; }   /* 판정 전(보통) = 차분한 회청색 칸 · 옅은 글씨, 테두리 글자 없음(2026-11-24 사용자) */
-#mech3d-wrap .m3-kpi .m3-sum-u:has(> .v:is(.ok, .bad, .near, .busy)) :is(.l, .v) { color: #fff; text-shadow: -1px -1px 0 #08195a, 1px -1px 0 #08195a, -1px 1px 0 #08195a, 1px 1px 0 #08195a, 0 0 3px #08195a; }
+#mech3d-wrap .m3-kpi .m3-sum > div:not(.m3-sum-x) { background: #e4e7eb; border: 1px solid #c3c8cf; }
+#mech3d-wrap .m3-kpi .m3-sum .l, #mech3d-wrap .m3-kpi .m3-sum .v { color: #2f3744; }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u { background: #e4e7eb; border-color: #c3c8cf; }   /* 길이·폭 균일도 = 흰 글씨 + 진한 파랑 글자 테두리(2026-11-23 사용자), 판정은 칸 바탕색: 통과 파랑 · 미달 빨강 · 근처/계산 중 주황 */
+#mech3d-wrap .m3-kpi .m3-sum-u :is(.l, .v) { color: #4b5463; }   /* 판정 전(보통) = 차분한 회청색 칸 · 옅은 글씨, 테두리 글자 없음(2026-11-24 사용자) */
+/* 판정 = 글씨·테두리 색만, 바탕은 차분한 칸 그대로(2026-12-21 사용자: 바탕 전체 색은 너무 강렬) — 글씨는 어두운 칸에서 읽히게 밝은 톤 */
+#mech3d-wrap { --uniform-run-tx: #13774f; --uniform-ok-tx: #1560d8; --uniform-bad-tx: #d0142f; --uniform-check-tx: #b05c00; }   /* 밝은 회색 칸에서 읽히는 진한 톤 */
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v:is(.ok, .bad, .near, .busy, .calculating)) { border-width: 2px; }
 #mech3d-wrap { --uniform-run: #168259; --uniform-ok: #1d6cf0; --uniform-bad: #e8193f; --uniform-check: #e08600; }
-#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.bad) { background: var(--uniform-bad); }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.bad) { border-color: var(--uniform-bad); --u-tx: var(--uniform-bad-tx); }
 #mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.near.met),
-#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.ok) { background: var(--uniform-ok); }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.ok) { border-color: var(--uniform-ok); --u-tx: var(--uniform-ok-tx); }
 #mech3d-wrap .m3-kpi .v.near.met::before { content: "≈"; margin-right: 2px; }
-#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.near), #mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.busy) { background: var(--uniform-check); }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.near), #mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.busy) { border-color: var(--uniform-check); --u-tx: var(--uniform-check-tx); }
 /* 가정 휘도(광속 미입력, 2026-11-23) — 회색·기울임 + 클릭하면 LED 광속 입력 */
 .m3-sum .v.assumed { opacity: .7; font-style: italic; }
 .m3-sum-c:has(> .v.assumed) { cursor: pointer; }
@@ -1948,7 +1950,8 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 #mech3d-wrap[data-theme="dark"]:has(.m3-guide[data-task="opt"]) .m3-cmd .m3-flow[data-c="opt"] i { color: white; }
 #mech3d-wrap[data-theme="dark"] .m3-cmd .m3-flow[data-c="sim"]:has(.m3-fs.run) .m3-fs.run,
 #mech3d-wrap[data-theme="dark"]:has(.m3-guide[data-task="opt"]) .m3-cmd .m3-flow[data-c="opt"] .m3-fs.run { color: #74d9a9; }
-#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.calculating) { background: var(--uniform-run); }
+#mech3d-wrap .m3-kpi .m3-sum > div.m3-sum-u:has(> .v.calculating) { border-color: var(--uniform-run); --u-tx: var(--uniform-run-tx); }
+#mech3d-wrap .m3-kpi .m3-sum-u:has(> .v:is(.ok, .bad, .near, .busy, .calculating)) :is(.l, .v) { color: var(--u-tx); text-shadow: none; }
 .m3-guide[data-st="ok"] { --gd: var(--uniform-ok); }
 .m3-guide[data-st="bad"] { --gd: var(--uniform-bad); }
 .gd-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gd); flex: none; }
@@ -2174,3 +2177,22 @@ html :is(button, [role=tab], [role=menuitem]):active:not(:disabled, [aria-disabl
 html:not([data-lum="on"]) :is(.lum-only, .om-ue, .m3-sum-c) { display: none !important; }
 html[data-lum="on"] .lum-off { display: none !important; }
 .m3-lumon { display: flex; align-items: center; gap: 6px; margin-top: 6px; cursor: pointer; }
+
+/* 결과 요약 칸 = ④ 결과창과 같은 폭·같은 오른쪽 끝(2026-12-21 사용자: 단계 칸과 구분되게) — 폭은 splitter.js mountKpiAlign. 칸을 똑같이 나눠 채우고 숫자를 크게 */
+.m3-kpi.m3-kpi-al { box-sizing: border-box; min-width: 0; }
+.m3-kpi.m3-kpi-al .m3-sum { flex: 1 1 auto; min-width: 0; }
+.m3-kpi.m3-kpi-al .m3-sum > div:not(.m3-sum-x) { justify-content: center; min-height: 40px; }
+.m3-kpi.m3-kpi-al .m3-sum > .m3-sum-u { flex: 1 1 0; min-width: max-content; }   /* 길이·폭 = 남는 폭을 반씩 · 휘도·효율(밝기 확인 켰을 때) = 글자 폭만큼 */
+.m3-kpi.m3-kpi-al .m3-sum > .m3-sum-c { flex: none; }
+#mech3d-wrap .m3-kpi.m3-kpi-al .m3-sum .v { font-size: 17px; }   /* 20px 은 너무 큼(2026-12-21 사용자) */
+
+/* 메인 화면 최대로(2026-12-21 사용자: 창 끝까지 · 상단 메뉴·단계 줄 위아래 여백 최소) — 3D 화면일 때만 */
+body:has(#mech3d-wrap:not([hidden])) header { min-height: 34px; padding: 1px 10px; }
+body:has(#mech3d-wrap:not([hidden])) header button { padding-block: 2px; }
+main:has(#mech3d-wrap:not([hidden])) { padding: 0; gap: 0; }
+#mech3d-wrap { border-radius: 0; border-width: 0; }
+.m3-cmdrow > .m3-cmd { padding-top: 2px; padding-bottom: 2px; min-height: 36px; }
+.m3-cmd .m3-step { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
+.m3-kpi.m3-kpi-al { margin-top: 2px; margin-bottom: 2px; padding: 2px; }
+.m3-kpi.m3-kpi-al .m3-sum > div:not(.m3-sum-x) { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
+.m3-main { padding: 2px; gap: 2px; }
