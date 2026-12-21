@@ -2204,14 +2204,14 @@ html:not([data-lum="on"]) .m3-kpi.m3-kpi-al .m3-sum .l::before { content: none; 
 
 /* 상단 단계 1~5: 끝나도 순서 번호는 그대로, 초록 원 + 오른쪽 위 작은 ✓(2026-12-21 사용자) — 창 제목 번호(.m3-fl)도 같음 */
 .m3-cmd .m3-step i, .m3-fl { position: relative; overflow: visible; }
-.m3-cmd .m3-step.done i::after, .m3-fl.done::after { content: "✓"; position: absolute; right: -5px; top: -5px; width: 11px; height: 11px; border-radius: 50%; background: #fff; color: #1f9d55; font-size: 8.5px; font-weight: 900; line-height: 11px; text-align: center; box-shadow: 0 0 0 1px #1f9d55; }
+.m3-cmd .m3-step.done::after { content: "✓"; flex: none; margin-left: 8px; color: #34d399; font-weight: 900; font-size: 13px; }   /* 끝난 단계 ✓ = 글자 칸 오른쪽 끝, 번호는 그대로(2026-12-21 사용자) */
 /* 단계 칸이 줄 폭을 나눠 채움 — 결과 칸 앞에 빈 공간이 남지 않게(2026-12-21 사용자) */
 .m3-cmdrow > .m3-cmd > .m3-step { flex-grow: 1; justify-content: center; }
 
 .m3-cmdrow > .m3-cmd { min-width: min-content; }
 /* 구간 제목: 단계 줄 왼쪽 "진행 단계", 결과 칸 왼쪽 "현재 결과"(2026-12-21 사용자) */
 .m3-sec { flex: none; align-self: center; font-size: 12px; line-height: 1; font-weight: 700; color: var(--m3-headtx, #3b4658); letter-spacing: .02em; padding: 0 6px 0 4px; border: 0; white-space: nowrap; }   /* 한 줄, 테두리·구분선 없이 글씨만 — "구성"·"2D 광량" 소제목과 같은 양식(2026-12-21 사용자) */
-.m3-sec-res { margin-left: 6px; padding: 0 6px 0 10px; }
+.m3-sec-res { margin-left: 6px; padding: 0 12px 0 28px; }   /* 단계 칸과 여유(2026-12-21 사용자) */
 .m3-sec-res:has(+ .m3-kpi:not(:has(.m3-sum))) { display: none; }
 .m3-cmdrow > .m3-sec-res { margin-left: auto; }   /* 줄바꿈돼도 결과 칸 바로 왼쪽에 붙게 */
 .m3-cmdrow > .m3-sec-res + .m3-kpi { margin-left: 0; }

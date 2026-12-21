@@ -539,10 +539,10 @@ function guidance(snap) {
   const M = A.store.mspec, S = A.store.session;
   if (snap.state === 'error') return `계산 실패: ${snap.error}`;
   if (!M.parts.length) return '도면을 추가하세요 — 파일 › 가져오기';   // 하단 안내와 같은 순서(2026-12-15)
-  if (!S.ledLoading && !stepState(M).led) return '광원을 지정하세요 — 명령 막대의 💡 LED 지정';
+  if (!S.ledLoading && !stepState(M).led) return '광원을 지정하세요 — 명령 막대의 ① 광원(LED) 지정';
   if (!M.observe.faces.length) return '관측면을 지정하세요 — 명령 막대의 👁 관측면';
   if (!S.line) return S.lineErr || '관측 라인 인식 중…';
-  if (snap.state === 'idle' && snap.reason === 'notReady') return S.ledLoading ? 'LED STEP 불러오는 중…' : '광원을 지정하세요 — 명령 막대의 💡 LED 지정';   // 읽는 중엔 지정 안내 대신(2026-11-30)
+  if (snap.state === 'idle' && snap.reason === 'notReady') return S.ledLoading ? 'LED STEP 불러오는 중…' : '광원을 지정하세요 — 명령 막대의 ① 광원(LED) 지정';   // 읽는 중엔 지정 안내 대신(2026-11-30)
   if (!snap.stats) return snap.state === 'pending' ? '' : '계산 시작 중…';
   if (snap.stats.empty) return '판정할 유효 셀이 없음 — 관측면이 너무 좁거나 가장자리 제외가 큼';
   return '';
@@ -922,11 +922,11 @@ let adLedCache = null;
 function adBlock(M = A.store.mspec, line = A.store.session.line) {
   if (refining) return '정밀 메시를 만드는 중 — 끝난 뒤 실행하세요';
   if (!line) return '관측 라인이 없음';
-  if (M.light.kind === 'none') return 'LED 를 먼저 지정하세요 — ① LED 지정';
+  if (M.light.kind === 'none') return 'LED 를 먼저 지정하세요 — ① 광원(LED) 지정';
   if (M.light.kind === 'step' && M.light.step && !getLedMesh()) return 'LED 도면을 읽는 중';
   const key = JSON.stringify(M.light), mesh = getLedMesh();   // 계산 갱신마다 불림 — 광원이 그대로면 다시 안 잼
   if (adLedCache?.key !== key || adLedCache.line !== line || adLedCache.mesh !== mesh) { let n = 0; try { n = L.currentEmitters(M, line).length; } catch { n = 0; } adLedCache = { key, line, mesh, n }; }
-  return adLedCache.n ? '' : 'LED 를 먼저 지정하세요 — ① LED 지정';
+  return adLedCache.n ? '' : 'LED 를 먼저 지정하세요 — ① 광원(LED) 지정';
 }
 function monitorSummary() {
   if (!A || !monitor) return;

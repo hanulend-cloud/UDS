@@ -597,8 +597,10 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
 { // 상단 단계 1~5: 끝나도 순서 번호는 늘 보임(✓ 는 작은 표시로) · 단계 칸이 줄 폭을 채움(2026-12-21 사용자: 빈 공간이 있어 완결돼 보이지 않음)
   const { readFileSync } = await import('node:fs'), cb = readFileSync(new URL('../src/ui/m3/command-bar.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   ok(!/textContent = [^;]*'✓'/.test(cb), '단계 번호를 ✓ 로 바꾸지 않음');
-  ok(/\.m3-step\.done i::after[^{]*\{[^}]*content:\s*"✓"/.test(css), '끝난 단계 = 번호 옆 작은 ✓');
+  ok(!/\.m3-step\.done i::after/.test(css) && /\.m3-cmd \.m3-step\.done::after\s*\{[^}]*content:\s*"✓"/.test(css), '끝난 단계 = 번호는 깨끗이, ✓는 글자 칸 오른쪽 끝(2026-12-21 사용자)');
   ok(/\.m3-cmdrow > \.m3-cmd > \.m3-step\s*\{[^}]*flex-grow:\s*1/.test(css), '단계 칸이 남는 폭을 나눠 채움');
+  { const m = css.match(/\.m3-sec-res\s*\{[^}]*padding:\s*0 \d+px 0 (\d+)px/); ok(m && +m[1] >= 20, '단계 칸과 "현재 결과" 사이 여유 ≥ 20px(2026-12-21 사용자)'); }
+  ok(/data-c="led"[^>]*title="[^"]*자동[^"]*"[^>]*><i>1<\/i> 광원\(LED\) 지정<\/button>/.test(cb) && !/<i>1<\/i> LED 지정/.test(cb), '① 단계 이름 = 광원(LED) 지정, 자동 선택 설명은 도움말(2026-12-21 사용자)');
   ok(!/fillText\('예상 점등/.test(readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8')), '2D 점등 보기 그림 위 왼쪽 위 안내 글씨 없음(2026-12-21 사용자)');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   ok(/class="m3-sec"[^>]*>진행 단계</.test(cb), '단계 줄 왼쪽 제목 = 진행 단계(2026-12-21 사용자)');

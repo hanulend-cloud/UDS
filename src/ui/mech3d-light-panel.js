@@ -34,7 +34,7 @@ export const lpTab = (k) => LP_TAB[k];
 // 가장자리 제외 안내(2026-11-18 사용자: 2~3 mm 좁은 면은 폭의 10% 정도) — 실제 쓰는 값이 설정보다 작으면 그 값을 보여 줌
 export const edgeNote = (O, auto) => (Number.isFinite(auto?.edge) && auto.edge < (O.edgeExcl ?? 0.5) - 1e-9 ? `좁은 면 → 폭 10% = ${+auto.edge.toFixed(2)} mm` : '판정에서 뺌');
 export function setLpTab(k, t) { LP_TAB[k] = t === 'detail' ? 'detail' : 'basic'; }
-const TAB_SUB = { light: ['LED 지정', '밝기 · 지향각 · 배광 모델'], leds: ['발광면 · 커버까지 거리', '배치 · 개별 LED 이동'], obs: ['면 · 목표', '보는 범위 · 해상도 · 점검'], pcb: ['지정 · 반사율', '위치 · 크기'] };   // 탭에 무엇이 있는지
+const TAB_SUB = { light: ['광원(LED) 지정', '밝기 · 지향각 · 배광 모델'], leds: ['발광면 · 커버까지 거리', '배치 · 개별 LED 이동'], obs: ['면 · 목표', '보는 범위 · 해상도 · 점검'], pcb: ['지정 · 반사율', '위치 · 크기'] };   // 탭에 무엇이 있는지
 const tabsHtml = (k, dSum = '') => `<div class="m3-tabs" role="tablist"><button type="button" role="tab" data-lp-tab="basic" aria-selected="${LP_TAB[k] === 'basic'}" title="${TAB_SUB[k][0]}">${k === 'light' ? '광원 지정' : k === 'leds' ? '기본 · 크기/거리' : k === 'pcb' ? '기본 · 지정/반사율' : '기본'}</button><button type="button" role="tab" data-lp-tab="detail" aria-selected="${LP_TAB[k] === 'detail'}" title="${esc(dSum || TAB_SUB[k][1])}">${k === 'light' ? '밝기·배광' : k === 'leds' ? '상세 · 배치/이동' : k === 'pcb' ? '상세 · 위치/크기' : '상세'}</button></div>`;
 const wireTabs = (el, k, redraw) => on(el, '[data-lp-tab]', 'click', (x) => { if (LP_TAB[k] !== x.dataset.lpTab) { LP_TAB[k] = x.dataset.lpTab; redraw(); } });
 const wirePick = (el, ui, h) => { el.querySelectorAll('details.m3-fix').forEach((d) => d.addEventListener('toggle', () => setFixOpen(d.open))); on(el, '[data-lp-pick]', 'click', (x) => h.onPick(ui.pick === x.dataset.lpPick ? null : x.dataset.lpPick)); };
@@ -83,7 +83,7 @@ function ledPickCardHtml(m, ui, ready = true) {
     <div class="led-setting"><label>${man.pcb.kind === 'depth' ? '깊이' : '기준 면'}</label><div>${man.pcb.kind === 'depth' ? `<input type="number" min="0.5" step="0.5" value="${man.pcb.depth}" data-lp-man="depth">mm` : `${pickBtn(ui, 'pcb', 'PCB 면 클릭')} ${man.pcb.part != null ? `<span class="mut">부품 ${man.pcb.part + 1} 면 #${man.pcb.face}</span>` : ''}`}</div></div>
     <div class="led-setting"><label>발광</label><select aria-label="발광 방향" data-lp-man="side"><option value="direct" ${sel(man.side, 'direct')}>직하(관측 방향)</option><option value="left" ${sel(man.side, 'left')}>측면 왼쪽</option><option value="right" ${sel(man.side, 'right')}>측면 오른쪽</option></select></div>`;
   const open = MANUAL_OPEN || ui.pick === 'mled' || ui.pick === 'led' || ui.pick === 'ledx' || L.kind === 'manual' || (L.kind === 'step' && !fromMech);   // 직접 지정 중이면 늘 펼침
-  return `<div class="m3-card m3-ledpick"><div class="m3-sub"><i class="m3-fl">1</i> LED 지정</div>
+  return `<div class="m3-card m3-ledpick"><div class="m3-sub"><i class="m3-fl">1</i> 광원(LED) 지정</div>
     <div class="led-method"><button type="button" class="${L.kind === 'none' || !ready ? 'm3-primary' : ''}" data-lp-mauto title="같은 모양 부품 2개 이상 · PCB 위에 올라간 것 = LED, 발광면 = PCB 반대쪽. 도면 부품에 없으면 LED STEP 파일에서 찾음">LED 자동 선택</button> <span class="mut" title="도면·LED STEP 에서 LED 를 찾음">도면에서 찾기</span></div>
     <div class="led-method"><button type="button" data-lp-file-open>LED STEP 불러오기</button><span class="mut">별도 파일</span><input type="file" accept=".stp,.step" hidden data-lp-file></div>
     <div class="led-method"><button type="button" data-lp-manual aria-expanded="${open}">LED 수동 선택 ${open ? '▴' : '▾'}</button> <span class="mut" title="방식을 골라 직접 지정">직접 지정</span></div>
@@ -163,7 +163,7 @@ function ledTabHtml(m, ui, tab) {
   const L = m.light, st = L.kind === 'step' ? L.step : null, man = L.manual, lay = ui.lay ?? null;
   const n = st ? (lay?.emitters?.length ?? (st.leds ?? []).filter((i) => !(st.excluded ?? []).includes(i)).length) : (man?.count ?? 0) * (man?.rows === 2 ? 2 : 1);
   const ready = st ? !!st.emitters?.length : true, gap = ui.ledGap, faceP = L.kind === 'manual' && man?.pcb?.kind === 'face', noGap = !Number.isFinite(gap);
-  const dis = faceP ? 'PCB 를 기구 면으로 지정해서 높이는 그 면이 정함 — 광원의 ① LED 지정에서 "관측면 아래 깊이" 로 바꾸면 조절 가능' : noGap ? 'LED 앞쪽에서 커버(관측면 부품)를 찾지 못함' : '';
+  const dis = faceP ? 'PCB 를 기구 면으로 지정해서 높이는 그 면이 정함 — 광원의 ① 광원(LED) 지정에서 "관측면 아래 깊이" 로 바꾸면 조절 가능' : noGap ? 'LED 앞쪽에서 커버(관측면 부품)를 찾지 못함' : '';
   const canDel = !!st && (!st.virtual || (!!stepRefEmitter(st) && !!ui.line));   // 원래 배치 = 빛 끄기, 편집한 배치 = 목록에서 삭제
   const arrange = st ? stepLayoutRowHtml(st, ui.line ?? null, n)
     : `<div class="m3-row"><b>LED ${n}개</b></div>${man.positions?.length ? `<div class="m3-row mut">기구 최적화 배치 — 위치 ${man.positions.length}개 · 개수·피치·열을 고치면 균등 배치로</div>` : ''}<label class="prop-field"><span>열당 개수</span><input type="number" min="1" step="1" value="${man.count}" data-lp-man="count" aria-label="LED 개수"><span>개</span></label><label class="prop-field"><span>피치</span><input type="number" min="0" step="0.5" value="${man.pitch}" data-lp-man="pitch" aria-label="LED 피치 mm"><span>mm</span></label><div class="led-hint">피치가 0이면 같은 간격으로 배치합니다.</div>${ledRowsHtml(man, ui.line ?? null, 'man')}`;

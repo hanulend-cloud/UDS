@@ -109,7 +109,7 @@ const commonLight = m => {
   setLpTab('leds', 'basic'); }
 { // 지정은 광원 노드에서만, LED 노드·LED 한 개는 사양만(2026-11-04)
   const mech = { light: { ...defaultLight(), kind: 'step', step: { fromMech: [0, 1], leds: [0, 1], excluded: [], emitters: [{ pos: [0, 0, 0] }], offset: [0, 0, 0], rot: [0, 0, 0], name: 'x' } } };
-  const shut = ledPanelHtml(mech, ui({ pickOnly: true })); ok(shut.includes('class="m3-fl">1</i> LED 지정') && shut.indexOf('data-lp-mauto') < shut.indexOf('LED 수동 선택') && !shut.includes('data-lp-kind') && shut.includes('밝기·배광') && shut.includes('data-lp-geometry') && !shut.includes('data-lp-beam'), '광원 노드 = ① 칸: 자동 아래 수동(접힘)');
+  const shut = ledPanelHtml(mech, ui({ pickOnly: true })); ok(shut.includes('class="m3-fl">1</i> 광원(LED) 지정') && shut.indexOf('data-lp-mauto') < shut.indexOf('LED 수동 선택') && !shut.includes('data-lp-kind') && shut.includes('밝기·배광') && shut.includes('data-lp-geometry') && !shut.includes('data-lp-beam'), '광원 노드 = ① 칸: 자동 아래 수동(접힘)');
   setManualOpen(true); const p = ledPanelHtml(mech, ui({ pickOnly: true })); setManualOpen(false);
   ok(p.indexOf('LED 수동 선택') < p.indexOf('data-lp-kind') && ['value="click"', 'value="step"', 'value="manual"', 'value="none"'].every((o) => p.includes(o)) && p.includes('value="click" selected') && !p.includes('value="mech"'), '수동 선택을 누르면 방식 선택 칸');
   ok(ledPanelHtml(mech, ui({ pickOnly: true, pick: 'mled' })).includes('클릭 대기 중 — 취소') && ledPanelHtml(man, ui({ pickOnly: true })).includes('data-lp-kind'), '직접 지정 중이면 늘 펼침');

@@ -3,7 +3,7 @@ import { judgeStats } from '../../engine/mech3d/tally.js';
 import { stepState } from './command-bar.js';
 import { fmtProg, bothUniformitiesMet } from './progressive.js';
 
-const LABEL = { led: 'LED 지정', obs: '관측면 지정', tgt: '목표 설정', run: '다시 계산', resume: '이어서 계산', final: 'Final 계산', opt: '기구 최적화 열기', flux: '광속 입력' };
+const LABEL = { led: '광원(LED) 지정', obs: '관측면 지정', tgt: '목표 설정', run: '다시 계산', resume: '이어서 계산', final: 'Final 계산', opt: '기구 최적화 열기', flux: '광속 입력' };
 // d = { M, S(세션), calc(스냅숏), ad: { running, paused, result, undo }, flux(광속 입력됨), checksBad } → { now, next, act?(단추), cls: 'run'|'ok'|'near'|'bad'|'todo' }
 export function guideOf({ M, S, calc = {}, ad = {}, flux = true, checksBad = false }) {
   const r = (cls, now, next, act = null) => ({ cls, now, next, act });
