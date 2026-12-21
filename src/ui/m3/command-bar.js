@@ -1,6 +1,7 @@
 import { judgeStats, fmtJudge } from '../../engine/mech3d/tally.js';
 import { fmtProg } from './progressive.js';
 import { defaultObserve } from '../../engine/mech3d/defs.js';
+import { matchingParts } from './feature-tree.js';
 const TG0 = defaultObserve();   // 기본 목표 그대로인지 알려 줌(2026-12-16 검토)
 // 명령 막대 — ① LED 지정 ② 관측면 지정 ③ 목표 설정(사용 순서). 나머지는 상단 메뉴
 // h = { onLed(), onObs(), onTarget() }
@@ -47,19 +48,25 @@ export function flowState(calc, stats, M, ad = {}) {
   opt.chip = opt.text.replace(/ — 목표 (미달|근처)$/, '').replace(/^불필요\(목표 통과\)$/, '불필요');   // 상단 칩 = 짧게(④ 가 판정을 보여 줌, 2026-11-23) · 전체 글은 툴팁
   return { sim, opt };
 }
+// 소재 빠진 부품 수 — 미지정(불투명으로 계산) + 확인 필요(가정값). ④ 칸 주황 표시용(2026-12-21 사용자)
+export function matMissing(M) {
+  const unset = M?.parts ? matchingParts(M, null, 'unset').length : 0, auto = M?.parts ? matchingParts(M, null, 'auto').length : 0;
+  return { n: unset + auto, unset, auto, tab: unset ? 'unset' : 'auto' };
+}
 export function mountCommandBar(el, h) {
   let lastStats = null, lastFlow = null;
-  el.innerHTML = `<span class="m3-sec" title="1 → 5 순서대로 진행">진행 단계</span><button type="button" class="m3-step" data-c="led" aria-pressed="false" title="같은 LED 부품이 PCB 위에 2개 이상이면 자동으로 찾아 지정 — 틀리거나 못 찾으면 3D 에서 LED 를 직접 클릭"><i>1</i> 광원(LED) 지정</button><span class="m3-arrow">›</span>
-    <button type="button" class="m3-step" data-c="obs" aria-pressed="false"><i>2</i> 관측면 지정</button><span class="m3-arrow">›</span>
+  el.innerHTML = `<span class="m3-sec" title="1 → 5 순서대로 진행">진행 단계</span><button type="button" class="m3-step" data-c="led" aria-pressed="false" title="LED 자동 지정 — 틀리면 3D 에서 LED 를 클릭"><i>1</i> 광원(LED) 지정</button><span class="m3-arrow">›</span>
+    <button type="button" class="m3-step" data-c="obs" aria-pressed="false" title="사람이 보는 면 — 여기서 균일도를 잼. 3D 에서 면 클릭"><i>2</i> 관측면 지정</button><span class="m3-arrow">›</span>
     <button type="button" class="m3-step" data-c="tgt" aria-pressed="false"><i>3</i> 목표 설정 <span class="mut" data-tgt></span></button><span class="m3-arrow">›</span>
-    <button type="button" class="m3-step m3-flow" data-c="sim" title="창 열기/닫기 — 광분포 시뮬레이션 창(진행 현황 · 2D · 1D 크게). 결과는 오른쪽에 나옴 · 계산은 설계를 바꾸면 자동으로 시작(아래 상태줄에서 멈춤·다시 실행)"><i>4</i> 광분포 시뮬레이션 <span data-flow="sim"></span><span class="m3-winic" aria-hidden="true">⧉</span></button><span class="m3-arrow">›</span>
-    <button type="button" class="m3-step m3-flow" data-c="opt" title="창 열기/닫기 — 목표 미달이면 Milky·LED 위치·형상 후보를 찾아 최종 화질로 판정, 적용하면 그 값이 4 광분포 시뮬레이션에 그대로 나옴"><i>5</i> 기구 최적화 <span data-flow="opt"></span><span class="m3-winic" aria-hidden="true">⧉</span></button>`;
+    <button type="button" class="m3-step m3-flow" data-c="sim" title="결과 창 크게 보기 — 설계를 바꾸면 자동 계산"><i>4</i> 광분포 시뮬레이션 <span data-flow="sim"></span><span class="m3-matw" data-matw hidden></span><span class="m3-winic" aria-hidden="true">⧉</span></button><span class="m3-arrow">›</span>
+    <button type="button" class="m3-step m3-flow" data-c="opt" title="목표 미달이면 LED 위치·Milky·형상을 자동 개선"><i>5</i> 기구 최적화 <span data-flow="opt"></span><span class="m3-winic" aria-hidden="true">⧉</span></button>`;
   const b = (k) => el.querySelector(`[data-c="${k}"]`);
   b('led').onclick = () => h.onLed();
   let last = null;   // ②·③ 중 마지막에 누른 것 — 다른 곳을 고르면 지움
   b('obs').onclick = () => { last = 'obs'; h.onObs(); };
   b('tgt').onclick = () => { last = 'tgt'; h.onTarget(); toggle(b('obs'), false); toggle(b('tgt'), true); };   // 이미 같은 창이면 다시 그리지 않을 수 있어 바로 켬
   b('sim').onclick = () => h.onSim?.();
+  el.querySelector('[data-matw]').onclick = (e) => { e.stopPropagation(); h.onMaterials?.(e.currentTarget.dataset.tab); };   // 표시만 누르면 소재 목록(④ 창은 안 엶)
   b('opt').onclick = () => h.onOpt?.();
   const toggle = (n, on) => {
     if (n.classList.contains('on') !== on) n.classList.toggle('on', on);
@@ -77,7 +84,10 @@ export function mountCommandBar(el, h) {
       if (!M) return;
       const st = stepState(M);
       [['led', st.led, '1'], ['obs', st.obs, '2'], ['tgt', st.tgOk, '3']].forEach(([k, d, n]) => { const x = b(k); x.classList.toggle('done', d); const i = x.querySelector('i'); if (i.textContent !== n) i.textContent = n; });   // 끝나도 번호 그대로(초록 + 작은 ✓ = CSS, 2026-12-21 사용자)
-      const t = el.querySelector('[data-tgt]'); if (t.textContent !== st.tgt) t.textContent = st.tgt;
+      { const w = el.querySelector('[data-matw]'), m = matMissing(M), tx = m.n ? `소재 ${m.n}` : '';
+        if (w.hidden !== !m.n) w.hidden = !m.n; if (w.textContent !== tx) w.textContent = tx; w.dataset.tab = m.tab;
+        const tip = m.n ? `소재를 정하지 않은 부품 ${m.n}개(미지정 ${m.unset} · 확인 필요 ${m.auto}) — 결과가 실제와 다를 수 있음. 누르면 목록 열기` : ''; if (w.title !== tip) w.title = tip; }
+      const t = el.querySelector('[data-tgt]'); if (t.textContent !== st.tgt) t.textContent = st.tgt; { const tt = `목표 균일도(길이 / 폭) — ${st.tgt}`, bt = b('tgt'); if (bt.title !== tt) bt.title = tt; }
       // 4 광분포 시뮬레이션 · 5 기구 최적화 — 상태 문구(색 = 통과/미달/필요)와 끝난 단계 ✓
       const f = flowState(S.calc, lastStats, M, h.adFlow?.() ?? {});
       lastFlow = f;

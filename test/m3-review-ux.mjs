@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as AP from '../src/ui/m3/autodesign-panel.js';
 import { seqCounts } from '../src/ui/m3/opt-dash.js';
 import { guideOf } from '../src/ui/m3/guide.js';
-import { stepState } from '../src/ui/m3/command-bar.js';
+import { stepState, matMissing } from '../src/ui/m3/command-bar.js';
 import { bothUniformitiesMet } from '../src/ui/m3/progressive.js';
 import { nextAction, overallVerdict } from '../src/ui/m3/results-panel.js';
 import { ok, done } from './mech3d-util.mjs';
@@ -111,5 +111,17 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
 { // 소재 용어(2026-12-18 사용자: 자동·임시 소재는 무엇을 해야 하는지 안 보임) — 할 일 = 소재 확인 필요 · 넣어 둔 값 = 가정값
   const rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\/\/.*$/gm, ''), all = ['../src/main.js', '../index.html', '../src/ui/m3/app.js', '../src/ui/m3/autodesign-panel.js', '../src/ui/m3/bulk-properties.js', '../src/ui/m3/cad-change.js'].map(rd).join('\n');
   ok(!/자동 ?소재|임시 ?소재/.test(all) && /소재 확인 필요/.test(all) && /이 소재가 맞음/.test(all) && /소재 바꾸기/.test(all), '자동·임시 소재라는 말 없음 · 할 일과 단추가 보임');
+}
+{ // 소재 빠진 부품 = ④ 칸 주황 표시(2026-12-21 사용자) — 미지정(불투명으로 계산) + 확인 필요(가정값), LED·PCB 제외
+  const P = (o) => ({ name: 'p', role: 'part', material: { kind: 'opaque' }, ...o });
+  const M = { parts: [P({}), P({ matAuto: true, material: { kind: 'milky' } }), P({ reflMaterial: 'w' }), P({ role: 'pcb' }), P({ role: 'light' }), P({ material: { kind: 'clear' } })] };
+  const r = matMissing(M);
+  ok(r.n === 2 && r.unset === 1 && r.auto === 1 && r.tab === 'unset', '미지정 1 + 확인 필요 1 = 2, 열 탭 = 미지정 먼저');
+  ok(matMissing({ parts: [P({ reflMaterial: 'w' })] }).n === 0 && matMissing(null).n === 0, '모두 지정 = 0(표시 없음)');
+  ok(matMissing({ parts: [P({ matAuto: true, material: { kind: 'milky' } })] }).tab === 'auto', '확인 필요만 있으면 그 탭');
+  const cb = readFileSync(new URL('../src/ui/m3/command-bar.js', import.meta.url), 'utf8');
+  ok(/data-c="sim"[^`]*data-matw[^`]*<\/button>/.test(cb) && /stopPropagation\(\);\s*h\.onMaterials/.test(cb), '④ 칸 안의 표시를 누르면 소재 목록 열기(④ 창 열기는 안 함)');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  ok(/\.m3-matw\s*\{[^}]*background:\s*#ff8c00/.test(css), '표시 = 주황');
 }
 done();

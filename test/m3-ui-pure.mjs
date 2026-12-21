@@ -601,6 +601,13 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
   ok(/\.m3-cmdrow > \.m3-cmd > \.m3-step\s*\{[^}]*flex-grow:\s*1/.test(css), '단계 칸이 남는 폭을 나눠 채움');
   { const m = css.match(/\.m3-sec-res\s*\{[^}]*padding:\s*0 \d+px 0 (\d+)px/); ok(m && +m[1] >= 20, '단계 칸과 "현재 결과" 사이 여유 ≥ 20px(2026-12-21 사용자)'); }
   ok(/data-c="led"[^>]*title="[^"]*자동[^"]*"[^>]*><i>1<\/i> 광원\(LED\) 지정<\/button>/.test(cb) && !/<i>1<\/i> LED 지정/.test(cb), '① 단계 이름 = 광원(LED) 지정, 자동 선택 설명은 도움말(2026-12-21 사용자)');
+  { const tips = ['led', 'obs', 'sim', 'opt'].map(k => (cb.match(new RegExp(`data-c="${k}"[^>]*title="([^"]*)"`)) || [])[1] || '');
+    ok(tips.every(t => t && t.length <= 45), '단계 도움말 = 핵심만, 45자 이내(2026-12-21 사용자): ' + tips.map(t => t.length).join('/'));
+    ok(/관측면|보는 면/.test(tips[1]) && /균일도/.test(tips[1]) && !/Receiver|Reciever/i.test(cb), '② 도움말 = 보는 면·균일도, Receiver 없음');
+    ok(/tt = `목표 균일도/.test(cb), '③ 도움말 = 목표 균일도 + 지금 값(잘린 글 전체)'); }
+  ok(/#mech3d-wrap \.m3-cmd \.m3-step\.done\s*\{[^}]*box-shadow:\s*inset 0 0 0 1\.5px var\(--m3-ok\)/.test(css) && /#mech3d-wrap \.m3-cmd \.m3-flow\.done i\s*\{[^}]*background:\s*var\(--m3-ok\)/.test(css), '끝난 단계 = 초록 테두리 + 초록 번호 원(④⑤ 포함, 2026-12-21 사용자)');
+  { const tail = css.slice(css.lastIndexOf('/* ④⑤도 ①②③과 같은 색'));
+    ok(/--step-sim:\s*var\(--m3-mut\);\s*--step-opt:\s*var\(--m3-mut\)/.test(tail) && /\.m3-flow\[data-c\]\s*\{\s*--step:\s*#cfd6e0/.test(tail) && /\.m3-next\.opt[^{]*\{[^}]*background:\s*var\(--m3-acc\)/.test(tail), '④⑤ 단계 색(파랑·주황) 없음 — ①②③과 같은 색(2026-12-21 사용자)'); }
   ok(!/fillText\('예상 점등/.test(readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8')), '2D 점등 보기 그림 위 왼쪽 위 안내 글씨 없음(2026-12-21 사용자)');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   ok(/class="m3-sec"[^>]*>진행 단계</.test(cb), '단계 줄 왼쪽 제목 = 진행 단계(2026-12-21 사용자)');
@@ -1309,7 +1316,7 @@ done();
     const src = (await import('node:fs')).readFileSync(new URL('../src/ui/m3/opt-dash.js', import.meta.url), 'utf8');
     okU(/put\(h\.chart, '<div class="om-kpi-host"><\/div>' \+ chartHtml\(\)\)/.test(src), '그래프 칸 = 제목 줄(균일도) 먼저, 그 아래 그래프');
     okU(/class="om-v om-u1[^"]*"[^>]*>[^<]*≈50\.0%/.test(P.kpi) && /class="om-v om-u2[^"]*"[^>]*>[^<]*≈40\.0%/.test(P.kpi), '길이·폭 값에 그래프 색 구분');
-    okU(/\.om-uh \.om-u1 \{[^}]*var\(--od-s1\)/.test(css) && /\.om-uh \.om-u2 \{[^}]*var\(--od-s2\)/.test(css), '길이 = 그래프 파랑 · 폭 = 그래프 주황');
+    okU(/\.om-uh :is\(\.om-u1, \.om-u2\)\.ok\s*\{[^}]*color:\s*var\(--uniform-ok\)/.test(css) && /\.om-uh :is\(\.om-u1, \.om-u2\)\.bad\s*\{[^}]*color:\s*var\(--uniform-bad\)/.test(css), '⑤ 창 균일도 숫자 = 판정 색(위쪽 칸과 같음, 그래프 색 아님 — 2026-12-21 사용자)');
   }
 }
 { // 접은 창(기구 최적화·광분포 시뮬레이션) = 진행 상태 + 아이콘만(글씨 빼고), 폭 = 내용만큼(2026-11-13 사용자)

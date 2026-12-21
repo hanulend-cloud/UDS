@@ -2215,3 +2215,26 @@ html:not([data-lum="on"]) .m3-kpi.m3-kpi-al .m3-sum .l::before { content: none; 
 .m3-sec-res:has(+ .m3-kpi:not(:has(.m3-sum))) { display: none; }
 .m3-cmdrow > .m3-sec-res { margin-left: auto; }   /* 줄바꿈돼도 결과 칸 바로 왼쪽에 붙게 */
 .m3-cmdrow > .m3-sec-res + .m3-kpi { margin-left: 0; }
+/* 소재 빠진 부품 = ④ 칸 주황 표시(2026-12-21 사용자) — 누르면 소재 목록 */
+.m3-matw { flex: none; margin-left: 6px; padding: 1px 6px; border-radius: 9px; background: #ff8c00; color: #fff; font-size: 11px; font-weight: 800; line-height: 15px; cursor: pointer; }
+.m3-matw[hidden] { display: none; }
+.m3-matw:hover { filter: brightness(1.12); }
+/* 끝난 단계 = 초록 테두리 + 초록 번호 원(④⑤ 포함) — ✓만으로는 잘 안 보임(2026-12-21 사용자) */
+#mech3d-wrap .m3-cmd .m3-step.done { box-shadow: inset 0 0 0 1.5px var(--m3-ok); }
+#mech3d-wrap .m3-cmd .m3-step.done.win-open { box-shadow: inset 0 0 0 1.5px var(--m3-ok), inset 0 -3px 0 var(--step); }
+#mech3d-wrap .m3-cmd .m3-flow.done i { background: var(--m3-ok); }
+/* ④⑤도 ①②③과 같은 색 — 단계 색(파랑·주황)은 판정 색(통과 파랑·근처 주황)과 헷갈려 없앰. 판정 색은 판정에만(2026-12-21 사용자) */
+#mech3d-wrap, #mech3d-wrap[data-theme="dark"] { --step-sim: var(--m3-mut); --step-opt: var(--m3-mut); }
+#mech3d-wrap .m3-cmd .m3-flow[data-c] { --step: #cfd6e0; }
+#mech3d-wrap .m3-cmd .m3-flow { box-shadow: none; }
+#mech3d-wrap .m3-cmd .m3-flow.win-open:not(.done) { box-shadow: inset 0 -3px 0 var(--m3-mut); background: color-mix(in srgb, var(--m3-mut) 14%, transparent); }
+#mech3d-wrap .m3-cmd .m3-flow.done i { background: var(--m3-ok); }
+#mech3d-wrap .m3-cmd .m3-flow.need i { background: var(--m3-warn); }
+#mech3d-wrap .m3-big-in, #mech3d-wrap .m3-mon { --m3-acc: inherit; --m3-accbg: inherit; }
+#mech3d-wrap .m3-big-hd .m3-fl.done, #mech3d-wrap .m3-mon-hd .m3-fl.done { background: var(--m3-ok); }
+#mech3d-wrap .m3-next.opt, #mech3d-wrap[data-theme="dark"] .m3-res-h button.m3-next.opt.opt.opt { background: var(--m3-acc); border-color: var(--m3-acc); }
+.om-uh :is(.om-u1, .om-u2).ok { color: var(--uniform-ok); }
+.om-uh :is(.om-u1, .om-u2).bad { color: var(--uniform-bad); text-decoration: none; }
+#mech3d-wrap .m3-fl, #mech3d-wrap[data-theme] .m3-fl { background: #cfd6e0; color: #223; }   /* 창·결과 머리 번호 원도 단계 단추와 같은 회색 */
+#mech3d-wrap .m3-fl.done, #mech3d-wrap[data-theme] .m3-fl.done { background: var(--m3-ok); color: #fff; }
+#mech3d-wrap[data-theme="dark"] .m3-fl.done { color: #0b1220; }
