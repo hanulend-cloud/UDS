@@ -594,10 +594,21 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
   const q = rerunAsk({ Ulen: 0.8302, Uwid: 0.7421 });
   ok(q.includes('83') && q.includes('74') && q.includes('버리고') && rerunAsk(null).includes('버리고') && optCtl({ hasResult: true }).runTitle.includes('확인'), `확인 문구: ${q.replace('\n', ' ')}`);
 }
-{ // 창 제목 단계 표시: 번호 ↔ 초록 ✓
+{ // 상단 단계 1~5: 끝나도 순서 번호는 늘 보임(✓ 는 작은 표시로) · 단계 칸이 줄 폭을 채움(2026-12-21 사용자: 빈 공간이 있어 완결돼 보이지 않음)
+  const { readFileSync } = await import('node:fs'), cb = readFileSync(new URL('../src/ui/m3/command-bar.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  ok(!/textContent = [^;]*'✓'/.test(cb), '단계 번호를 ✓ 로 바꾸지 않음');
+  ok(/\.m3-step\.done i::after[^{]*\{[^}]*content:\s*"✓"/.test(css), '끝난 단계 = 번호 옆 작은 ✓');
+  ok(/\.m3-cmdrow > \.m3-cmd > \.m3-step\s*\{[^}]*flex-grow:\s*1/.test(css), '단계 칸이 남는 폭을 나눠 채움');
+  ok(!/fillText\('예상 점등/.test(readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8')), '2D 점등 보기 그림 위 왼쪽 위 안내 글씨 없음(2026-12-21 사용자)');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  ok(/class="m3-sec"[^>]*>진행 단계</.test(cb), '단계 줄 왼쪽 제목 = 진행 단계(2026-12-21 사용자)');
+  ok(/class="m3-sec m3-sec-res"[^>]*>현재 결과<\/span><div id="m3-kpi"/.test(html), '결과 칸 왼쪽 제목 = 현재 결과(2026-12-21 사용자)');
+  ok(/\.m3-kpi\.m3-kpi-al\s*\{[^}]*flex:\s*0 1 auto[^}]*min-width:\s*min-content/.test(css) && /\.m3-cmdrow > \.m3-cmd\s*\{[^}]*min-width:\s*min-content/.test(css), '결과 칸을 넓혀도 단계 칸(⑤ 최적화)을 덮지 않음 — 모자라면 결과 칸이 줄어듦(2026-12-21 사용자)');
+}
+{ // 창 제목 단계 표시: 번호 + 초록
   const { setStepMark } = await import('../src/ui/m3/run-ctl.js');
   const cls = new Set(), mk = { textContent: '4', classList: { toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)) } };
-  setStepMark(mk, 4, true); ok(mk.textContent === '✓' && cls.has('done'), '끝나면 ✓');
+  setStepMark(mk, 4, true); ok(mk.textContent === '4' && cls.has('done'), '끝나도 번호는 그대로 + 초록(2026-12-21 사용자: 순서 숫자는 늘 보이게)');
   setStepMark(mk, 4, false); ok(mk.textContent === '4' && !cls.has('done'), '다시 계산하면 번호');
   setStepMark(null, 4, true);
 }

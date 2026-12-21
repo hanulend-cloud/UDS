@@ -17,10 +17,10 @@ export function optCtl({ running = false, paused = false, canRun = true, hasResu
   if (running) return { run: paused, pause: !paused, stop: true, runLabel: paused ? '▶ 최적화 이어서' : '▶ 최적화 시작', runTitle: paused ? '이어서 실행' : '', pauseTitle: paused ? '' : '멈췄다가 이어서 실행할 수 있음', stopTitle: '최적화를 끝냄 — 찾던 안은 반영되지 않음' };
   return { run: canRun, pause: false, stop: false, runLabel: '▶ 최적화 시작', runTitle: canRun ? (hasResult ? '지금 결과를 버리고 처음부터 실행 — 먼저 확인함' : '체크한 항목으로 실행') : why, pauseTitle: '', stopTitle: '' };
 }
-// 창 제목의 단계 표시 — 상단 메뉴와 같은 번호, 끝나면 초록 ✓
+// 창 제목의 단계 표시 — 상단 메뉴와 같은 번호, 끝나면 초록 + 작은 ✓(번호는 늘 보임, 2026-12-21 사용자)
 export function setStepMark(i, n, done) {
   if (!i) return;
-  const t = done ? '✓' : String(n);
+  const t = String(n);
   if (i.textContent !== t) i.textContent = t;
   i.classList.toggle('done', !!done);
 }

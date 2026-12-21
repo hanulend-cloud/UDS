@@ -624,11 +624,7 @@ function drawShapeMap(cv, v, dpr, hover, mode) {
       const l = lutIndex(fraction) * 3; d[q] = LUT[l]; d[q + 1] = LUT[l + 1]; d[q + 2] = LUT[l + 2]; d[q + 3] = 255; }   // 칸 사이 보간(2026-11-22)
     x.putImageData(img, 0, 0);
   }
-  if (v.lit) {
-    x.font = `${11 * dpr}px sans-serif`; x.fillStyle = '#9099a9';
-    x.fillText('예상 점등 · 실제 비율 · 고정 노출' + (v.lumAssumed ? ' · 광속 가정' : ''), 8 * dpr, 20 * dpr);
-    return;
-  }
+  if (v.lit) return;   // 그림 위 안내 글씨 없음(2026-12-21 사용자)
   if (G.closed) startMark(x, Ly, G, rows, dpr);   // 링 시작점 s = 0 — 3D 의 흰 점선과 같은 자리(2026-11-18)
   colorBar(x, W, H, dpr, v);
   if (real) shapeAxes(x, Ly, dpr);
