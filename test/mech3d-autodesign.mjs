@@ -953,4 +953,23 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
     const first = r.steps.find((x) => x.stage === 'milkyRecheck')?.design.milky;
     ok(r.feasible && r.best.shape?.kW && first > 6 && r.best.milky >= 3.66 && r.best.milky <= 4, `링: 통과 뒤 Milky ${first} → ${r.best.milky}`); }
 }
+{ // 2026-12-20 사용자(스크린바 고화질 폭 76%): 형상을 바꾼 안도 최종 판정 미달이면 Milky 를 더 올려 다시 잼
+  const SH = [{ dt: 0, h: 0, e: 0 }, { dt: 1.5, h: 0, e: 0.5 }];
+  const go = async (real, quick = (m) => 0.5 + 0.12 * m) => {
+    const seen = [], r = await runAutoDesign({ stages: { milky: true, shape: true }, obs, current: { milky: 1, count: 5, pitch: 0, shape: null }, milkyMax: 5, shapePart: 1, shapeCands: SH, schedule: [[2, 1e4, 100]], curve: false }, {
+      milkyRows: async (d, ms) => rowsOf(ms, quick),
+      evalShapes: async (d, cs) => cs.map((cand) => ({ ok: true, cand, stats: st(cand.dt ? 0.85 : 0.7, 0.9), eff: 0.5 })),
+      verify: async (d) => { if (d.shape) seen.push(d.milky); return { stats: st(real(d), 0.9), eff: 1 - d.milky / 20 }; }, progress() {}, cancelled: () => false });
+    return { r, seen: [...new Set(seen)] };
+  };
+  const a = await go((d) => (d.shape ? 0.54 : 0.44) + 0.08 * d.milky);   // 2.75 → 76%, 3.25 → 80%
+  ok(a.r.feasible && a.r.best.shape?.dt === 1.5 && a.r.best.milky > 3.2 && a.r.best.milky <= 3.5, `형상 안 76% → Milky ${a.seen.join(' → ')} 로 올려 통과(형상 유지)`);
+  ok(a.r.steps.some((x) => x.stage === 'milkyRecheck' && x.design.shape && x.design.milky === 2.75), '올리기 전 형상 안은 지난 후보');
+  const b = await go((d) => (d.shape ? 0.76 - 0.05 * Math.max(0, d.milky - 2.75) : 0.6));
+  ok(!b.r.feasible && b.r.best.shape?.dt === 1.5 && b.r.best.milky === 2.75 && b.seen.length === 2 && /까지 올려도 목표 미달/.test(b.r.reason), `올려서 나빠지면 한 번만 재고 앞 안 유지: ${b.seen.join(' → ')} · ${b.r.reason}`);
+  const c = await go((d) => (d.shape ? 0.66 + 0.04 * d.milky : 0.6), (m) => 0.75 - 0.02 * Math.abs(m - 2.5));   // 형상 없이는 어떤 Milky 도 미달(최고 2.5)
+  ok(c.r.feasible && c.r.best.shape && c.r.best.milky >= 3.5, `형상 전 Milky 탐색이 미달로 끝났어도 형상 안은 올려 봄: ${c.seen.join(' → ')}`);
+  const e = await go((d) => (d.shape ? 0.6 : 0.5));
+  ok(e.seen.length === 1, '목표에서 먼 미달(10%p 넘게)은 올리지 않음');
+}
 done();

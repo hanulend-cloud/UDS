@@ -1286,12 +1286,14 @@ export async function runAutoDesign(cfg, io) {
   }
   // 최종 판정이 모자라면(10%p 안) 모자란 만큼 Milky 를 더 올려 정밀 판정 — 통과하면 멈춤(2026-12-15 사용자: 목표 달성에 필요한 만큼만).
   // 낮은 Milky 를 먼저 고르고 후보 값은 정밀 값보다 높게 나오므로(로고 예제 폭 87% → 76%) 필요. 올려도 나빠지면(최고점을 지남) 바로 멈춤. 안 쓴 안은 지난 후보
+  // 형상을 바꾼 안도 같음(2026-12-20 사용자, 스크린바 고화질 폭 76%) — 빠른 Milky 탐색 행은 형상을 바꾸기 전 값이라 쓰지 않고, 잰 값의 기울기로만 올림
   let raised = null;
-  if (stages.milky && !d.shape && quickMargin(verified.stats, obs) < 0 && quickMargin(verified.stats, obs) >= -FAR_MARGIN) {
+  const shaped = !!d.shape;
+  if (stages.milky && quickMargin(verified.stats, obs) < 0 && quickMargin(verified.stats, obs) >= -FAR_MARGIN) {
     const T = [{ design: d, verified }], mg = (t) => quickMargin(t.verified.stats, obs), m0r = d.milky ?? 0;
     for (let k = 0; k < RAISE_MAX; k++) {
       const last = T[T.length - 1], prev = T[T.length - 2], g = prev ? Math.max(0.02, (mg(last) - mg(prev)) / (last.design.milky - prev.design.milky)) : RAISE_SLOPE, up = Math.min(2, Math.max(0.5, -mg(last) / g));
-      const m2 = (k === 0 && mg(last) >= -ENOUGH ? milkyRecheckPick(steps, m0r) : null) ?? (milkyFound ? Math.round(Math.min(sCap, last.design.milky + up) * 40) / 40 : null);
+      const m2 = (!shaped && k === 0 && mg(last) >= -ENOUGH ? milkyRecheckPick(steps, m0r) : null) ?? (milkyFound || shaped ? Math.round(Math.min(sCap, last.design.milky + up) * 40) / 40 : null);
       if (m2 == null || m2 <= last.design.milky + 1e-9) break;
       io.progress?.('verify', 0.8, `목표 미달 — Milky ${fmtMilky(m2)} 로 올려 정밀 재확인(몇 분 걸림)`);
       const e = { ...d, milky: m2 }, v0 = await io.verify(e, cfg.screenGrid ? { estimate: true } : {});
