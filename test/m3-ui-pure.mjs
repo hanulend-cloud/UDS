@@ -598,7 +598,9 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
   const { readFileSync } = await import('node:fs'), cb = readFileSync(new URL('../src/ui/m3/command-bar.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   ok(!/textContent = [^;]*'✓'/.test(cb), '단계 번호를 ✓ 로 바꾸지 않음');
   ok(!/\.m3-step\.done i::after/.test(css) && /\.m3-cmd \.m3-step\.done::after\s*\{[^}]*content:\s*"✓"/.test(css), '끝난 단계 = 번호는 깨끗이, ✓는 글자 칸 오른쪽 끝(2026-12-21 사용자)');
-  ok(/\.m3-cmdrow > \.m3-cmd > \.m3-step\s*\{[^}]*flex-grow:\s*1/.test(css), '단계 칸이 남는 폭을 나눠 채움');
+  { const tail = css.slice(css.lastIndexOf('/* 단계 칸 = 글자 길이만큼'));
+    ok(/\.m3-cmdrow > \.m3-cmd > \.m3-step\s*\{[^}]*flex-grow:\s*0/.test(tail) && /\.m3-cmdrow \.m3-arrow[^{]*\{[^}]*display:\s*inline/.test(tail), '단계 칸 = 글자 길이만큼, 화살표는 늘 보이고 칸은 붙임(2026-12-21 사용자)');
+    ok(/--uniform-run:\s*#6b7280/.test(tail) && /--uniform-run-bg:\s*#6b7280/.test(tail), '계산 중 = 회색(초록은 완료 표시와 헷갈림, 2026-12-21 사용자)'); }
   { const m = css.match(/\.m3-sec-res\s*\{[^}]*padding:\s*0 \d+px 0 (\d+)px/); ok(m && +m[1] >= 20, '단계 칸과 "현재 결과" 사이 여유 ≥ 20px(2026-12-21 사용자)'); }
   ok(/data-c="led"[^>]*title="[^"]*자동[^"]*"[^>]*><i>1<\/i> 광원\(LED\) 지정<\/button>/.test(cb) && !/<i>1<\/i> LED 지정/.test(cb), '① 단계 이름 = 광원(LED) 지정, 자동 선택 설명은 도움말(2026-12-21 사용자)');
   { const tips = ['led', 'obs', 'sim', 'opt'].map(k => (cb.match(new RegExp(`data-c="${k}"[^>]*title="([^"]*)"`)) || [])[1] || '');
@@ -608,6 +610,8 @@ ok(judgeText(0.3, 0.8, null, 0.2).cls === 'busy' && /판정 보류/.test(judgeTe
   ok(/#mech3d-wrap \.m3-cmd \.m3-step\.done\s*\{[^}]*box-shadow:\s*inset 0 0 0 1\.5px var\(--m3-ok\)/.test(css) && /#mech3d-wrap \.m3-cmd \.m3-flow\.done i\s*\{[^}]*background:\s*var\(--m3-ok\)/.test(css), '끝난 단계 = 초록 테두리 + 초록 번호 원(④⑤ 포함, 2026-12-21 사용자)');
   { const tail = css.slice(css.lastIndexOf('/* ④⑤도 ①②③과 같은 색'));
     ok(/--step-sim:\s*var\(--m3-mut\);\s*--step-opt:\s*var\(--m3-mut\)/.test(tail) && /\.m3-flow\[data-c\]\s*\{\s*--step:\s*#cfd6e0/.test(tail) && /\.m3-next\.opt[^{]*\{[^}]*background:\s*var\(--m3-acc\)/.test(tail), '④⑤ 단계 색(파랑·주황) 없음 — ①②③과 같은 색(2026-12-21 사용자)'); }
+  { const tail = css.slice(css.lastIndexOf('/* 남는 폭 = 반은 화살표 사이'));
+    ok(/\.m3-cmdrow > \.m3-cmd\s*\{[^}]*flex:\s*1 1 auto/.test(tail) && /\.m3-cmdrow > \.m3-cmd > \.m3-arrow\s*\{[^}]*flex:\s*1 1 0/.test(tail) && /\.m3-cmdrow > \.m3-cmd::after\s*\{[^}]*flex:\s*4 1 0/.test(tail), '남는 폭 = 반은 화살표 사이, 반은 끝 여백(2026-12-21 사용자)'); }
   ok(!/fillText\('예상 점등/.test(readFileSync(new URL('../src/ui/m3/results-panel.js', import.meta.url), 'utf8')), '2D 점등 보기 그림 위 왼쪽 위 안내 글씨 없음(2026-12-21 사용자)');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   ok(/class="m3-sec"[^>]*>진행 단계</.test(cb), '단계 줄 왼쪽 제목 = 진행 단계(2026-12-21 사용자)');

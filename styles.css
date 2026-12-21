@@ -2238,3 +2238,16 @@ html:not([data-lum="on"]) .m3-kpi.m3-kpi-al .m3-sum .l::before { content: none; 
 #mech3d-wrap .m3-fl, #mech3d-wrap[data-theme] .m3-fl { background: #cfd6e0; color: #223; }   /* 창·결과 머리 번호 원도 단계 단추와 같은 회색 */
 #mech3d-wrap .m3-fl.done, #mech3d-wrap[data-theme] .m3-fl.done { background: var(--m3-ok); color: #fff; }
 #mech3d-wrap[data-theme="dark"] .m3-fl.done { color: #0b1220; }
+/* 단계 칸 = 글자 길이만큼, › 화살표는 늘 보이고 칸은 붙임 — 남는 폭은 "현재 결과" 앞 빈칸(2026-12-21 사용자) */
+.m3-cmdrow > .m3-cmd > .m3-step { flex-grow: 0; }
+.m3-cmdrow .m3-arrow, .m3-cmdrow .m3-cmd .m3-arrow { display: inline; padding: 0 1px; }
+.m3-cmdrow > .m3-cmd { gap: 2px; }
+/* 계산 중 = 회색 — 초록은 끝난 단계(완료) 표시라 헷갈림(2026-12-21 사용자). 위쪽 결과 칸·아래 안내줄·④ 칸이 같이 씀 */
+#mech3d-wrap, #mech3d-wrap[data-theme="dark"] { --uniform-run: #6b7280; --uniform-run-bg: #6b7280; }
+#mech3d-wrap[data-theme="dark"] .m3-cmd .m3-flow[data-c="sim"]:has(.m3-fs.run) .m3-fs.run,
+#mech3d-wrap[data-theme="dark"]:has(.m3-guide[data-task="opt"]) .m3-cmd .m3-flow[data-c="opt"] .m3-fs.run { color: #c9d1de; }
+/* 남는 폭 = 반은 화살표 사이(4곳), 반은 "현재 결과" 앞 끝 여백 — 칸은 글자 길이 그대로(2026-12-21 사용자: 꽉 채우면 이상, 여백 절반) */
+.m3-cmdrow > .m3-cmd { flex: 1 1 auto; }
+.m3-cmdrow > .m3-cmd > .m3-arrow { flex: 1 1 0; text-align: center; }
+.m3-cmdrow > .m3-cmd::after { content: ""; flex: 4 1 0; }
+.m3-cmdrow > .m3-sec-res { margin-left: 0; }
