@@ -31,7 +31,7 @@ import * as L from './leds.js';
 import { buildObsOverlay, cellColors, extractFaces, mapMinCell, mapMaxCell, obsPoint, startSection, paletteCss } from './colormap.js';
 import { mountCommandBar, obsCmd, stepState } from './command-bar.js';
 import { removeParts, restoreParts } from '../../engine/mech3d/part-remove.js';
-import { overlayKey } from '../obs-geom.js';
+import { overlayKey, obsCentroid } from '../obs-geom.js';
 import { treeCtxItems as treeCtxItemsP, matchingParts, renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
 import { mountSplitter, mountDockSplitter, mountFacSplitter, mountKpiAlign } from './splitter.js';
 import { createOptDash, createSimDash, simPct, traceFrac, histAfterRestore, symNote } from './opt-dash.js';
@@ -1217,21 +1217,10 @@ async function realLightPaths(P, base, ledE, key, oa, nMech, rt) {
 // 관측면 빛 방향 화살표 — 고른 면들의 면적 가중 중심에서 관측 방향(d) 으로. 들어오는 빛(mode 'in') 이면 면을 향해 그림
 function obsArrow(M, line, rt) {
   const O = M.observe; if (!O.faces?.length || !rt) return null;
-  const want = new Set(O.faces.map((f) => `${f.part}|${f.face}`)), c = [0, 0, 0];
-  let A = 0, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  rt.parts.forEach((p, pi) => {
-    const P = p.positions, T = p.triangles;
-    for (let t = 0; t < T.length / 3; t++) {
-      if (!want.has(`${pi}|${p.faceIds[t]}`)) continue;
-      const a = T[3 * t] * 3, b = T[3 * t + 1] * 3, cc = T[3 * t + 2] * 3, u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], v = [P[cc] - P[a], P[cc + 1] - P[a + 1], P[cc + 2] - P[a + 2]];
-      const ar = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
-      for (let k = 0; k < 3; k++) { c[k] += ar * (P[a + k] + P[b + k] + P[cc + k]) / 3; for (const q of [a, b, cc]) { lo[k] = Math.min(lo[k], P[q + k]); hi[k] = Math.max(hi[k], P[q + k]); } }
-      A += ar;
-    }
-  });
-  if (!(A > 0)) return null;
-  const axis = O.dir ?? line?.frame?.d ?? obsDirection(rt.parts, O.faces), diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-  return { pos: c.map((x) => x / A), axis, len: Math.max(4, Math.min(25, 0.18 * diag)), incoming: false };
+  const g = obsCentroid(rt.parts, O.faces);   // 관측면 부품만 훑고 캐시(2026-12-22: 큰 도면에서 클릭마다 전 부품 삼각형을 훑어 150 ms+)
+  if (!g) return null;
+  const axis = O.dir ?? line?.frame?.d ?? obsDirection(rt.parts, O.faces);
+  return { pos: g.pos, axis, len: Math.max(4, Math.min(25, 0.18 * g.diag)), incoming: false };
 }
 // LED 몸체 반폭(관측 평면 u·v 투영 중 큰 쪽의 반) — LED STEP = 기준 LED 몸체, 직접 배치 = 발광면 크기의 반. ② 끝벽·측벽 여유
 function ledHalfWidth(M, line) {
@@ -2810,7 +2799,8 @@ function renderView() {
   if (A.overKey !== ok || A.overView !== v) { A.overKey = ok; A.overView = v; v.setOverlay(over); }
   // 선택 모드: LED 발광면/제외 → LED STEP 부품만 클릭되고 기구물은 투시, 관측면·PCB 면 → 기구 부품만 클릭
   const nM = cur.parts.length, led = S.pick === 'led' || S.pick === 'ledx', mech = S.pick === 'obs' || S.pick === 'pcb' || S.pick === 'mled';
-  v.setPickMode(led ? (i) => i >= nM : mech ? (i) => i < nM : null, led ? (i) => i < nM : null, S.pick === 'obs');   // 관측면 고를 때만 면 경계 안내선
+  const pmk = `${led ? 'led' : mech ? 'mech' : ''}|${nM}|${S.pick === 'obs'}`;   // 바뀔 때만 — 부를 때마다 모든 부품 색을 다시 칠함(큰 도면 60 ms, 2026-12-22)
+  if (A.pickKey !== pmk || A.pickView !== v || A.meshShown !== A.pickMesh) { A.pickKey = pmk; A.pickView = v; A.pickMesh = A.meshShown; v.setPickMode(led ? (i) => i >= nM : mech ? (i) => i < nM : null, led ? (i) => i < nM : null, S.pick === 'obs'); }   // 관측면 고를 때만 면 경계 안내선
   if (v.viewName() !== S.view) v.setView(S.view);
   if (v.xray?.() !== xrayOn()) v.setXray(xrayOn());
   if (v.lines?.() !== linesOn()) v.setLines(linesOn());

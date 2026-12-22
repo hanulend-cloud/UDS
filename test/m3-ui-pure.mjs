@@ -2151,3 +2151,7 @@ done();
   assert.equal(bulkPlan([p], { finish: 'black', percent: 0 }).next[0].finish.R, 0);
   console.log('PASS 그룹 및 다중 선택, 표면 보존과 반사율 상한 검사');
 }
+{ // 3D 그리기 합치기(2026-12-22 사용자: 큰 도면 부품 클릭 지연) — render() 는 다음 프레임에 한 번만(클릭 한 번에 5~6번 그리던 것), 회전 중(controls change)은 바로 그림
+  const { readFileSync } = await import('node:fs'), vw = readFileSync(new URL('../src/ui/mech3d-view.js', import.meta.url), 'utf8');
+  const okR = /const render = \(\) => \{ if \(!rq\) rq = requestAnimationFrame\(/.test(vw) && /controls\.addEventListener\('change', \(\) => \{ fitDepth\(\); renderNow\(\); \}\)/.test(vw) && /cancelAnimationFrame\(rq\)/.test(vw);
+  console.log(okR ? 'PASS 3D 그리기 = 프레임당 한 번(회전은 바로)' : (process.exitCode = 1, 'FAIL 3D 그리기 = 프레임당 한 번(회전은 바로)')); }

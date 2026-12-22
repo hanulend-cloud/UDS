@@ -159,7 +159,12 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     lbl('X', '#ff6b6b', [1.5, 0, 0]); lbl('Y', '#5fe07a', [0, 1.5, 0]); lbl('Z', '#6fb0ff', [0, 0, 1.5]);
     gz = { r, s, c };
   }
-  const render = () => {
+  // 그리기는 다음 프레임에 한 번만(2026-12-22 사용자: 큰 도면 부품 클릭 지연) — 클릭 한 번에 setKinds·setHidden·setSelection… 이 저마다 그려 큰 도면에서 수백 ms.
+  // 회전·이동(controls change)은 renderNow 로 바로
+  let rq = 0;
+  const render = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; renderNow(); }); };
+  const renderNow = () => {
+    if (rq) { cancelAnimationFrame(rq); rq = 0; }
     if (pathItems.length) pathLayout();   // 광경로 화살표·글씨 = 화면 px 크기
     if (obsUi) obsLayout();
     if (obsUi || pathItems.length) declutterLabels();   // 글자 겹침 풀기(2026-11-30 사용자) — 화면 px 기준, 관측면 글자는 그대로
@@ -183,7 +188,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const near = Math.max(r / 1000, d - 1.5 * r), far = d + 1.5 * r;
     if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
   }
-  controls.addEventListener('change', () => { fitDepth(); render(); });
+  controls.addEventListener('change', () => { fitDepth(); renderNow(); });
 
   let xray = false, dim = null, lines = false, obsShow = true;   // obsShow = 관측면 보이기(테두리·채움·화살표·색지도)
   // 선 보기(2026-11-08): 면은 감추고(클릭 판정은 그대로) 부품마다 다른 색의 외곽 모서리선만 — 부품 구조 확인용
@@ -855,6 +860,6 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   });
 
   // 다 쓴 보기(불러오기 미리보기)의 그래픽 메모리를 돌려줌 — 큰 도면에서 3D 문맥 두 개가 메모리를 나눠 쓰지 않게
-  function dispose() { dropProxies(); for (const m of meshes) { scene.remove(m); m.geometry.dispose(); } meshes = []; for (const m of partMats.values()) m.dispose(); partMats.clear(); renderer.dispose(); renderer.forceContextLoss(); }
+  function dispose() { if (rq) { cancelAnimationFrame(rq); rq = 0; } dropProxies(); for (const m of meshes) { scene.remove(m); m.geometry.dispose(); } meshes = []; for (const m of partMats.values()) m.dispose(); partMats.clear(); renderer.dispose(); renderer.forceContextLoss(); }
   return { dispose, setTheme, theme: () => theme, setLightPaths, setXray, xray: () => xray, setLines, lines: () => lines, setObsShow, obsShow: () => obsShow, setDim, setParts, setKinds, setHidden, setSelection, setOverlay, setPickMode, render, setView, fit, fitAll, viewName: () => viewName, setSection, setObsSurface, setObsColors, setObsMin, setObsMax, setObsStart, setCheckMarkers };
 }
