@@ -46,6 +46,7 @@ export function clearMech3d() { scene = raw = null; xkey = ''; pmemo = []; }
 export function applyPartMods(mods) {
   if (!raw) return false;
   const xs = raw.parts.map((_, i) => {
+    if (mods?.[i]?.removed) return { del: true };   // 삭제한 부품(2026-12-22) = 빈 메시(번호 유지 — 빛·간섭·선택에서 빠짐)
     const x = isIdentityXform(mods?.[i]?.xform) ? null : mods[i].xform, s = mods?.[i]?.shapeMod ?? null;
     return x || s ? { x, s } : null;
   });
@@ -55,6 +56,7 @@ export function applyPartMods(mods) {
   if (xs.every((x) => !x)) { scene = raw; return true; }
   const parts = raw.parts.map((p, i) => {
     if (!xs[i]) return p;
+    if (xs[i].del) return { ...p, positions: new Float32Array(0), triangles: new Uint32Array(0), faceIds: new Int32Array(0), volume: 0, bvh: null, removed: true };
     const k = JSON.stringify(xs[i]), c = pmemo[i];
     if (c && c.raw === p && c.key === k) return c.mesh;
     let m = p;

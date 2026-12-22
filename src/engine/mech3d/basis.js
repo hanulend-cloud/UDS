@@ -39,6 +39,20 @@ export function pitchOptions(line, n, range = null) {
 // maps[c] 길이 = nJ·셀(격자 지도) 또는 셀. milkies 가 있으면 격자 j 마다 판정(가장 작은 통과 Milky 선택)
 // 반환 { feasible, n, pitch, j, stats, eff, margin, reason, tried:[{n, pitch, j, margin, eff}] }
 export const NEAR_TOL = 0.01;
+// LED 우선(2026-12-22 사용자: Milky 는 실물로 만들기 어려움 — 개수로 먼저 올리고 모자란 만큼만 Milky) — 목표 미달 안에서 시작해
+// 같은 열 수·열 간격으로 열 수만큼 늘린 안의 여유가 LED_GAIN 이상 오르는 동안 늘림. pool 에 없는 개수(몸체·nMax 한계)면 멈춤
+export const LED_GAIN = 0.005;
+export function ledFirstUp(start, pool, mg = (r) => r.margin) {
+  let cur = start;
+  for (;;) {
+    const rows = cur.rows ?? 1, gap = cur.rowGap ?? 0;
+    const nx = pool.filter((r) => (r.rows ?? 1) === rows && (r.rowGap ?? 0) === gap && r.total === cur.total + rows && Number.isFinite(mg(r)));
+    if (!nx.length) return cur;
+    const b = nx.reduce((a, r) => (mg(r) > mg(a) ? r : a));
+    if (!(mg(b) - mg(cur) >= LED_GAIN)) return cur;
+    cur = b;
+  }
+}
 // ② 목표 미달일 때 가장 가까운 행(순수) — rows = 미달 행 { n, pitch, j, stats, eff, margin }
 export function nearestRow(rows, obs, nMax) {
   // 가장 가까운 안: 여유가 최고값에서 NEAR_TOL 안인 것 중 LED 가 가장 적은 것(우선순위 = 개수 최소) → 효율
@@ -76,7 +90,8 @@ export function searchLeds({ G, obs, line, cand, maps, pitches = [0], pitchRange
     if (hit && !found) found = hit;
   }
   if (found) return { feasible: true, ...found, reason: '', tried };
-  const b = nearestRow(rows, obs, nMax);
+  const b0 = nearestRow(rows, obs, nMax), T = (r) => ({ ...r, total: r.n });
+  const up = b0.stats ? ledFirstUp(T(b0), rows.filter((r) => r.j === b0.j).map(T)) : b0, { total: _t, ...b } = up;   // LED 우선(2026-12-22)
   const st = b.stats;
   return { feasible: false, ...b, tried, reason: `LED ${nMax}개까지 늘려도 목표 미달 — 가장 가까운 ${b.n}개: 길이 균일도 ${fmtJudge(st?.Ulen)}${st?.Uwid == null ? '' : ` · 폭 균일도 ${fmtJudge(st.Uwid)}`} — ${st && st.Uwid != null && st.Uwid - obs.targetWid < st.Ulen - obs.targetLen ? '폭 방향 확산 부족: ③ 형상 또는 Milky 상향 권장' : '길이 방향 리플: Milky 상향 또는 LED–커버 거리 확대 권장'}` };
 }

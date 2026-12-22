@@ -133,7 +133,7 @@ function cleanTopology(R) {
   for (let k = 0; k < N; k++) if (mask[k] && lab[k] < 0) { const s = flood(k, fg.length, 1, N8); fg.push(s); total += s; }
   if (!total) throw new Error('관측면에서 중심선을 찾지 못함(면이 너무 작거나 비어 있음)');
   const minFg = Math.max(MIN, 0.005 * total), keep = fg.map((s) => s >= minFg);
-  if (keep.filter(Boolean).length > 1) throw new Error(ERR_SPLIT);
+  const pieces = keep.filter(Boolean).length;   // 떨어진 조각 수(2026-12-22: 오류 대신 recognizeLine 이 틈을 메워 중심선을 찾음)
   for (let k = 0; k < N; k++) if (mask[k] && !keep[lab[k]]) mask[k] = 0;
   lab.fill(-1);
   const OUT = 0; let id = 1;
@@ -148,7 +148,7 @@ function cleanTopology(R) {
     for (let h = 0; h < s; h++) { const i = q[h] % nx, j = (q[h] / nx) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
     holes.push({ id: hid, size: s, ext: Math.max(i1 - i0, j1 - j0) + 1 });
   }
-  return { holes, lab };
+  return { holes, lab, pieces };
 }
 
 // Zhang–Suen 세선화. 지울 수 있는 화소는 경계 화소뿐이므로 경계 후보 목록만 돈다(전체 주사와 결과 동일).
@@ -686,6 +686,22 @@ function plateLine(R, dt, F, hMin, axis) {
   const data = { kind: 'line', closed: false, branched: false, plate: true, frame: F, hMin, width: w1 - w0, raster: { x0: R.x0, y0: R.y0, cell, nx, ny, mask, dt, bounds: R.bounds }, pts: Float64Array.from([a[0], a[1], a[0] + (s1 - s0) * tx, a[1] + (s1 - s0) * ty]), a, t: [tx, ty], length: s1 - s0 };
   return lineFromData(data);
 }
+// 끊어진 관측면(2026-12-22 사용자) — 떨어진 조각을 닫힘 연산(팽창 r → 침식 r)으로 이어 하나가 될 때까지 r 을 키움. 원래 면은 그대로 OR.
+// 중심선·폭·고리 판단만 이 마스크로 하고, 판정(raster.mask·dt)은 원래 면 = 틈은 판정에서 빠짐. 못 이으면 null
+function bridgePieces(R) {
+  const { nx, ny, mask } = R, N = nx * ny, maxR = Math.max(nx, ny) / 2;
+  const count = (m) => { const lab = new Int32Array(N).fill(-1), q = new Int32Array(N); let c = 0;
+    for (let k = 0; k < N; k++) { if (!m[k] || lab[k] >= 0) continue; c++; let h = 0, t = 0; q[t++] = k; lab[k] = 1;
+      while (h < t) { const z = q[h++], i = z % nx, j = (z / nx) | 0; for (const [a, b] of N8) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const kk = jj * nx + ii; if (m[kk] && lab[kk] < 0) { lab[kk] = 1; q[t++] = kk; } } } }
+    return c; };
+  const out = distanceTransform({ nx, ny, mask: Uint8Array.from(mask, (v) => (v ? 0 : 1)) });   // 면 밖 화소 → 가장 가까운 면까지(칸)
+  for (let r = 1; r <= maxR; r *= 1.5) {
+    const dil = Uint8Array.from(out, (d, k) => (mask[k] || d <= r ? 1 : 0)), din = distanceTransform({ nx, ny, mask: dil });
+    const m = Uint8Array.from(din, (d, k) => (mask[k] || d > r ? 1 : 0));
+    if (count(m) === 1) return m;
+  }
+  return null;
+}
 export function recognizeLine(parts, faces, dir, { axis = null } = {}) {
   { const c = cylinderData(parts, faces); if (c) return lineFromData(c); }
   const F = viewFrame(dir), { tris, hMin } = project(parts, faces, F);
@@ -695,18 +711,20 @@ export function recognizeLine(parts, faces, dir, { axis = null } = {}) {
     const want = Math.max(0.05, W0 / 60), ex = R.bounds[2] - R.bounds[0], ey = R.bounds[3] - R.bounds[1];
     if (R.cell > want * 1.001 && (ex / want + 7) * (ey / want + 7) <= 4e6) { R = rasterize(tris, want); topo = cleanTopology(R); dt = distanceTransform(R); W0 = ridgeWidth(R, dt); }
   }
-  const cell = R.cell;
+  const cell = R.cell, pieces = topo.pieces > 1 ? topo.pieces : null;
+  let RB = R;   // RB = 중심선용 면(조각이 떨어져 있으면 틈을 메운 것) · R = 판정용 원래 면
+  if (pieces) { const m = bridgePieces(R); if (!m) throw new Error(ERR_SPLIT); RB = { ...R, mask: m }; topo = cleanTopology(RB); }
   // 구멍 가르기: 등가 지름 2·√(넓이/π) ≥ 띠 폭 W(능선 중앙값)인 구멍만 고리의 안쪽('닫힌 고리')으로 센다. 더 작은 구멍(나사 보스 등)은 중심선용 마스크에서만 메우고
   // (세선화·단면 중점), 원래 마스크는 inside()/boundaryDist() 에 그대로 둔다 → 집계는 구멍을 뺀다.
-  const maskC = Uint8Array.from(R.mask), small = new Set(); let openings = 0;
+  const maskC = Uint8Array.from(RB.mask), small = new Set(); let openings = 0;
   for (const h of topo.holes) { if (2 * Math.sqrt((h.size * cell * cell) / Math.PI) >= W0) openings++; else small.add(h.id); }
   if (openings > 1) throw new Error(ERR_SHAPE);
   if (small.size) for (let k = 0; k < maskC.length; k++) if (!maskC[k] && small.has(topo.lab[k])) maskC[k] = 1;
-  const closed = openings === 1, RC = small.size ? { ...R, mask: maskC } : R, dtC = small.size ? distanceTransform(RC) : dt;
+  const closed = openings === 1, RC = small.size || pieces ? { ...R, mask: maskC } : R, dtC = small.size || pieces ? distanceTransform(RC) : dt;
   let area = 0, dtMax = 0; for (let k = 0; k < dtC.length; k++) if (maskC[k]) { area++; if (dtC[k] > dtMax) dtMax = dtC[k]; }
   area *= cell * cell;
   // 가로세로비 < 1.5 = 넓은 판(2026-11-30 사용자: 넓은 판도 관측면으로) — 곧은 라인으로: 길이 = LED 가 늘어선 방향(axis), 없으면 판의 긴 쪽. 고리(구멍)는 그대로 오류
-  if (area / (2 * dtMax * cell) ** 2 < 1.5) { if (closed) throw new Error(ERR_SHORT); return plateLine(R, dt, F, hMin, axis); }
+  if (area / (2 * dtMax * cell) ** 2 < 1.5) { if (closed) throw new Error(ERR_SHORT); const PL = plateLine(R, dt, F, hMin, axis); if (pieces) PL.data.pieces = pieces; return PL; }
   const sk = thin(RC);
   minimal8(sk, R.nx, R.ny);
   prune(sk, R.nx, R.ny, dtC, 1.2, dtMax);
@@ -768,7 +786,7 @@ export function recognizeLine(parts, faces, dir, { axis = null } = {}) {
     pts = endSmooth([...rev, ...pts, ...ext1], rev.length / 2 + 8, ext1.length / 2 + 8, 1);
   }
   const P = Float64Array.from(pts), n = P.length / 2;
-  const data = { kind: 'path', closed, branched, frame: F, hMin, width, raster: { x0: R.x0, y0: R.y0, cell, nx: R.nx, ny: R.ny, mask: R.mask, dt, bounds: R.bounds }, pts: P };
+  const data = { kind: 'path', closed, branched, frame: F, hMin, width, raster: { x0: R.x0, y0: R.y0, cell, nx: R.nx, ny: R.ny, mask: R.mask, dt, bounds: R.bounds }, pts: P, ...(pieces ? { pieces } : {}) };   // pieces = 떨어진 조각 수(틈은 raster.mask 밖)
   let result = null;
   if (!closed) {   // 직선 맞춤
     let mx = 0, my = 0; for (let i = 0; i < n; i++) { mx += P[2 * i]; my += P[2 * i + 1]; } mx /= n; my /= n;

@@ -177,6 +177,12 @@ const commonLight = m => {
   ok(/data-m3-sec="obsdir"/.test(h) && /data-m3-sec="obschk"/.test(h), '보는 방향·점검 기준 = 접기');
   ok(/2D 광량/.test(h.match(/title="[^"]*해상도[^"]*"/g)?.join('') ?? '') && />해상도</.test(h) && !/>칸</.test(h) && /해상도 · 오차/.test(h), '칸 → 해상도(2026-11-26 사용자) · 툴팁: 균일도·2D 광량 분포 같은 해상도');
   ok(/좁은 면/.test(obsDetailHtml(O, C, { auto: { edge: 0.2 } })), '좁은 면이면 실제 가장자리 값은 보임');
+  // 2026-12-22 사용자: 가장자리를 빼면 판정하는 관측면 크기를 어딘가에 보여야 함 — 가장자리 제외 칸 옆에 '판정 110×10 mm'
+  { const { judgeSize } = await import('../src/ui/mech3d-light-panel.js');
+    const j = judgeSize({ length: 116, width: 16, closed: false }, 3), r = judgeSize({ length: 570, width: 23, closed: true }, 1);
+    ok(j.len === 110 && j.wid === 10 && r.len === 570 && r.wid === 21 && judgeSize(null, 3) === null, '판정 크기 = 길이 − 2·제외(링은 길이 그대로) × 폭 − 2·제외');
+    const hj = obsDetailHtml(O, C, { auto: { edge: 3, judge: { len: 110, wid: 10 } } }).replace(/title="[^"]*"/g, '');
+    ok(/판정 110×10 mm/.test(hj), `가장자리 제외 칸 옆에 판정 크기 보임`); }
   // 관측 거리(2026-11-30 사용자) — 보는 범위 안 한 줄, 빈칸 = 면 위(0). 값 = 그대로 다시 보임
   ok(/data-lp-obs="dist"[^>]*data-lp-auto|data-lp-auto[^>]*data-lp-obs="dist"/.test(h) && />관측 거리</.test(h) && /placeholder="면 위"/.test(h), '관측 거리 칸(빈칸 = 면 위)');
   ok(/value="100" placeholder="면 위" data-lp-obs="dist"/.test(obsDetailHtml({ ...O, dist: 100 }, C, {})), '관측 거리 값 표시');

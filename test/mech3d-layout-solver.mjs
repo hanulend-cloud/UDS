@@ -1,6 +1,6 @@
 // ② LED 배치 Solver: node test/mech3d-layout-solver.mjs
 import { solveLayout, solveLayoutAsync, uniformPositions, compressedPositions, layoutText, SNAP } from '../src/engine/mech3d/layout-solver.js';
-import { candidateGrid, searchLeds2 } from '../src/engine/mech3d/basis.js';
+import { candidateGrid, searchLeds2, ledFirstUp, LED_GAIN } from '../src/engine/mech3d/basis.js';
 import { pacer, yieldNow } from '../src/engine/mech3d/yield.js';
 import { ok, done } from './mech3d-util.mjs';
 
@@ -146,4 +146,16 @@ const gapsOk = (r, g) => ss(r).every((x, i, a) => i === 0 || x - a[i - 1] >= g -
     ok(q.stats.Uwid >= 0.83, `폭 목표 없이 풀어도 폭 유지 ${q.stats.Uwid.toFixed(3)} (${layoutText(q)})`);
   }
 }
+{ // LED 우선(2026-12-22 사용자: Milky 는 실물로 만들기 어려움) — 목표 미달이면 한 단계 늘릴 때 0.5%p 이상 오르는 동안 개수를 늘림
+  ok(LED_GAIN === 0.005, 'LED 우선 기준 0.5%p');
+  const P = [[5, -0.10], [6, -0.09], [7, -0.082], [8, -0.079], [9, -0.06]].map(([total, margin]) => ({ total, rows: 1, rowGap: 0, margin }));
+  ok(ledFirstUp(P[0], P).total === 7, `오름폭 ≥0.5%p 동안 늘림, 0.3%p 에서 멈춤 → 7개 (${ledFirstUp(P[0], P).total})`);
+  const P2 = [{ total: 4, rows: 2, rowGap: 6, margin: -0.1 }, { total: 6, rows: 2, rowGap: 6, margin: -0.08 }, { total: 6, rows: 2, rowGap: 8, margin: -0.01 }, { total: 5, rows: 1, rowGap: 0, margin: 0 }];
+  ok(ledFirstUp(P2[0], P2) === P2[1], '같은 열 수·열 간격으로 열 수만큼씩 늘림');
+  // Solver: 어떤 개수로도 미달이면, 고른 개수에서 한 개 더 늘려도 0.5%p 미만만 오름
+  // σ 6 가우시안: 옛 규칙(최고에서 1%p 안 중 가장 적은 개수)은 8개에서 멈췄음 — 9개가 0.95%p 더 높음
+  const m6 = cand.map(({ s }) => Float32Array.from({ length: 100 }, (_, i) => Math.exp(-((i + 0.5 - s) ** 2) / 72)));
+  const obs = { targetLen: 0.995, targetWid: 0 }, r = solveLayout({ G, obs, line, cand, maps: m6, rowsOptions: [1], nMax: 30, uniformOnly: true });
+  const nx = r.atCount(r.n + 1), m = (q) => Math.min(q.stats.Ulen - obs.targetLen, 1);
+  ok(!r.feasible && r.n >= 9 && (r.n >= 30 || !nx || m(nx) - m(r) < LED_GAIN), `미달: LED 우선 ${r.n}개 (다음 개수 오름 ${nx ? ((m(nx) - m(r)) * 100).toFixed(2) : '-'}%p)`); }
 done();

@@ -58,8 +58,11 @@ export function autoCells(L, width, quality) {
 const maxHalfOf = (line) => { const R = line.data.raster; let dtMax = 0; for (let k = 0; k < R.mask.length; k++) if (R.mask[k] && R.dt[k] > dtMax) dtMax = R.dt[k]; return Math.max(line.width / 2, dtMax * R.cell); };
 // 자동 폭 칸(좁은 면 = 가장자리 제외 뒤 남은 띠 ÷ 4, 최소 0.2 mm) — 화면의 '자동' 안내도 같은 값
 // 가장자리 제외(2026-11-18 사용자: 2~3 mm 좁은 면은 폭의 10% 정도) = min(설정값, 폭 × 10%) — 폭 5 mm 이상(기본 0.5 mm)은 그대로
-export const EDGE_FRAC = 0.1;
-export const edgeOf = (line, obs) => { const e = obs.edgeExcl ?? 0.5, w = line?.width; return Number.isFinite(w) && w > 0 ? Math.min(e, EDGE_FRAC * w) : e; };
+export const EDGE_FRAC = 0.1, NARROW_W = 5;
+// 10% 상한은 폭 5 mm 미만 좁은 면만(2026-12-22 사용자: 폭 16 mm 면에 3 mm 를 넣어도 1.6 mm 에서 막혀 가장자리 제외가 안 되는 것처럼 보였음)
+export const edgeOf = (line, obs) => { const e = obs.edgeExcl ?? 0.5, w = line?.width; return Number.isFinite(w) && w > 0 && w < NARROW_W ? Math.min(e, EDGE_FRAC * w) : e; };
+// 판정하는 관측면 크기(순수, 2026-12-22 사용자: 가장자리를 빼면 판정 크기를 보여야 함) — 길이 − 2·제외(닫힌 링은 끝이 없어 그대로) × 폭 − 2·제외
+export const judgeSize = (ln, edge) => (ln && Number.isFinite(ln.length) && Number.isFinite(ln.width) ? { len: Math.max(0, ln.closed ? ln.length : ln.length - 2 * (edge || 0)), wid: Math.max(0, ln.width - 2 * (edge || 0)) } : null);
 export const narrowBand = (maxHalf, edge, cell) => { const band = 2 * (maxHalf - edge); return band > 0 && band / cell < 4 - 1e-9 ? band : 0; };
 // 넓은 면(2026-12-16 사용자: 화질에 따라 균일도가 급격하게 변하면 안 됨) = 판정 띠를 화질 칸에 가장 가까운 개수로 나눔 → 칸 경계가 늘 띠 가장자리에 맞음.
 // 전에는 면 폭에 따라 가장자리 칸이 들어가기도 빠지기도 해 이웃 화질 사이가 13%p 까지 뛰었음. 좁은 면은 예전 그대로(÷ 4, 최소 0.2 mm)

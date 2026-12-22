@@ -32,6 +32,8 @@ const on = (el, q, ev, fn) => el.querySelectorAll(q).forEach((x) => x.addEventLi
 const LP_TAB = { light: 'basic', leds: 'basic', obs: 'basic', pcb: 'basic' };
 export const lpTab = (k) => LP_TAB[k];
 // 가장자리 제외 안내(2026-11-18 사용자: 2~3 mm 좁은 면은 폭의 10% 정도) — 실제 쓰는 값이 설정보다 작으면 그 값을 보여 줌
+export { judgeSize } from '../engine/mech3d/tally.js';
+export const mm0 = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : +v.toFixed(1));
 export const edgeNote = (O, auto) => (Number.isFinite(auto?.edge) && auto.edge < (O.edgeExcl ?? 0.5) - 1e-9 ? `좁은 면 → 폭 10% = ${+auto.edge.toFixed(2)} mm` : '판정에서 뺌');
 export function setLpTab(k, t) { LP_TAB[k] = t === 'detail' ? 'detail' : 'basic'; }
 const TAB_SUB = { light: ['광원(LED) 지정', '밝기 · 지향각 · 배광 모델'], leds: ['발광면 · 커버까지 거리', '배치 · 개별 LED 이동'], obs: ['면 · 목표', '보는 범위 · 해상도 · 점검'], pcb: ['지정 · 반사율', '위치 · 크기'] };   // 탭에 무엇이 있는지
@@ -334,7 +336,7 @@ export function obsDetailHtml(O, C, ui) {
       <label class="prop-field"><span>새는 빛 한도</span><input type="number" min="0" max="100" step="5" value="${num(C.maxLeak * 100, 0)}" data-lp-chk="maxLeak" data-lp-pct><span>%</span></label>`);
   return `<div class="m3-card"><div class="m3-sub">관측 범위</div>
       <label class="prop-field"><span title="균일도·2D 분포에 적용 · 기본 30 · 광택·투명·금속·흑색 면은 이 각도로 거름 · Milky·반투과는 산란 세기만큼 넓힘(진하고 두꺼울수록 모든 각도) · 백색 확산은 모든 각도 · 좁히면 정면 외관에 가깝지만 계산 노이즈 큼 · 휘도·필요 광속은 항상 ±10°">보는 각도 ±</span><input type="number" min="2" max="90" step="1" value="${O.cone}" data-lp-obs="cone"><span>°</span></label>
-      <label class="prop-field"><span title="테두리 근처는 균일도 판정에서 뺌 · 폭 5 mm 미만인 좁은 면은 폭의 10% 까지만 뺌">가장자리 제외</span><input type="number" min="0" step="0.1" value="${O.edgeExcl}" data-lp-obs="edgeExcl"><span>mm</span></label>${narrow ? ` <span class="mut">${ed}</span>` : ''}
+      <label class="prop-field"><span title="테두리 근처는 균일도 판정에서 뺌 · 폭 5 mm 미만인 좁은 면은 폭의 10% 까지만 뺌">가장자리 제외</span><input type="number" min="0" step="0.1" value="${O.edgeExcl}" data-lp-obs="edgeExcl"><span>mm</span></label>${narrow ? ` <span class="mut">${ed}</span>` : ''}${ui.auto?.judge ? ` <span class="mut" title="가장자리를 뺀 뒤 균일도를 판정하는 크기(길이×폭)">판정 ${mm0(ui.auto.judge.len)}×${mm0(ui.auto.judge.wid)} mm</span>` : ''}
       <label class="prop-field"><span title="관측면에서 보는 방향으로 띄운 평면(스크린)에서 균일도·2D 분포를 잼 · 빈칸 = 면 위 · 스크린 조도라 보는 각도는 안 거름 · 2D 는 면보다 넓게 그려 퍼짐(Milky 확산 등)을 보여 줌 · 판정은 면 범위 안 · 원통 옆면은 안 됨">관측 거리</span><input type="number" min="0" step="10" value="${O.dist ?? ''}" placeholder="면 위" data-lp-obs="dist" data-lp-auto><span>mm</span></label>
       ${O.dist > 0 ? `<label class="prop-field"><span title="가상 관측면(3D 점선)을 관측면 양옆으로 넓히는 폭 · 빈칸 = 자동(거리와 면 폭×5 중 작은 값) · 링은 중심까지만 · 판정은 면 범위(3D 실선) 안">스크린 넓힘 ±</span><input type="number" min="0" step="5" value="${O.screenW ?? ''}" placeholder="자동" data-lp-obs="screenW" data-lp-auto><span>mm</span></label>` : ''}</div>
     <div class="m3-card"><div class="m3-sub" title="빈칸 = 화질에 맞춰 자동">해상도 · 오차</div>

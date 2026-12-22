@@ -1,7 +1,7 @@
 // ② LED 배치 Solver — spec docs/superpowers/specs/2026-10-20-led-layout-solver-design.md
 // 후보 지도(방출 1 기준, (s, w) 격자) 를 더해 배치를 즉시 평가. 총 LED 수 오름차순 → 같은 총수면 1열 → 2열,
 // 열당 개수 n 마다 단계식: 1 같은 피치 + 끝 여백 → 2 끝 압축 → 3 자유 위치(대칭 쌍 좌표 하강). 앞 단계 통과면 멈춤.
-import { layoutMap2, nearestRow } from './basis.js';
+import { layoutMap2, nearestRow, ledFirstUp } from './basis.js';
 import { tallyStats, fmtJudge } from './tally.js';
 import { margin } from './milky-search.js';
 
@@ -183,7 +183,8 @@ function* solveLayoutSteps(args) {
   if (limit) {
     const q = yield* solveLayoutSteps({ ...args, inner: true, obs: { ...obs, targetWid: null } });
     if (q.positions?.length) {
-      const { feasible, reason: _r, alts, evals: e2, atCount: at2, limit: _l, ...b } = q, s = b.stats;
+      const { feasible, reason: _r, alts, evals: e2, atCount: at2, limit: _l, ...b0 } = q;
+      const full = (r) => margin(r.stats, obs), up = ledFirstUp({ ...b0, total: b0.total ?? b0.n }, miss, full), b = up.ss !== undefined ? strip(up) : b0, s = b.stats;   // LED 우선(2026-12-22)
       return { feasible: false, ...b, twoRow: yield* twoRowOf(b), margin: margin(s, obs), reason: `LED 개수를 늘려도 폭 목표에 못 닿음 — 길이가 가장 적게 통과하는 ${layoutText(b)}: 길이 균일도 ${fmtJudge(s.Ulen)}${s.Uwid == null ? '' : ` · 폭 균일도 ${fmtJudge(s.Uwid)}`} — 폭 방향 확산 부족: ③ 형상 또는 Milky 상향 권장`, alts: [], evals: evals + e2, atCount: at2, limit };
     }
   }
@@ -192,7 +193,8 @@ function* solveLayoutSteps(args) {
   const fewest = () => { const T = Math.min(...near.map((r) => r.total)); return near.filter((r) => r.total === T).reduce((a, r) => (better(r, a) ? r : a)); };
   const b0 = inner && near.length ? { ...fewest(), nRow: fewest().n } : nearestRow(miss.map((r) => ({ ...r, nRow: r.n, n: r.total, j: r.rows - 1 })), obs, nMax);
   if (b0.nRow == null) return { feasible: false, n: nMax, rows: 1, rowGap: 0, total: nMax, positions: [], kind: 'uniform', pitch: 0, stats: null, eff: NaN, margin: -Infinity, reason: '평가할 수 있는 배치가 없음 — 관측면·LED 를 확인하세요', alts: [], evals, atCount };
-  const b = strip({ ...b0, n: b0.nRow }); delete b.nRow; delete b.j;
+  const b1 = strip({ ...b0, n: b0.nRow }); delete b1.nRow; delete b1.j;
+  const up = ledFirstUp(b1, miss), b = up === b1 ? b1 : strip(up);   // LED 우선(2026-12-22 사용자): 한 단계 늘려 0.5%p 이상 오르는 동안 개수를 늘림 — 모자란 만큼만 Milky
   const st = b.stats, wid = st?.Uwid != null && st.Uwid - obs.targetWid < st.Ulen - obs.targetLen;
   const reason = `${timedOut ? '시간 제한 안에서' : `LED 총 ${nMax}개까지`} 배치를 바꿔도 목표 미달 — 가장 가까운 ${layoutText(b)}: 길이 균일도 ${fmtJudge(st.Ulen)}${st.Uwid == null ? '' : ` · 폭 균일도 ${fmtJudge(st.Uwid)}`} — ${wid ? '폭 방향 확산 부족: ③ 형상 또는 Milky 상향 권장' : '길이 방향 리플·끝 어두움: Milky 상향 또는 LED–커버 거리 확대 권장'}`;
   return { feasible: false, ...b, twoRow: yield* twoRowOf(b), reason, alts: [], evals, atCount, limit: null };

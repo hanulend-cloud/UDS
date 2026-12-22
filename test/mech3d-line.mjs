@@ -95,10 +95,17 @@ for (const deg of [30, 90, 120, 180]) {   // C1/C2: 열린 호 R30 폭 6
   for (let k = 0; k <= 2000; k++) { const x = L.fromSW((L.length * k) / 2000, 0)[0]; if (prev !== null && Math.abs(x - prev) > 1e-9) { const s = Math.sign(x - prev); if (sg && s !== sg) mono = false; sg = s; } prev = x; }
   ok(!L.closed && d <= 0.05 && mono && Math.abs(L.length - 100) <= 1, `혹: 혹 밖 편차 ${d.toFixed(3)} (≤0.05), 단조=${mono}, 길이 ${L.length.toFixed(3)} (100±1)`);
 }
-{   // I2: 떨어진 두 면
-  let msg = '';
-  try { recog([...rectTris(0, 0, 50, 6), ...rectTris(0, 20, 50, 26)]); } catch (e) { msg = e.message; }
-  ok(/떨어져/.test(msg), `떨어진 두 면 → 오류: ${msg || '(없음)'}`);
+{   // I2: 떨어진 면(2026-12-22 사용자: 끊어진 관측면도 확인) — 전에는 오류. 이제 틈을 메워 중심선만 찾고, 판정 마스크는 원래 면 그대로(틈 = 판정에서 빠짐)
+  const inM = (L, x, y) => { const R = L.data.raster, i = Math.floor((x - R.x0) / R.cell), j = Math.floor((y - R.y0) / R.cell); return !!R.mask[j * R.nx + i]; };
+  // 한 줄로 늘어선 조각 3개(틈 5 mm) → 길이 100 · 폭 6 인 하나의 라인, 틈은 마스크 밖
+  const A = recog([...rectTris(0, 0, 30, 6), ...rectTris(35, 0, 65, 6), ...rectTris(70, 0, 100, 6)]);
+  ok(!A.closed && Math.abs(A.length - 100) <= 1 && Math.abs(A.width - 6) <= 0.3 && A.data.pieces === 3, `한 줄 조각 3개 → 라인 길이 ${A.length.toFixed(1)} · 폭 ${A.width.toFixed(2)} · 조각 ${A.data.pieces}`);
+  ok(!inM(A, 32.5, 3) && !inM(A, 67.5, 3) && inM(A, 15, 3) && inM(A, 50, 3) && inM(A, 85, 3), '틈(30~35, 65~70)은 판정 마스크 밖 · 조각은 안');
+  // 나란한 두 띠(틈 14 mm) → 오류 없이 하나로(두 띠를 덮는 폭), 틈은 마스크 밖
+  const B = recog([...rectTris(0, 0, 50, 6), ...rectTris(0, 20, 50, 26)]);
+  ok(B.data.pieces === 2 && B.width > 20 && !inM(B, 25, 13) && inM(B, 25, 3) && inM(B, 25, 23), `나란한 두 띠 → 하나의 관측면(폭 ${B.width.toFixed(1)}) · 틈은 판정 밖`);
+  // 이어진 면은 그대로(조각 1)
+  ok(recog(rectTris(0, 0, 100, 6)).data.pieces == null, '이어진 면 = 조각 표시 없음(지금과 같음)');
 }
 {   // I4: 300×300 판 → 5 s 안에 판(plate)으로 인식(2026-11-30 사용자: 넓은 판도 관측면으로 — 전에는 거부)
   const t0 = performance.now(); let L = null, msg = '';

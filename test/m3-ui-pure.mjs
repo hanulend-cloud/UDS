@@ -29,6 +29,9 @@ const card = (o) => autoCardHtml(o) + ['milky', 'leds', 'shape', 'housing', 'hei
   const obsN = N.shift();
   ok(N[1].badge === 'Milky 3.00' && N[1].sel && N[1].child && N[2].badge.startsWith('불투명') && N[3].badge === '직접 배치' && N[4].label === 'LED ×10' && N[4].badge === '균등'
     && obsN.badge === '116×16 mm', `배지: ${N.map((n) => n.badge).join(' | ')}`); }
+{ // 2026-12-22 사용자: 가장자리 제외 뒤 판정 크기 — 관측면 줄 툴팁에도
+  const t = treeNodes({ ...M, observe: { ...M.observe, edgeExcl: 3 } }, { node: null, line: { kind: 'line', closed: false, length: 116, width: 16 } })[0].tip ?? '';
+  ok(/판정 110×10 mm/.test(t) && /116×16 mm/.test(t), `관측면 툴팁에 판정 크기: ${t}`); }
 { const N = treeNodes({ ...M, light: defaultLight() }, { node: null, line: null });
   ok(!N.some((n) => n.id === 'leds') && /인식 중$/.test(N.find((n) => n.id === 'obs').badge) && N.find((n) => n.id === 'light').badge === '지정 안 함', '광원 없음 → LED 노드 없음, 라인 인식 중');
   const N2 = treeNodes({ ...M, observe: defaultObserve() }, { node: null, line: null });
@@ -926,7 +929,7 @@ done();
   const lab = treeCtxItems(M, { node: 'part:3', multi: ['part:0', 'part:3'] }, 'part:3')[0].label;
   const r = removeFromGroups(M.groups, [2]), r2 = removeFromGroups(M.groups, [1, 2]);
   const rg = rangeSelect(['part:0', 'part:1', 'part:2', 'part:3'], 'part:1', 'part:3');
-  const ok = a.join() === 'group,rename,eye,untrace' && /2개/.test(lab) && b.join() === 'group,out,rename,eye,untrace' && c.join() === 'ungroup,rename,eye,untrace' && r[0].parts.join() === '1' && r2.length === 0 && rg.join() === 'part:1,part:2,part:3';
+  const ok = a.join() === 'group,rename,eye,untrace,remove' && /2개/.test(lab) && b.join() === 'group,out,rename,eye,untrace,remove' && c.join() === 'ungroup,rename,eye,untrace' && r[0].parts.join() === '1' && r2.length === 0 && rg.join() === 'part:1,part:2,part:3';
   console.log(ok ? 'PASS 트리 우클릭 메뉴: 그룹 만들기(N개)·그룹에서 빼기·그룹 해제·이름·보기 · Shift 범위 선택' : (process.exitCode = 1, `FAIL 우클릭 메뉴 ${a} | ${b} | ${c} | ${lab} | ${JSON.stringify(r)} | ${rg}`)); }
 { // 선택 선 TXT(2026-10-30): 지정 점을 지나는 길이·폭 방향 원자료(평활 없음), 값 = 2D 최대 대비 %(2D TXT 와 같은 기준), 관측면 밖 = 빈칸·빈 줄 뺌
   const { lineTxt } = await import('../src/ui/m3/results-panel.js');

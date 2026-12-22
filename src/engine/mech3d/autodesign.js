@@ -5,7 +5,7 @@ import { nearTarget, sharpNoise, PASS_MS, PASS_SE, JUDGE_MS, fmtJudge, fmtMilky,
 import { hasCurve, hasField } from './shape-opt.js';
 import { milkyAxis } from './reweight.js';
 import { pickMilky, margin } from './milky-search.js';
-import { searchLeds } from './basis.js';
+import { searchLeds, LED_GAIN } from './basis.js';
 import { solveLayoutAsync, layoutText } from './layout-solver.js';
 import { pacer } from './yield.js';
 import { gridCandidates } from './shape-opt.js';
@@ -1166,7 +1166,7 @@ export async function runAutoDesign(cfg, io) {
         io.progress?.('verify', 0.7, `LED ${n}개로 줄여 재확인`);
         const e = { ...d, ...L }, v = await qv(e), mg = mgFix(v.stats);
         tried.push({ design: e, verified: v }); more = true;
-        if (passed ? mg < 0 : mg < best0 - SCORE_EPS) break;
+        if (passed ? mg < 0 : mg < best0 - LED_GAIN) break;   // LED 우선(2026-12-22): 미달이면 0.5%p 넘게 나빠지기 전까지만 줄임
       }
     }
     // 부품과 겹치는 안은 고르지 않음(2026-11-07) — 처음 고른 배치·대안도 검사. 모두 겹치면 그대로(결과 카드가 '적용 불가' 로 알림)
@@ -1178,7 +1178,7 @@ export async function runAutoDesign(cfg, io) {
     steps.push({ stage: 'ledsVerify', tried });
     const quickMg = new Map(tried.map((t) => [t, quickMargin(t.verified.stats, obs)]));   // 화면 격자로 다시 재기 전 빠른 검토 여유
     const fewestPass = () => { const P = tried.filter((t) => quickMargin(t.verified.stats, obs) >= 0); return P.length ? P.reduce((a, b) => (totalLeds(b.design) < totalLeds(a.design) ? b : a)) : null; };   // 통과안 선택은 ledLimit과 무관하게 길이·폭 목표를 모두 만족해야 함
-    const near = () => { const top = Math.max(...tried.map(mgOf)); return tried.filter((t) => mgOf(t) >= top - (top < -FAR_MARGIN ? 1e-9 : SCORE_EPS)).reduce((a, b) => (totalLeds(b.design) < totalLeds(a.design) ? b : a)); };   // 못 닿으면 가장 가까운 안 — 차이가 노이즈 수준이면 적은 개수
+    const near = () => { const top = Math.max(...tried.map(mgOf)); return tried.filter((t) => mgOf(t) >= top - (top < -FAR_MARGIN ? 1e-9 : LED_GAIN)).reduce((a, b) => (totalLeds(b.design) < totalLeds(a.design) ? b : a)); };   // 못 닿으면 가장 가까운 안 — 차이가 노이즈 수준이면 적은 개수
     // 1% 로는 미달이어도 근처 후보는 노이즈로 낮게 나온 것일 수 있음 — 적은 개수부터 최대 3개를 0.5% 로 재서 처음 통과한 안
     if (!fewestPass()) {
       const pool = tried.filter((t) => nearTarget(t.verified.stats, obs)).sort((a, b) => totalLeds(a.design) - totalLeds(b.design)).slice(0, SHARPEN_MAX);

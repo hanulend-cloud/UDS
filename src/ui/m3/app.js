@@ -30,7 +30,8 @@ import { createPool } from './pool.js';
 import * as L from './leds.js';
 import { buildObsOverlay, cellColors, extractFaces, mapMinCell, mapMaxCell, obsPoint, startSection, paletteCss } from './colormap.js';
 import { mountCommandBar, obsCmd, stepState } from './command-bar.js';
-import { matchingParts, renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
+import { removeParts, restoreParts } from '../../engine/mech3d/part-remove.js';
+import { treeCtxItems as treeCtxItemsP, matchingParts, renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
 import { mountSplitter, mountDockSplitter, mountFacSplitter, mountKpiAlign } from './splitter.js';
 import { createOptDash, createSimDash, simPct, traceFrac, histAfterRestore, symNote } from './opt-dash.js';
 import { geomQuery, geomLimit, geomClash } from './geom-client.js';
@@ -41,7 +42,7 @@ import { watchNumInputs } from './num-fit.js';
 import { meshInfo, clearDbHtml, clearAddFormHtml, reflAddFormHtml, wireMaterialDb, dbFormState, setPartTab } from '../mech3d-panel.js';
 import { isAdmin } from '../../model/admin.js';
 import { renderAdvanced } from '../l2-advanced.js';
-import { defaultRowGap, renderReflDb, setLpTab, refreshObsNow, refreshLedLum } from '../mech3d-light-panel.js';
+import { defaultRowGap, renderReflDb, setLpTab, refreshObsNow, refreshLedLum, judgeSize } from '../mech3d-light-panel.js';
 import { positionsFromLayout, addPosition, alignPositions } from '../../engine/mech3d/led-edit.js';
 import { createResultsPanel } from './results-panel.js';
 const SHOW_TREND = false;   // 결과판 계산 추이 그래프(2026-11-23 사용자 — 일단 숨김)
@@ -2596,11 +2597,11 @@ function ledDist(g) {
 // ---- 그리기 ----
 function lineInfo() {
   const S = A.store.session, M = A.store.mspec, l = S.line;
-  if (l) return `라인: ${{ line: '직선', circle: '원', path: '곡선' }[l.kind]}${l.closed ? '(닫힘)' : ''} · 길이 ${l.length.toFixed(1)}mm · 폭 ${l.width.toFixed(1)}mm${l.branched ? ' · ⚠ 갈래 있음(가장 긴 경로 사용)' : ''}${M.observe.faces.some((f) => isUntraced(M.parts[f.part])) ? ' · 관측 부품이 광선 추적 제외 — 그 자리의 가상 평면에서 잼' : ''}`;
+  if (l) return `라인: ${{ line: '직선', circle: '원', path: '곡선' }[l.kind]}${l.closed ? '(닫힘)' : ''} · 길이 ${l.length.toFixed(1)}mm · 폭 ${l.width.toFixed(1)}mm${l.data?.pieces ? ` · 떨어진 면 ${l.data.pieces}조각(틈은 판정에서 뺌)` : ''}${l.branched ? ' · ⚠ 갈래 있음(가장 긴 경로 사용)' : ''}${M.observe.faces.some((f) => isUntraced(M.parts[f.part])) ? ' · 관측 부품이 광선 추적 제외 — 그 자리의 가상 평면에서 잼' : ''}`;
   return M.observe.faces.length && !S.lineErr ? '라인 인식 중…' : '';
 }
 // 자동 격자 값(표시용 — tally.js 규칙과 같음. w 칸은 최대 국소 폭 대신 라인 폭으로 근사) (main.js:376)
-function autoGrid() { const l = A.store.session.line, O = A.store.mspec.observe; return l ? { ...autoCells(l.length, l.width, O.quality), cellW: autoWidthCell(l, O), edge: edgeOf(l, O), winS: Math.max(5, l.length / 10) } : null; }   // 폭 칸 = 실제 쓰는 값(좁은 면은 띠 ÷ 4)
+function autoGrid() { const l = A.store.session.line, O = A.store.mspec.observe; return l ? { ...autoCells(l.length, l.width, O.quality), cellW: autoWidthCell(l, O), edge: edgeOf(l, O), judge: judgeSize(l, edgeOf(l, O)), winS: Math.max(5, l.length / 10) } : null; }   // 폭 칸 = 실제 쓰는 값(좁은 면은 띠 ÷ 4)
 // 소재 확인 창 — 'ok'(이 소재가 맞음) | 'change'(소재 바꾸기) | null(닫음)
 function askMaterial(name, value) {
   return new Promise((resolve) => {
@@ -2698,6 +2699,23 @@ function renderAll(tag = 'all') {
         return;
       }
       if (k === 'obsShow') { setObsOn(!obsOn()); return; }
+      // 부품 삭제·되살리기(2026-12-22 사용자) — 번호는 그대로, 삭제 표시(part-remove.js). Ctrl+Z 로도 되돌림
+      if (k === 'remove' || k === 'restore') {
+        const M0 = st.mspec, S0 = st.session, it = treeCtxItemsP(M0, S0, k === 'remove' ? S0.node ?? '' : 'parts').find((x) => x.k === k);
+        if (!it?.ids?.length) return;
+        const PN = partNames(M0.parts), names = it.ids.slice(0, 5).map((i) => PN[i] ?? `부품 ${i + 1}`).join(', ') + (it.ids.length > 5 ? ` 외 ${it.ids.length - 5}개` : '');
+        if (k === 'remove' && !confirm(`부품 ${it.ids.length}개를 삭제할까요?\n${names}\n\n빛 계산·간섭·목록에서 빠집니다. 되돌리기: Ctrl+Z 또는 '부품' 우클릭 › 삭제한 부품 되살리기`)) return;
+        let obsLost = 0;
+        st.update('material', (m, x) => {
+          const r = k === 'remove' ? removeParts(m, it.ids) : restoreParts(m, it.ids); obsLost = r.obsFaces ?? 0;
+          Object.assign(m, r.M);
+          if (applyPartMods(m.parts)) m.contacts = redetectContacts(m.contacts);
+          if (k === 'remove') { const del = new Set(it.ids); x.multi = []; x.node = null; x.sel = null; x.hidden = (x.hidden ?? []).filter((i) => !del.has(i)); }
+        });
+        if (obsLost) st.update('observe', () => {});   // 관측면 면이 빠졌으면 라인을 다시 인식
+        setStatus(k === 'remove' ? `부품 ${it.ids.length}개 삭제: ${names}${obsLost ? ` · 관측면에서 면 ${obsLost}개도 뺌` : ''} — Ctrl+Z 로 되돌림` : `삭제한 부품 ${it.ids.length}개 되살림: ${names} (관측면·그룹은 다시 지정)`);
+        return;
+      }
       if (k === 'partsHide') { st.update('view', (m, x) => { Object.assign(x, hideAllParts(m)); }); return; }   // 부품 묶음 우클릭: 모두 숨기기
       if (k === 'ledAuto') { propHandlers().onMechAuto(); return; }
       if (k === 'ledClick') { propHandlers().onLightKind('click'); return; }

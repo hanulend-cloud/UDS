@@ -2,8 +2,9 @@
 // 노드 id: 'parts' | 'part:i' | 'light' | 'leds' | 'obs' | 'contacts'. 클릭 → h.onNode(id)
 import { pcbAllOff, partNames, matLabel, isDefaultPartName } from '../../engine/mech3d/materials.js';
 import { PART_KINDS } from '../../engine/mech3d/materials.js';
-import { fmtMilky } from '../../engine/mech3d/tally.js';
+import { fmtMilky, edgeOf, judgeSize } from '../../engine/mech3d/tally.js';
 import { badgeStyle } from './part-look.js';
+import { isRemoved, removedParts } from '../../engine/mech3d/part-remove.js';
 
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const LINE_KIND = { line: '직선', circle: '원', path: '곡선' };
@@ -35,10 +36,11 @@ export function treeNodes(M, S, lay, leds = []) {
   const node = (id, label, badge, child = false, kind = '', eye, extra = {}) => out.push({ id, label, badge, child, kind, sel: S.node === id || (S.multi ?? []).includes(id), eye, depth: child ? 1 : 0, ...extra });
   const fold = (k, def = false) => (S.fold?.[k] ?? def);   // 접힘 상태(세션) — 광원으로 옮긴 부품 묶음은 기본 접힘
   // 관측면 = 맨 위(무엇을 어떻게 맞출지 먼저, 부품·광원과 성격이 달라 밑줄로 구분) · 목표는 관측면 속성에 포함(2026-11-03)
+  const jz = (l) => { const e = edgeOf(l, O), j = e > 0 ? judgeSize(l, e) : null, f = (v) => +v.toFixed(1); return j ? ` · 판정 ${f(j.len)}×${f(j.wid)} mm(가장자리 ${f(e)} mm 제외)` : ''; };   // 2026-12-22 사용자: 판정 크기 표시
   const ln = S.line, goal = `목표 ${Math.round(O.targetLen * 100)}/${Math.round(O.targetWid * 100)}%`;
   // 관측면 · 부품 · 광원 = 같은 단계 묶음(grp0, 아이콘)(2026-11-12 화면 다시 그리기 3단계)
-  node('obs', '관측면', ln ? `${ln.length.toFixed(0)}×${ln.width.toFixed(0)} mm` : S.lineErr && O.faces.length ? '라인 인식 실패' : O.faces.length ? `면 ${O.faces.length}개 · 인식 중` : '미지정 — 클릭', false, '', undefined, { grp0: true, icon: 'obs', ...(ln ? { tip: `${LINE_KIND[ln.kind] ?? ln.kind} ${ln.length.toFixed(0)}×${ln.width.toFixed(0)} mm · ${goal}` } : {}) });   // 줄은 크기만, 라인 종류·목표는 툴팁(2026-11-24)
-  node('parts', '부품', String(M.parts.filter((p) => p.role !== 'light').length + (stepPcb(L) ? 1 : 0)), false, '', hid.size || S.hideLeds || hl.size || S.hidePcb ? 'all' : undefined, { fold: fold('parts') ? 'closed' : 'open', grp0: true, icon: 'parts' });
+  node('obs', '관측면', ln ? `${ln.length.toFixed(0)}×${ln.width.toFixed(0)} mm` : S.lineErr && O.faces.length ? '라인 인식 실패' : O.faces.length ? `면 ${O.faces.length}개 · 인식 중` : '미지정 — 클릭', false, '', undefined, { grp0: true, icon: 'obs', ...(ln ? { tip: `${LINE_KIND[ln.kind] ?? ln.kind} ${ln.length.toFixed(0)}×${ln.width.toFixed(0)} mm${jz(ln)} · ${goal}` } : {}) });   // 줄은 크기만, 라인 종류·목표는 툴팁(2026-11-24)
+  node('parts', '부품', String(M.parts.filter((p) => p.role !== 'light' && !isRemoved(p)).length + (stepPcb(L) ? 1 : 0)), false, '', hid.size || S.hideLeds || hl.size || S.hidePcb ? 'all' : undefined, { fold: fold('parts') ? 'closed' : 'open', grp0: true, icon: 'parts' });
   // 그룹(2026-10-30): 사용자 그룹(M.groups) = 첫 부품 자리에 머리 + 펼치면 부품(들여쓰기 2단) · 그룹 밖 광원으로 옮긴 부품 = 자동 묶음 '_light'(기본 접힘)
   const gOf = new Map(), G = [...(M.groups ?? [])];
   for (const g of G) for (const i of g.parts) if (i < M.parts.length && !gOf.has(i)) gOf.set(i, g);
@@ -47,11 +49,11 @@ export function treeNodes(M, S, lay, leds = []) {
   // 도면에서 광원으로 옮긴 부품 = '→ 광원'(보기는 광원 그룹이 함) · 추적 제외 = '제외 ·' 접두
   const partNode = (p, i, depth) => node(`part:${i}`, PN[i] ?? p.name, p.role === 'light' ? '→ 광원' : `${p.shapeMod ? '형상 변경 · ' : ''}${isDefaultPartName(p.name) ? [matLabel(p), partValue(p)].filter(Boolean).join(' ') : partBadge(p)}`, true, p.role === 'light' ? 'led' : p.untrace ? 'off' : p.material.kind, p.role === 'light' ? undefined : hid.has(i) ? 'off' : 'on', { depth, strike: !!p.untrace, bstyle: badgeStyle(p) });   // 광선 추적 제외 = 취소선만(배지 글자 없음, 2026-12-01 사용자)
   if (!fold('parts')) M.parts.forEach((p, i) => {
-    if (p.role === 'pcb' || p.role === 'light') return;   // PCB 는 아래 PCB 메뉴에 · 광원으로 옮긴 부품은 광원 노드에
+    if (p.role === 'pcb' || p.role === 'light' || isRemoved(p)) return;   // 삭제한 부품은 안 보임(2026-12-22) · PCB 는 아래 PCB 메뉴에 · 광원으로 옮긴 부품은 광원 노드에
     const g = gOf.get(i);
     if (!g) { partNode(p, i, 1); return; }
     if (shown.has(g.id)) return; shown.add(g.id);
-    const mem = g.parts.filter((k) => k < M.parts.length && M.parts[k].role !== 'light'), allHid = mem.length && mem.every((k) => hid.has(k)), closed = fold(g.id, !!g.auto);
+    const mem = g.parts.filter((k) => k < M.parts.length && M.parts[k].role !== 'light' && !isRemoved(M.parts[k])), allHid = mem.length && mem.every((k) => hid.has(k)), closed = fold(g.id, !!g.auto);
     node(`group:${g.id}`, g.name, String(mem.length), true, 'group', g.auto ? undefined : allHid ? 'off' : 'on', { fold: closed ? 'closed' : 'open', depth: 1, auto: !!g.auto, gicon: true, strike: !g.auto && mem.length > 0 && mem.every((k) => M.parts[k].untrace) });
     if (!closed) for (const k of mem) if (M.parts[k].role !== 'pcb') partNode(M.parts[k], k, 2);
   });
@@ -156,6 +158,7 @@ export function treeCtxItems(M, S, id, opt = {}) {
     const anyHid = (S.hidden ?? []).length || S.hidePcb, off = M.parts.map((p, i) => (p.role !== 'light' && p.untrace ? i : -1)).filter((i) => i >= 0), out = [];
     out.push(anyHid ? { k: 'eye', label: '숨긴 부품 모두 보기' } : { k: 'partsHide', label: '부품 모두 숨기기' });
     if (off.length) out.push({ k: 'untrace', label: `광선 추적 제외 모두 해제 (${off.length}개)`, ids: off, on: false });
+    const rm = removedParts(M); if (rm.length) out.push({ k: 'restore', label: `삭제한 부품 되살리기 (${rm.length}개)`, ids: rm });   // 2026-12-22
     out.push({ k: 'fold', label: opt.closed ? '펼치기' : '접기' });
     return out;
   }
@@ -170,6 +173,7 @@ export function treeCtxItems(M, S, id, opt = {}) {
   if (id.startsWith('part:') || id.startsWith('group:')) out.push({ k: 'eye', label: '보이기 / 숨기기' });
   const ut = id.startsWith('part:') ? untraceItem(M, parts) : id.startsWith('group:') ? untraceItem(M, groupMembers(M, id.slice(6))) : null;
   if (ut) out.push(ut);
+  if (id.startsWith('part:') && parts.length) out.push({ k: 'remove', label: parts.length > 1 ? `선택한 부품 ${parts.length}개 삭제` : '부품 삭제', ids: parts });   // 2026-12-22 사용자
   return out;
 }
 // 3D 우클릭 메뉴 항목(순수, 2026-11-02) — part = 누른 기구 부품 | null, isLed = LED 를 누름, selPart = 트리에서 고른 부품(숨겨져 있으면 [다시 보기])
@@ -233,7 +237,7 @@ export function matchingParts(M, S, mode) {
   const key = p => (p?.name ?? '').trim().replace(/(?:[:#]\d+|\.\d{3})$/, '').toLowerCase();
   const selected = S?.node?.startsWith('part:') ? M.parts[+S.node.slice(5)] : null;
   return (M?.parts ?? []).flatMap((p, i) => {
-    if (['light', 'pcb'].includes(p.role)) return [];
+    if (['light', 'pcb'].includes(p.role) || isRemoved(p)) return [];
     const ok = mode === 'auto' ? p.matAuto : mode === 'unset' ? p.material?.kind === 'opaque' && !p.reflMaterial && !p.matAuto
       : mode === 'same' && key(selected) && key(selected) === key(p);
     return ok ? ['part:' + i] : [];

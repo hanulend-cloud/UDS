@@ -350,6 +350,17 @@ ok(S.counted === nV && S.noiseWarn === false, `집계 셀 ${S.counted}, 노이�
 { const ringL = (W) => recognizeLine([topFaceMesh(annulusTris(0, 0, 90.63 - W / 2, 90.63 + W / 2), 2)], [{ part: 0, face: 1 }], [0, 0, 1]);
   const L23 = ringL(2.3), L20 = ringL(20);
   ok(Math.abs(edgeOf(L23, { edgeExcl: 0.5 }) - 0.23) < 1e-6 && edgeOf(L20, { edgeExcl: 0.5 }) === 0.5 && edgeOf(L23, { edgeExcl: 0 }) === 0 && edgeOf(L23, {}) > 0.2, `가장자리 제외: 2.3 mm → ${edgeOf(L23, { edgeExcl: 0.5 }).toFixed(2)} mm · 20 mm → 0.5 mm · 0 은 0`);
+  // 2026-12-22 사용자: 가장자리 제외가 잘 안 됨 — 폭 16 mm 면에 3 mm 를 넣어도 폭 10%(1.6 mm)에서 막혔음. 10% 상한은 폭 5 mm 미만 좁은 면만(툴팁과 같게)
+  const F16 = recognizeLine([topFaceMesh(rectTris(0, 0, 116, 16), 2)], [{ part: 0, face: 1 }], [0, 0, 1]);
+  ok(edgeOf(F16, { edgeExcl: 3 }) === 3 && edgeOf(F16, { edgeExcl: 0.5 }) === 0.5, `넓은 면(16 mm) 가장자리 제외 3 mm 그대로 (${edgeOf(F16, { edgeExcl: 3 })})`);
+  { const g = tallyGeometry(F16, { faces: [{ part: 0, face: 1 }], dir: [0, 0, 1], edgeExcl: 3, quality: 'low' }); let a = 1e9, b = -1e9;
+    for (let i = 0; i < g.ns; i++) for (let j = 0; j < g.nw; j++) if (g.valid[i * g.nw + j]) { a = Math.min(a, g.w0 + j * g.cell); b = Math.max(b, g.w0 + (j + 1) * g.cell); }
+    ok(Math.abs(b - a - 10) < 0.05 && Math.abs(g.span[0] - 3) < 0.1 && Math.abs(g.span[1] - 113) < 0.1, `판정 범위 = 폭 ${(b - a).toFixed(2)} mm(16 − 2×3) · 길이 ${g.span.map((x) => x.toFixed(1)).join('~')} mm`); }
+  // 끊어진 관측면(2026-12-22) — 조각 사이 틈(30~35 mm)의 행은 판정 칸이 없음 · 조각 안은 있음
+  { const P3 = recognizeLine([topFaceMesh([...rectTris(0, 0, 30, 6), ...rectTris(35, 0, 65, 6), ...rectTris(70, 0, 100, 6)], 2)], [{ part: 0, face: 1 }], [0, 0, 1]);
+    const g = tallyGeometry(P3, { faces: [{ part: 0, face: 1 }], dir: [0, 0, 1], edgeExcl: 0.5, cellS: 1, cellW: 1 });
+    const rowOk = (s) => { const i = Math.floor(s / g.ds); let v = false; for (let j = 0; j < g.nw; j++) if (g.valid[i * g.nw + j]) v = true; return v; };
+    ok(!rowOk(32.5) && !rowOk(67.5) && rowOk(15) && rowOk(50) && rowOk(85), '끊어진 관측면: 틈 행은 판정에서 빠짐 · 조각 행은 판정'); }
   const G = tallyGeometry(L23, { edgeExcl: 0.5, quality: 'low' }); let wmin = 1e9, wmax = -1e9;
   for (let j = 0; j < G.nw; j++) { let c = 0; for (let i = 0; i < G.ns; i++) if (G.valid[i * G.nw + j]) c++; if (c > G.ns * 0.9) { wmin = Math.min(wmin, G.w0 + j * G.cell); wmax = Math.max(wmax, G.w0 + (j + 1) * G.cell); } }
   ok(wmax - wmin > 1.7 && wmax - wmin < 1.95, `2.3 mm 링 판정 폭 ${(wmax - wmin).toFixed(2)} mm (2.3 − 2×0.23 = 1.84)`);
