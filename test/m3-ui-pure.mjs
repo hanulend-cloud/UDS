@@ -2153,5 +2153,10 @@ done();
 }
 { // 3D 그리기 합치기(2026-12-22 사용자: 큰 도면 부품 클릭 지연) — render() 는 다음 프레임에 한 번만(클릭 한 번에 5~6번 그리던 것), 회전 중(controls change)은 바로 그림
   const { readFileSync } = await import('node:fs'), vw = readFileSync(new URL('../src/ui/mech3d-view.js', import.meta.url), 'utf8');
-  const okR = /const render = \(\) => \{ if \(!rq\) rq = requestAnimationFrame\(/.test(vw) && /controls\.addEventListener\('change', \(\) => \{ fitDepth\(\); renderNow\(\); \}\)/.test(vw) && /cancelAnimationFrame\(rq\)/.test(vw);
+  const okR = /const render = \(\) => \{ if \(!rq\) rq = requestAnimationFrame\(/.test(vw) && /controls\.addEventListener\('change', \(\) => \{[^\n]*fitDepth\(\); renderNow\(\); \}\)/.test(vw) && /cancelAnimationFrame\(rq\)/.test(vw);
   console.log(okR ? 'PASS 3D 그리기 = 프레임당 한 번(회전은 바로)' : (process.exitCode = 1, 'FAIL 3D 그리기 = 프레임당 한 번(회전은 바로)')); }
+{ // 클릭은 '움직임' 이 아님(2026-12-22 사용자: 부품 클릭이 한 박자 늦음) — 누르기만 해서는 저해상도·대체 메쉬로 바꾸지 않고, 카메라가 실제로 움직일 때만. 떼면 0.3초 기다림도 움직였을 때만
+  const { readFileSync } = await import('node:fs'), vw = readFileSync(new URL('../src/ui/mech3d-view.js', import.meta.url), 'utf8');
+  const st = vw.match(/controls\.addEventListener\('start', [^\n]*/)?.[0] ?? '', en = vw.match(/controls\.addEventListener\('end', [^\n]*/)?.[0] ?? '';
+  const okC = st && !/wake\(|interact\(true\)|setLowRes/.test(st) && /if \(dragging && !moved\) \{ moved = true; wake\(Infinity\); interact\(true\); \}/.test(vw) && /if \(moved\) \{ wake\(300\); interact\(false\); \}/.test(en);
+  console.log(okC ? 'PASS 클릭 = 저해상도 전환 없음(움직일 때만)' : (process.exitCode = 1, `FAIL 클릭 = 저해상도 전환 없음(움직일 때만) | ${st.slice(0, 90)} | ${en.slice(0, 90)}`)); }

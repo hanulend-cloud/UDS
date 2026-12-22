@@ -120,8 +120,11 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   // 조작 중 알림(onInteract(true/false), 2026-11-12) — 계산이 GPU 를 잘게 쓰게 해 화면이 끊기지 않게. 끝난 뒤 0.4초 더 기다렸다 false
   let iOn = false, iOff = null;
   const interact = (on) => { if (!onInteract) return; clearTimeout(iOff); if (on) { if (!iOn) { iOn = true; onInteract(true); } } else iOff = setTimeout(() => { iOn = false; onInteract(false); }, 400); };
-  controls.addEventListener('start', () => { wake(Infinity); interact(true); });
-  controls.addEventListener('end', () => { spinUntil = 0; wake(300); interact(false); });
+  // 누르기만 한 클릭은 움직임이 아님(2026-12-22 사용자: 부품 클릭이 한 박자 늦음) — 예전엔 누르는 순간 저해상도·대체 메쉬로 바꾸고 선택 외곽선을 숨겼다가
+  // 뗀 뒤 0.3초 지나서야 원래대로 그려 선택 강조가 늦게 보였음. 이제 카메라가 실제로 움직일 때(controls change)만 바꿈
+  let dragging = false, moved = false;
+  controls.addEventListener('start', () => { dragging = true; moved = false; spinUntil = Infinity; if (!spin) spin = requestAnimationFrame(tick); });
+  controls.addEventListener('end', () => { dragging = false; spinUntil = 0; if (moved) { wake(300); interact(false); } });
   canvas.addEventListener('wheel', () => { wake(300); interact(true); interact(false); }, { passive: true });
   // Shift/Ctrl + 왼쪽 드래그 = 화면 이동, Shift/Ctrl + 오른쪽 드래그 = 위로 확대·아래로 축소(2026-11-11)
   // Trackball 은 mouseButtons 값을 동작이 아니라 실제 event.button 번호로 비교하므로(LEFT → MIDDLE → RIGHT 순),
@@ -188,7 +191,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const near = Math.max(r / 1000, d - 1.5 * r), far = d + 1.5 * r;
     if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
   }
-  controls.addEventListener('change', () => { fitDepth(); renderNow(); });
+  controls.addEventListener('change', () => { if (dragging && !moved) { moved = true; wake(Infinity); interact(true); } fitDepth(); renderNow(); });
 
   let xray = false, dim = null, lines = false, obsShow = true;   // obsShow = 관측면 보이기(테두리·채움·화살표·색지도)
   // 선 보기(2026-11-08): 면은 감추고(클릭 판정은 그대로) 부품마다 다른 색의 외곽 모서리선만 — 부품 구조 확인용
