@@ -9,6 +9,7 @@ import { srgbColorsToLinear } from './m3/colormap.js';
 import { coneDims } from './m3/cone-dims.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { intersectRay } from '../engine/mech3d/bvh.js';
+import { obsGeom } from './obs-geom.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -381,20 +382,9 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   // 관측면 테두리 — 고른 면 삼각형들의 바깥 모서리(한 번만 쓰인 모서리)만
   function obsOutline(faces) {
     if (!faces.length) return null;
-    const want = new Map(); for (const f of faces) { if (!want.has(f.part)) want.set(f.part, new Set()); want.get(f.part).add(f.face); }
-    const pts = [];
-    for (const [pi, set] of want) {
-      const p = partsRef[pi]; if (!p) continue;
-      const P = p.positions, T = p.triangles, cnt = new Map(), key = (i) => `${P[3 * i].toFixed(3)},${P[3 * i + 1].toFixed(3)},${P[3 * i + 2].toFixed(3)}`;
-      for (let t = 0; t < T.length / 3; t++) {
-        if (!set.has(p.faceIds[t])) continue;
-        for (let e = 0; e < 3; e++) { const a = T[3 * t + e], b = T[3 * t + ((e + 1) % 3)], ka = key(a), kb = key(b), k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`, c = cnt.get(k); if (c) c.n++; else cnt.set(k, { n: 1, a, b }); }
-      }
-      for (const { n, a, b } of cnt.values()) if (n === 1) pts.push(new THREE.Vector3(P[3 * a], P[3 * a + 1], P[3 * a + 2]), new THREE.Vector3(P[3 * b], P[3 * b + 1], P[3 * b + 2]));
-    }
-    if (!pts.length) return null;
+    const arr = obsGeom(partsRef, faces).edges;   // 좌표는 캐시(클릭마다 전 삼각형을 다시 훑지 않게, 2026-12-22)
+    if (!arr.length) return null;
     // 선 2겹(화면 px 두께, 가려도 보임): 바깥 짙은 테두리 2.5px + 안쪽 밝은 하늘색 1.2px — 과하지 않게(2026-11-03, 기존 4/2px)
-    const arr = new Float32Array(pts.length * 3); pts.forEach((v, k) => arr.set([v.x, v.y, v.z], 3 * k));
     const grp = new THREE.Group(), w = canvas.clientWidth || 800, h = canvas.clientHeight || 400;
     for (const [col, lw, ro] of [[0x062a33, 2.5, 4], [OBS_HI, 1.2, 4.1]]) {
       const g = new LineSegmentsGeometry(); g.setPositions(arr);
@@ -406,14 +396,9 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   }
   // 관측면 채움(하늘색 반투명, 가려도 보임) — opacity: 투시 0.4 · 보통 0.3 · 결과 색지도 위 0.12
   function obsFill(faces, opacity = 0.4) {
-    const pos = [];
-    for (const f of faces) {
-      const p = partsRef[f.part]; if (!p) continue;
-      const P = p.positions, T = p.triangles;
-      for (let t = 0; t < T.length / 3; t++) if (p.faceIds[t] === f.face) for (let j = 0; j < 3; j++) { const v = T[3 * t + j]; pos.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); }
-    }
+    const pos = faces.length ? obsGeom(partsRef, faces).fill : [];
     if (!pos.length) return null;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos.slice(), 3));
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: OBS_HI, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide }));   // 앞 부품에 가려짐(2026-11-30)
     m.renderOrder = 3; return m;
   }

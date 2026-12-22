@@ -31,6 +31,7 @@ import * as L from './leds.js';
 import { buildObsOverlay, cellColors, extractFaces, mapMinCell, mapMaxCell, obsPoint, startSection, paletteCss } from './colormap.js';
 import { mountCommandBar, obsCmd, stepState } from './command-bar.js';
 import { removeParts, restoreParts } from '../../engine/mech3d/part-remove.js';
+import { overlayKey } from '../obs-geom.js';
 import { treeCtxItems as treeCtxItemsP, matchingParts, renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
 import { mountSplitter, mountDockSplitter, mountFacSplitter, mountKpiAlign } from './splitter.js';
 import { createOptDash, createSimDash, simPct, traceFrac, histAfterRestore, symNote } from './opt-dash.js';
@@ -2008,6 +2009,22 @@ function groupSelected() {
   let gid = null; st.update('meta', (m) => { const r = makeGroup(m.groups, ps); m.groups = r.groups; gid = r.id; });
   st.update('session', (_, x) => { x.multi = []; x.node = `group:${gid}`; x.sel = null; x.fold = { ...x.fold, [gid]: false, parts: false }; });
 }
+// 부품 삭제·되살리기(2026-12-22 사용자) — 번호는 그대로, 삭제 표시(part-remove.js). 트리·3D 우클릭 공용. Ctrl+Z 로도 되돌림
+function removeOrRestore(k, ids) {
+  const st = A.store, M0 = st.mspec;
+  if (!ids?.length) return;
+  const PN = partNames(M0.parts), names = ids.slice(0, 5).map((i) => PN[i] ?? `부품 ${i + 1}`).join(', ') + (ids.length > 5 ? ` 외 ${ids.length - 5}개` : '');
+  if (k === 'remove' && !confirm(`부품 ${ids.length}개를 삭제할까요?\n${names}\n\n빛 계산·간섭·목록에서 빠집니다. 되돌리기: Ctrl+Z 또는 '부품' 우클릭 › 삭제한 부품 되살리기`)) return;
+  let obsLost = 0;
+  st.update('material', (m, x) => {
+    const r = k === 'remove' ? removeParts(m, ids) : restoreParts(m, ids); obsLost = r.obsFaces ?? 0;
+    Object.assign(m, r.M);
+    if (applyPartMods(m.parts)) m.contacts = redetectContacts(m.contacts);
+    if (k === 'remove') { const del = new Set(ids); x.multi = []; x.node = null; x.sel = null; x.hidden = (x.hidden ?? []).filter((i) => !del.has(i)); }
+  });
+  if (obsLost) st.update('observe', () => {});   // 관측면 면이 빠졌으면 라인을 다시 인식
+  setStatus(k === 'remove' ? `부품 ${ids.length}개 삭제: ${names}${obsLost ? ` · 관측면에서 면 ${obsLost}개도 뺌` : ''} — Ctrl+Z 로 되돌림` : `삭제한 부품 ${ids.length}개 되살림: ${names} (관측면·그룹은 다시 지정)`);
+}
 function onViewContext({ obs = false, part, face, led, x, y }) {
   const st = A.store, M = st.mspec, nMech = getMech3d().parts.length;
   if (st.session.pick) {   // 고르기 중(관측면·발광면 등) = 고르기 취소 + 맞춤·시점만(예전: 아무 메뉴도 안 뜸)
@@ -2025,7 +2042,7 @@ function onViewContext({ obs = false, part, face, led, x, y }) {
   const items = viewCtxItems({ untrace: ut, part: mech, isLed, ledRank: rows.find((r) => r.n === ln)?.rank ?? null, selPart: sel, multi, hidden: S.hidden ?? [], hideLeds: !!S.hideLeds, hidePcb: !!S.hidePcb, hiddenLeds: S.hiddenLeds ?? [], names: partNames(M.parts), obsOn: obsOn(), obsHit: obs || mech != null && (M.observe?.faces ?? []).some((f) => f.part === mech && f.face === face) });
   items.push(...viewNavItems({ part: mech, names: partNames(M.parts), view: A.view?.viewName?.() ?? 'iso', xray: !!xrayOn(), lines: !!linesOn() }));   // 맞춤 · 시점(2026-11-30 사용자)
   if (mech != null && multi.length > 1 && multi.includes(mech)) items.unshift({ k: 'group', label: `선택한 부품 ${multi.length}개로 새 그룹` });
-  showCtxMenu(document, x, y, items, (k) => (k === 'fitAll' ? A.view?.fitAll() : k.startsWith('view:') ? $(`#m3-views [data-view="${k.slice(5)}"]`)?.click() : k === 'xray' ? setXrayOn(!xrayOn()) : k === 'lines' ? setLinesOn(!linesOn()) : k === 'obsShow' ? setObsOn(!obsOn()) : k === 'group' ? groupSelected() : k === 'untrace' ? setUntrace(ut) : st.update('view', (m, q) => {
+  showCtxMenu(document, x, y, items, (k) => (k === 'fitAll' ? A.view?.fitAll() : k.startsWith('view:') ? $(`#m3-views [data-view="${k.slice(5)}"]`)?.click() : k === 'xray' ? setXrayOn(!xrayOn()) : k === 'lines' ? setLinesOn(!linesOn()) : k === 'obsShow' ? setObsOn(!obsOn()) : k === 'remove' ? removeOrRestore('remove', items.find((x) => x.k === 'remove')?.ids) : k === 'group' ? groupSelected() : k === 'untrace' ? setUntrace(ut) : st.update('view', (m, q) => {
     const n = m.parts.length, tv = (id, only = false) => Object.assign(q, toggleVisibility(id, only, n, q.hidden, q.hideLeds));
     if (k === 'hide') tv(`part:${mech}`);
     else if (k === 'show') tv(`part:${sel}`);
@@ -2699,23 +2716,8 @@ function renderAll(tag = 'all') {
         return;
       }
       if (k === 'obsShow') { setObsOn(!obsOn()); return; }
-      // 부품 삭제·되살리기(2026-12-22 사용자) — 번호는 그대로, 삭제 표시(part-remove.js). Ctrl+Z 로도 되돌림
-      if (k === 'remove' || k === 'restore') {
-        const M0 = st.mspec, S0 = st.session, it = treeCtxItemsP(M0, S0, k === 'remove' ? S0.node ?? '' : 'parts').find((x) => x.k === k);
-        if (!it?.ids?.length) return;
-        const PN = partNames(M0.parts), names = it.ids.slice(0, 5).map((i) => PN[i] ?? `부품 ${i + 1}`).join(', ') + (it.ids.length > 5 ? ` 외 ${it.ids.length - 5}개` : '');
-        if (k === 'remove' && !confirm(`부품 ${it.ids.length}개를 삭제할까요?\n${names}\n\n빛 계산·간섭·목록에서 빠집니다. 되돌리기: Ctrl+Z 또는 '부품' 우클릭 › 삭제한 부품 되살리기`)) return;
-        let obsLost = 0;
-        st.update('material', (m, x) => {
-          const r = k === 'remove' ? removeParts(m, it.ids) : restoreParts(m, it.ids); obsLost = r.obsFaces ?? 0;
-          Object.assign(m, r.M);
-          if (applyPartMods(m.parts)) m.contacts = redetectContacts(m.contacts);
-          if (k === 'remove') { const del = new Set(it.ids); x.multi = []; x.node = null; x.sel = null; x.hidden = (x.hidden ?? []).filter((i) => !del.has(i)); }
-        });
-        if (obsLost) st.update('observe', () => {});   // 관측면 면이 빠졌으면 라인을 다시 인식
-        setStatus(k === 'remove' ? `부품 ${it.ids.length}개 삭제: ${names}${obsLost ? ` · 관측면에서 면 ${obsLost}개도 뺌` : ''} — Ctrl+Z 로 되돌림` : `삭제한 부품 ${it.ids.length}개 되살림: ${names} (관측면·그룹은 다시 지정)`);
-        return;
-      }
+      // 부품 삭제·되살리기(2026-12-22 사용자) — 트리 우클릭
+      if (k === 'remove' || k === 'restore') { const it = treeCtxItemsP(st.mspec, st.session, k === 'remove' ? st.session.node ?? '' : 'parts').find((x) => x.k === k); removeOrRestore(k, it?.ids); return; }
       if (k === 'partsHide') { st.update('view', (m, x) => { Object.assign(x, hideAllParts(m)); }); return; }   // 부품 묶음 우클릭: 모두 숨기기
       if (k === 'ledAuto') { propHandlers().onMechAuto(); return; }
       if (k === 'ledClick') { propHandlers().onLightKind('click'); return; }
@@ -2785,7 +2787,7 @@ function renderView() {
     // 도면 원본을 따로 기억 — meshShown 은 최적화 시작·취소·적용·되돌리기에도 비워져서, 그것과 비교하면 그때마다 숨긴 부품이 풀리고 카메라가 돌아갔음(2026-11-05)
     const { keepCamera, reset } = viewKeep(A.rawShown, cur.raw); A.rawShown = cur.raw;
     if (reset) { S.hidden = []; S.hideLeds = false; S.hiddenLeds = []; S.hidePcb = false; }   // 다른 기구를 불러오면 보기 상태 초기화
-    A.meshShown = meshKey;
+    A.meshShown = meshKey; A.overKey = null;   // 부품 메쉬가 바뀌면 관측면 테두리·원뿔도 다시(위치가 바뀌었을 수 있음)
     try { v.setParts([...(pv ?? cur).parts, ...(lp ?? [])], kinds, { keepCamera, looks }); }
     catch (e) { console.error('[3D] 그리기 실패', e); setStatus(`3D 화면 그리기 실패: ${e.message ?? e}`); }   // 빈 화면으로 조용히 끝나지 않게(실패 = 오류 기록)
   } else v.setKinds(kinds, looks);
@@ -2803,7 +2805,9 @@ function renderView() {
   const cones = S.hideLeds ? [] : LS.em.map((e, i) => ({ pos: e.pos, axis: e.axis, half, len: Number.isFinite(gaps[i]) ? Math.min(4, 0.4 * gaps[i]) : 4, n: e.led ?? i })).filter((c) => !hidL.has(c.n));
   // 인식한 라인 중심선은 그리지 않음(가로줄이 결과 색을 가린다는 의견 — 2026-10-26). 라인 정보는 관측면 속성 창 글자로
   const scr = S.line && obsDist(M.observe) ? screenFor(S.line, M.observe) : null;   // 가상 관측면(관측 거리, 2026-11-30)
-  v.setOverlay({ obsFaces: M.observe.faces, line3d: null, cones, coneSel: pv ? null : S.ledSel, obsArrow: liftArrow(obsArrow(M, S.line, cur), S.line, scr ? M.observe : null), screen: scr });
+  const over = { obsFaces: M.observe.faces, line3d: null, cones, coneSel: pv ? null : S.ledSel, obsArrow: liftArrow(obsArrow(M, S.line, cur), S.line, scr ? M.observe : null), screen: scr };
+  const ok = overlayKey(over);   // 내용이 같으면 다시 그리지 않음 — 부품 클릭마다 원뿔·화살표·관측면 테두리를 새로 만들던 것(15 ms+, 2026-12-22 사용자: 선택 지연)
+  if (A.overKey !== ok || A.overView !== v) { A.overKey = ok; A.overView = v; v.setOverlay(over); }
   // 선택 모드: LED 발광면/제외 → LED STEP 부품만 클릭되고 기구물은 투시, 관측면·PCB 면 → 기구 부품만 클릭
   const nM = cur.parts.length, led = S.pick === 'led' || S.pick === 'ledx', mech = S.pick === 'obs' || S.pick === 'pcb' || S.pick === 'mled';
   v.setPickMode(led ? (i) => i >= nM : mech ? (i) => i < nM : null, led ? (i) => i < nM : null, S.pick === 'obs');   // 관측면 고를 때만 면 경계 안내선

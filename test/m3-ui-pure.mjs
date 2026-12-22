@@ -967,8 +967,8 @@ done();
 { // 3D 우클릭 메뉴(2026-11-02): 부품 숨기기·이 부품만·숨긴 것 다시 보기 · LED · 여러 개 선택
   const { viewCtxItems } = await import('../src/ui/m3/feature-tree.js');
   const names = ['A', 'B', 'C'], k = (o) => viewCtxItems({ names, ...o }).map((x) => x.k).join();
-  const ok3 = k({ part: 1 }) === 'hide,only' && viewCtxItems({ names, part: 1 })[0].label === 'B 숨기기'
-    && k({ part: 1, multi: [0, 1] }) === 'hideSel,only' && k({ part: 1, hidden: [2] }) === 'hide,only,all'
+  const ok3 = k({ part: 1 }) === 'hide,only,remove' && viewCtxItems({ names, part: 1 })[0].label === 'B 숨기기' && viewCtxItems({ names, part: 1 })[2].label === 'B 삭제' && viewCtxItems({ names, part: 1, multi: [0, 1] })[2].label === '선택한 부품 2개 삭제' && viewCtxItems({ names, part: 1, multi: [0, 1] })[2].ids.join() === '0,1'
+    && k({ part: 1, multi: [0, 1] }) === 'hideSel,only,remove' && k({ part: 1, hidden: [2] }) === 'hide,only,remove,all'
     && k({ selPart: 2, hidden: [2] }) === 'show,all' && k({ isLed: true }) === 'led' && k({ hideLeds: true }) === 'led,all' && k({}) === '';
   console.log(ok3 ? 'PASS 3D 우클릭 메뉴' : (process.exitCode = 1, `FAIL 3D 우클릭 메뉴 ${k({ part: 1 })} | ${k({ part: 1, multi: [0, 1] })} | ${k({ selPart: 2, hidden: [2] })}`)); }
 { // LED 한 개씩 보기·취소선·제목(2026-11-02)
@@ -1009,7 +1009,7 @@ done();
   okU(untraceItem(M1, [2]) === null && untraceItem(M1, [0, 2]).ids.join() === '0', '광원 부품 제외 대상 아님');
   okU(treeCtxItems(M1, { node: 'part:1', multi: [] }, 'part:1').some((x) => x.k === 'untrace' && x.ids.join() === '1'), '트리 부품 우클릭');
   okU(treeCtxItems(M1, { node: 'group:g', multi: [] }, 'group:g').find((x) => x.k === 'untrace').ids.join() === '0,1', '트리 그룹 우클릭 = 그룹 전체');
-  okU(viewCtxItems({ part: 0, untrace: untraceItem(M1, [0]) }).map((x) => x.k).join() === 'hide,only,untrace', '3D 부품 우클릭'); }
+  okU(viewCtxItems({ part: 0, untrace: untraceItem(M1, [0]) }).map((x) => x.k).join() === 'hide,only,untrace,remove', '3D 부품 우클릭'); }
 { // 최적화 최종 결과를 .uds 에(2026-11-22 사용자) — 적용 전 = 결과 카드(+최종 판정 seed), 적용 뒤 = 적용 요약 + 되돌리기 + 고정. 실행 환경(ctx)·미리보기 메쉬는 빼고 열 때 다시 만듦
   const { adToFile, adFromFile } = await import('../src/ui/m3/autodesign-panel.js');
   const enc = (sd) => ({ ...sd, enc: true }), dec = (j) => ({ ...j, origin: 'file' });

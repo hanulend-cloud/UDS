@@ -185,6 +185,8 @@ export function viewCtxItems({ part = null, isLed = false, ledRank = null, selPa
     else out.push({ k: 'hide', label: `${nm(part)} 숨기기` });
     out.push({ k: 'only', label: `${nm(part)}만 보기` });
     if (untrace) out.push(untrace);
+    const del = multi.length > 1 && multi.includes(part) ? multi : [part];   // 부품 삭제(2026-12-22 사용자: 3D 우클릭에서도)
+    out.push({ k: 'remove', label: del.length > 1 ? `선택한 부품 ${del.length}개 삭제` : `${nm(part)} 삭제`, ids: del });
   }
   if (isLed && ledRank != null) out.push({ k: 'led1', label: `LED ${ledRank} 숨기기` });
   if (isLed) out.push({ k: 'led', label: ledRank != null ? 'LED 모두 숨기기' : 'LED 숨기기' });
