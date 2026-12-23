@@ -2265,3 +2265,10 @@ html:not([data-lum="on"]) .m3-kpi.m3-kpi-al .m3-sum .l::before { content: none; 
   [data-flow="opt"][data-short]:not(:empty)::before { content:attr(data-short);font-size:12px; }
   .om-ct > .om-candidate { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
+/* 평균값은 요청할 때만 표시한다. */
+.m3-avg-open { white-space: nowrap; align-self: center; padding: 4px 7px; font-size: 12px; }
+.m3-avg-info[popover] { position: fixed; inset: 0; margin: auto; width: min(300px, 82vw); height: fit-content; padding: 16px; color: inherit; background: var(--m3-panel, Canvas); border: 1px solid var(--m3-line); border-radius: 10px; box-shadow: 0 5px 26px #0004; font-size: 14px; white-space: normal; }
+.m3-avg-info [data-r="avgClose"] { float: right; padding: 2px 9px; font-size: 18px; }
+.m3-avg-card .v { font-size: 22px; font-weight: 700; margin: 8px 0; }
+.m3-avg-info [data-r="relative"]:not(:empty), .m3-avg-info [data-r="avgFlux"] { margin-top: 10px; }
+.rs-bright summary { cursor: pointer; text-decoration: underline; }

@@ -27,9 +27,11 @@ ok(mk({ fluxLm: 5 }, { targetLumOn: false }).observe.targetLumOn === false, '직
   ok(/data-lp-lumon(?! checked)/.test(off) && !/data-lp-tgt="targetLum"|data-lp-spec="fluxLm"/.test(off), '꺼짐 = 체크 한 줄만');
   ok(/data-lp-lumon checked/.test(on) && /data-lp-tgt="targetLum"/.test(on) && /data-lp-spec="fluxLm"/.test(on), '켜짐 = LED 밝기 · 휘도 목표'); }
 { // 최적화 화면 — 효율·휘도는 모두 lum-only(꺼지면 안 보임), 어두워짐 알림은 꺼져 있어도 한 줄
-  const strip = (h) => { let s = h, p; do { p = s; s = s.replace(/<(span|td|th|div)([^>]*class="[^"]*(?:lum-only|om-ue)[^"]*"[^>]*)>(?:(?!<\1[ >])[\s\S])*?<\/\1>/g, ''); } while (s !== p); return s.replace(/<[^>]*>/g, ' '); };
+  const strip = (h) => { let s = h, p; do { p = s; s = s.replace(/<(span|td|th|div|details)([^>]*class="[^"]*(?:lum-only|om-ue)[^"]*"[^>]*)>(?:(?!<\1[ >])[\s\S])*?<\/\1>/g, ''); } while (s !== p); return s.replace(/<[^>]*>/g, ' '); };
   const r = { feasible: true, cur: { Ulen: 0.5, Uwid: 0.9, milky: 2, eff: 0.4, lum: 100, count: 10 }, best: { Ulen: 0.82, Uwid: 0.9, milky: 3, eff: 0.3, lum: 70, count: 10 }, targets: { len: 0.8, wid: 0.8 } };
   const h = AP.resultViewHtml(r), t = strip(h);
+  ok(/<details class="rs-bright lum-only"[^>]*><summary>밝기 비교<\/summary>평균 휘도/.test(h) &&
+    !/<details class="rs-bright lum-only"[^>]* open/.test(h), '평균 휘도 비교는 처음에 접혀 있음');
   ok(/효율/.test(h) && !/효율|휘도|cd\/m²|관측 광량/.test(t) && !/밝기 (예상|미확인)/.test(t), '결과 화면: 꺼지면 효율·휘도 글 없음');
   ok(/class="rs-note warn lum-off"[^>]*>⚠ 이전보다 빛 약 25% 줄어듦</.test(h), '어두워짐 한 줄(쉬운 말)');
   ok(!/lum-off/.test(AP.resultViewHtml({ ...r, best: { ...r.best, eff: 0.39 } })), '효율 2%p 미만 감소 = 알림 없음(예전 기준)');

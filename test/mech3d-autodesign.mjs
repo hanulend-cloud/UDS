@@ -917,6 +917,32 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const args = { line,mounts,half:1.5,thick:2.5,minWall:0.8,maxCount:209,distance:6.3,gapOptions:[-6,-5,0,5,6] };
   const ring = ringPlan(args);
   const stagger = ring.stagger(36);
+  {
+    const outer = ring.split(36,-.5,0,2), inner = ring.split(36,0,.5,-1);
+    ok(outer.positions.length===72 && outer.rowCounts.join()==='38,34' && inner.rowCounts.join()==='35,37' &&
+      outer.positions[38].w===stagger.positions[36].w && inner.positions[0].w===stagger.positions[0].w &&
+      !ring.split(36,0,0,35), '두 열의 반경·개수를 따로 바꾸고 전체 수량과 간격 제한 유지');
+    const grid={nw:17,cell:line.width/16,w0:-line.width*8.5/16,valid:Array(17).fill(1),area:Array(17).fill(1)};
+    const map=Array.from({length:17},(_,i)=>i<8?1:2);
+    const row={grid,stats:{map},cand:ring.shapes[0]};
+    const feedback=ring.feedback(row);
+    ok(feedback.transfer>0 && feedback.profiles[0].kW[0] > feedback.profiles[1].kW[0] &&
+      !ring.feedback({...row,stats:{map:Array(17).fill(0)}}), '폭 광량 피드백으로 어두운 외측에 LED 추가 및 양방향 두께 보정');
+    const result=await runAutoDesign({
+      ring:{...ring,layouts:[stagger]},obs:{...obs,targetWid:.8},
+      stages:{leds:true,milky:true,shape:true},shapePart:2,screenGrid:true,
+      current:{count:72,rows:1,milky:3},currentVerified:{stats:st(.56,.12),eff:.27,sharp:true},
+      stepMode:true,curve:false,preferMargin:true
+    },{
+      clash:async()=>0,ringProbe:async()=>({ok:true,stats:st(.86,.61)}),
+      milkyRows:async(d,ms)=>rowsOf(ms,()=>.86),
+      evalShapes:async(d,cs,N,ms,screen)=>cs.map(cand=>({grid,cand,ok:true,eff:.3,
+        stats:{...st(.92,screen && d.rowCounts[0]===38 ? .91 : .62),map}})),
+      verify:async(d,o)=>({stats:{...st(.92,.91),relNoise:.001},eff:.3,screen:o.screen})
+    });
+    ok(result.steps.some(s=>s.stage==='ringFeedback') && result.best.rowCounts.join()==='38,34' &&
+      result.best.positions.length===72 && result.verified.screen,'폭 분포 기반 독립 배치 최종 화면 격자 검증');
+  }
   ok(new Set(ring.shapes.map(c=>c.kW.join())).size >= 9 &&
     ring.shapes.some(c=>c.kW[0]<0) && ring.shapes.some(c=>c.kW[0]>0),
     '링 단면 중심 두께를 양방향으로 바꾸고 서로 다른 연속 리브 후보를 생성');

@@ -631,7 +631,7 @@ function baHtml(r, applied = false, act = {}) {   // act = { before, after } 카
       ${r.section ? sectionDrawing(r.section, after, x) : `<div class="rs-section"><span class="mut">기구 단면 개념도</span>
         <svg class="rs-sec" viewBox="0 16 200 74" role="img" aria-label="${title} 기구 단면">${sectionBody(x, 45, after)}</svg>
       </div>`}
-      <div class="rs-spec">${shape ? esc(shape) : '기본 형상'}${after && bt ? `<span class="lum-only"> · ${bt}</span>` : ''}</div>
+      <div class="rs-spec">${shape ? esc(shape) : '기본 형상'}${after && bt ? `<details class="rs-bright lum-only" data-keep="rs-bright"><summary>밝기 비교</summary>${esc(bt)}</details>` : ''}</div>
       ${(after ? act.after : act.before) ? `<div class="rs-act">${after ? act.after : act.before}</div>` : ''}
     </section>`;
   };

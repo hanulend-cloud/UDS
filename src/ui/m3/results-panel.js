@@ -827,10 +827,16 @@ export function createResultsPanel(el, { onPalette = null, head = null, foot = n
     <div class="m3-res-h">${head ? '' : '시뮬레이션 결과 '}<span class="m3-verdict" data-r="verdict" aria-live="polite"></span><button type="button" class="m3-next" data-r="next" hidden></button></div>
     <div class="m3-msg" data-r="msg" hidden></div>
     <div class="m3-mode idle" data-r="mode"><b data-r="model">계산 전</b><span class="m3-mode-t" data-r="modet"></span><span class="m3-effload" data-r="effl" hidden></span><button type="button" class="m3-pvbtn" data-r="pv" hidden></button></div>
+    <section class="m3-avg-info" data-r="avgInfo" popover="auto" role="dialog" aria-label="평균 광량">
+      <button type="button" data-r="avgClose" aria-label="닫기">×</button>
+      <div class="m3-avg-card"><div class="l" data-r="avgl" data-short="휘도">평균 휘도</div><div class="v" data-r="avg" title="정면 ±10° 평균 휘도">–</div><div class="s" data-r="avgs" title="최대 대비 % — 광속 넣으면 cd/m²"></div><div class="s m3-need" data-r="need"></div>${gaugeHtml('avgg')}</div>
+      <div data-r="relative"></div>
+      <button type="button" data-r="avgFlux" hidden>LED 광속 입력</button>
+    </section>
     <div class="m3-sum">
       <div class="m3-sum-u" data-u="len"><div class="l" data-short="길이">길이 균일도</div><div class="v" data-r="ul">–</div><span class="m3-wfine" data-r="ulf" hidden></span>${gaugeHtml('ulg')}<div class="s" data-r="ulj"></div></div>
       <div class="m3-sum-u" data-u="wid"><div class="l" data-short="폭">폭 균일도</div><div class="v" data-r="uw">–</div><span class="m3-wfine" data-r="uwf" hidden></span>${gaugeHtml('uwg')}<div class="s" data-r="uwj"></div></div>
-      <div class="m3-sum-c"><div class="l" data-r="avgl" data-short="휘도">평균 휘도</div><div class="v" data-r="avg" title="정면 ±10° 평균 휘도">–</div><div class="s" data-r="avgs" title="최대 대비 % — 광속 넣으면 cd/m²"></div><div class="s m3-need" data-r="need"></div>${gaugeHtml('avgg')}</div>
+      <button type="button" class="m3-avg-open" data-r="avgMore" title="평균 광량과 휘도 확인" aria-label="평균 광량 더 보기" aria-haspopup="dialog">광량</button>
       <div class="m3-sum-c" data-u="eff" title="광 효율 = 관측면에 닿은 빛 ÷ LED 방출 · 광택·투명 관측면은 ±보는 각도 안만, Milky·반투과 관측면은 산란 세기만큼 넓힘(Milky·두께가 클수록 모든 각도에 가까움) · 백색 확산은 모든 각도"><div class="l" data-short="효율">광 효율</div><div class="v sm" data-r="eff">–</div></div>
       <div class="m3-sum-x"><div class="m3-regl" data-r="reg" hidden title="큰 창(⤢)에서 고른 영역 — 길이 / 폭 균일도"></div>${leakHtml}</div>
     </div>`;
@@ -847,7 +853,11 @@ export function createResultsPanel(el, { onPalette = null, head = null, foot = n
   if (kpi) { const s = (head ?? el).querySelector('.m3-sum'); if (s) { s.classList.add('m3-kpi-sum'); kpi.replaceChildren(s); } }   // 결과 카드를 상단 띠로 옮김 — 갱신 로직은 그대로 · 이전 칸은 지움(프로젝트 다시 열면 중복, 2026-11-25)
   if (foot) foot.innerHTML = leakBtn;   // 새는 빛 = 화면 맨 아래 줄(2026-11-22 사용자)
   const q = (k) => el.querySelector(`[data-r="${k}"]`) ?? head?.querySelector(`[data-r="${k}"]`) ?? foot?.querySelector(`[data-r="${k}"]`) ?? kpi?.querySelector(`[data-r="${k}"]`);
-  { const c = q('avg')?.closest('.m3-sum-c'); c?.addEventListener('click', () => { if (q('avg').classList.contains('assumed')) onFlux?.(); }); }   // 가정 휘도 칸 클릭 = LED 광속 입력으로(2026-11-23)
+  const avgInfo = q('avgInfo');
+  q('avgMore').popoverTargetElement = avgInfo;
+  q('avgClose').popoverTargetElement = avgInfo;
+  q('avgClose').popoverTargetAction = 'hide';
+  q('avgFlux').addEventListener('click', () => { avgInfo.hidePopover(); onFlux?.(); });
   let tipWinS = null;   // 폭 균일도 구간 길이(mm) — 툴팁용
   const kpiTip = () => { if (kpi) for (const c of kpi.querySelectorAll('.m3-sum-u, .m3-sum-c')) { const t = [...c.querySelectorAll('.l, .v, .s')].map((n) => n.textContent.trim()).filter(Boolean).join(' · ') + (c.querySelector('.v.assumed') ? `
 ${ASSUMED_TIP}` : '') + (c.dataset.u ? `
@@ -1253,6 +1263,10 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     for (const k of ['mapsub', 'wsub']) q(k).title = '';
     for (const k of ['avgg', 'ulg', 'uwg']) resetGauge(q(k));
     q('avgg').hidden = true;
+    q('relative').textContent = '';
+    q('avgFlux').hidden = true;
+    q('avgMore').disabled = true;
+    if (avgInfo.matches(':popover-open')) avgInfo.hidePopover();
     q('lit').disabled = true;
     q('msg').hidden = false; q('msg').textContent = message || DEFAULT_GUIDE;
     q('verdict').textContent = ''; q('verdict').className = 'm3-verdict'; vCls = ''; q('next').hidden = true;
@@ -1314,8 +1328,16 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     }
     { const V = overallVerdict(st, observe, last?.snap?.state === 'running'); q('verdict').textContent = V.text; q('verdict').className = `m3-verdict ${V.cls}`; vCls = V.cls; syncNext(); }   // 요약 카드 종합 판정(길이·폭 judgeText 그대로)
     const lc = lumCard(st, snap.photometry, observe.targetLum, LUM_UNIT, VIEW.map?.meanFrac); { const t = LUM_UNIT === 'pct' ? '광량' : '휘도'; q('avgl').dataset.short = t; q('avgl').textContent = `평균 ${t}`; }
-    renderLumValue(q('avg'), q('avgs'), lc);
-    q('avgs').classList.toggle('m3-unit', lc.ratio == null); q('avg').title = lc.tip ?? `정면 ±10° 평균 휘도${lc.ratio == null ? ` · ${lc.sub}` : ''}`;   // 보드에서는 목표 없는 보조 줄(최대 대비)을 숨기고 툴팁으로(2026-11-22)
+    q('avgMore').disabled = false;
+    q('avgFlux').hidden = !(lc.assumed && onFlux);
+    const relative = lumCard(st, snap.photometry, null, 'pct', VIEW.map?.meanFrac);
+    q('relative').textContent = LUM_UNIT !== 'pct' && !lc.assumed && lc.value.includes('cd/m²')
+      ? '평균 광량 ' + relative.value + ' · ' + relative.sub : '';
+    if (lc.assumed || (LUM_UNIT !== 'pct' && lc.value.endsWith('%'))) {
+      q('avgl').textContent = '평균 광량';
+      renderLumValue(q('avg'), q('avgs'), relative);
+    } else renderLumValue(q('avg'), q('avgs'), lc);
+    q('avgs').classList.toggle('m3-unit', lc.ratio == null); q('avg').title = q('avg').textContent.endsWith('%') ? relative.sub : lc.tip ?? `정면 ±10° 평균 휘도${lc.ratio == null ? ` · ${lc.sub}` : ''}`;   // 보드에서는 목표 없는 보조 줄(최대 대비)을 숨기고 툴팁으로(2026-11-22)
     { const n = requiredFlux(snap.photometry, observe.targetLum); q('need').textContent = needShort(n); q('need').title = n ? `${needText(n)} — 정면 ±10° 기준: 목표 휘도 × 관측면적 × π × sin²10° ÷ ±10° 안 광 효율` : ''; }
     q('avgg').hidden = lc.ratio == null;
     if (lc.ratio != null) fill(q('avgg'), lc.ratio * 50, lc.pass, 50);   // 목표 = 가운데, 목표의 2배 = 가득

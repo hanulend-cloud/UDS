@@ -367,7 +367,7 @@ export function renderObserveProps(el, m, ui, h) {
         <tr><th>길이</th><td><input type="number" min="0" max="100" step="1" value="${+(O.targetLen * 100).toFixed(1)}" data-lp-tgt="targetLen" data-lp-pct aria-label="길이 균일도 목표 %">%</td><td data-lp-now="len">${pass(R?.Ulen, O.targetLen, R?.seLen)}${verdict(R?.Ulen, O.targetLen, R?.seLen)}</td></tr>
         <tr><th>폭</th><td><input type="number" min="0" max="100" step="1" value="${+(O.targetWid * 100).toFixed(1)}" data-lp-tgt="targetWid" data-lp-pct aria-label="폭 균일도 목표 %">%</td><td data-lp-now="wid">${pass(R?.Uwid, O.targetWid, R?.seWid)}${verdict(R?.Uwid, O.targetWid, R?.seWid)}</td></tr>
         </table>
-      <label class="m3-lumon" title="평균 휘도와 광 효율을 상단·2D·최적화 화면에 함께 표시. 끄면 균일도만 보고 휘도 목표는 쓰지 않음"><input type="checkbox" data-lp-lumon${O.targetLumOn ? ' checked' : ''}> 밝기도 확인 <span class="mut">(선택)</span></label>
+      <label class="m3-lumon" title="광 효율과 휘도 목표 판정을 켭니다. 평균값은 상단 광량 버튼으로 확인합니다."><input type="checkbox" data-lp-lumon${O.targetLumOn ? ' checked' : ''}> 밝기도 확인 <span class="mut">(선택)</span></label>
       ${O.targetLumOn ? `${m.light?.spec ? ledBrightRow(m.light.spec, ui, m, 'LED 밝기') : ''}
       <label class="prop-field obs-lum" title="선택 사항 · LED 광속 입력 시 밝기를 판정합니다"><span>휘도 목표</span><input type="number" min="0" step="10" value="${O.targetLum ?? ''}" placeholder="선택" data-lp-tgt="targetLum" data-lp-auto aria-label="평균 휘도 목표 cd/m²"><span>cd/m²</span></label>
       <div class="m3-row" data-lp-now="need">${obsNeedHtml(O, ui.photometry ?? null)}</div>` : ''}</div>`;

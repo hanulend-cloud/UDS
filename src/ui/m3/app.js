@@ -1538,12 +1538,12 @@ async function adRun(opt = {}) {
         const { M: Md, parts } = designScene({ ...d, shape: { part: sp, ...c } }, ctx), mod = Md.parts[sp].shapeMod;
         const thin = minThickness(H, mod) < Math.min(minWall, (t00 ??= minThickness(H, { ...mod, dt: 0, h: 0, e: 0, c: 0, kL: null, kW: null, kF: null })) - 1e-3);   // 칸 중심 + LED 중심. 원래부터 얇은 자리(뾰족한 가장자리 등)는 더 얇아질 때만 탈락 — 전에는 변형 없는 안까지 탈락할 수 있었음
         const clash = !thin && newInterference(parts[sp], others, lp, before, 0.05) != null;   // 새 겹침 또는 기존보다 0.05 mm 넘게 깊어짐 — 찾는 즉시 멈춤(깊은 겹침도 빠르게)
-        if (thin || clash) { caseLog.push({ rowGap: d.rowCounts ? d.rowGap : null, c: caseCand(c), ok: false, why: thin ? '살두께' : '간섭' }); out.push({ cand: c, ok: false, why: thin ? '살두께' : '간섭' }); A.optDash?.evals('shape', [{ label: shapeText(c), ok: false, why: thin ? '살두께' : '간섭', base: baseOf(d, { shape: null }) }]); continue; }
+        if (thin || clash) { caseLog.push({ layout: d.rowCounts ? JSON.stringify(d.positions) : null, c: caseCand(c), ok: false, why: thin ? '살두께' : '간섭' }); out.push({ cand: c, ok: false, why: thin ? '살두께' : '간섭' }); A.optDash?.evals('shape', [{ label: shapeText(c), ok: false, why: thin ? '살두께' : '간섭', base: baseOf(d, { shape: null }) }]); continue; }
         // 같은 난수 비교(crn) — 형상 후보마다 같은 광자 난수(시드·청크·포트 고정)로 추적해 후보 차이만 남김(노이즈 ↓). N 전부(시간 제한 없음)
         const grid = screen ? ctxS : ctx;
         const r = await R.trace(adJob(Md, parts, grid), { N, batches: 4, crn: SHAPE_CRN }), stt = symStats(screen ? Gs : G, r.batches, screen ? obsS : obs);
-        out.push({ cand: c, ok: !stt.empty, stats: stt, eff: adEff(r) });
-        caseLog.push({ rowGap: d.rowCounts ? d.rowGap : null, c: caseCand(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, ...(stt.empty ? { why: '빛 없음' } : {}), N });
+        out.push({ cand: c, ok: !stt.empty, stats: stt, eff: adEff(r), ...(screen && d.rowCounts ? { grid: Gs } : {}) });
+        caseLog.push({ layout: d.rowCounts ? JSON.stringify(d.positions) : null, c: caseCand(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, ...(stt.empty ? { why: '빛 없음' } : {}), N });
         A.optDash?.evals('shape', [{ label: (d.rowCounts ? d.layoutText + ' · ' : '') + shapeText(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, eff: adEff(r), base: baseOf(d, { shape: null }) }]);
       }
       return out;
@@ -1579,7 +1579,8 @@ async function adRun(opt = {}) {
       const count = L.currentEmitters(Md, line).length;
       const run = lastP?.stage === 'verify' ? ++verifyRun : 0;
       const tick = f => traceTick(f, count, run);
-      const scr = screen, gridK = scr && !from?.screen ? Math.max(G.ds / Gs.ds, G.cell / Gs.cell) : 1, capN = photonCap(scr ? obsS.quality : 'low'), sig = JSON.stringify(d), resume = noise ? resumable(from, sig, scr) : null;   // 같은 설계·격자를 더 정밀하게 잴 때는 앞 계산에 이어서(N = 전체 광자 수)
+      // 링 후보의 광자 수 추정도 화면 격자로 계산해 같은 설계의 정밀 검증에 이어 쓴다.
+      const scr = screen || !!(estimate && d.rowCounts && !quick), gridK = scr && !from?.screen ? Math.max(G.ds / Gs.ds, G.cell / Gs.cell) : 1, capN = photonCap(scr ? obsS.quality : 'low'), sig = JSON.stringify(d), resume = noise ? resumable(from, sig, scr) : null;   // 같은 설계·격자를 더 정밀하게 잴 때는 앞 계산에 이어서(N = 전체 광자 수)
       // 같은 배치 통계로 목표 오차를 연속 두 번 확인. 임계값 부근의 추가 검증은 엔진이 그대로 수행한다.
       let stable = 0;
       const converged = bs => {
@@ -1589,7 +1590,7 @@ async function adRun(opt = {}) {
         stable = valid ? stable + 1 : 0;
         return stable >= 2;
       };
-      const eff0 = currentVerified?.eff ?? snap0.photometry?.eff, r = await R.trace(adJob(Md, parts, scr ? ctxS : ctx), noise ? { N: Math.ceil(Math.min(capN, 1.1 * gridK * (from?.photons ?? 5e7) * ((from?.stats?.relNoise ?? 0.01) / noise) ** 2)), maxMs, minN: rough ? 2e5 : 1.5e6, chunkN: 2e5, firstN: 1000, batches: 10, keepRaw: true, resume, until: converged, untilMs: 1800, onProgress: tick } : { N: Math.ceil(Math.min(1.5e7, 5e6 * Math.max(1, 0.5 / (eff0 > 0 ? eff0 : 0.5)))), maxMs: quick ? QUICK_MS : estimate ? 8000 : d.shape?.kF ? 60000 : 45000, minN: quick ? 0 : rough || estimate ? 2e5 : 1.5e6, firstN: 1000, ...(quick ? { until: (bs) => quickErr(tallyStats(scr ? Gs : G, bs, scr ? obsS : obs), obs) <= QUICK_SE } : {}), batches: 10, keepRaw: true, onProgress: tick });   // 효율이 낮으면 관측면에 닿는 빛이 적어 광자를 더. 실측: 20 초(노이즈 2%) 판정 0.73~0.76 vs 수렴값 0.78~0.79 — 노이즈가 칸 최소·최대를 벌려 낮게 나오므로 시간을 늘림(2026-11-03). 입광면 보정 메쉬는 추적이 느려 같은 시간이면 노이즈가 커져 현재안과 공정하게 비교가 안 됨 → 시간 더
+      const eff0 = currentVerified?.eff ?? snap0.photometry?.eff, r = await R.trace(adJob(Md, parts, scr ? ctxS : ctx), noise ? { N: Math.ceil(Math.min(capN, Math.max(rough ? 2e5 : 1.5e6, 1.1 * gridK * (from?.photons ?? 5e7) * ((from?.stats?.relNoise ?? 0.01) / noise) ** 2))), maxMs, minN: rough ? 2e5 : 1.5e6, chunkN: 2e5, firstN: 1000, batches: 10, keepRaw: true, resume, until: converged, untilMs: 1800, onProgress: tick } : { N: Math.ceil(Math.min(1.5e7, 5e6 * Math.max(1, 0.5 / (eff0 > 0 ? eff0 : 0.5)))), maxMs: quick ? QUICK_MS : estimate ? 8000 : d.shape?.kF ? 60000 : 45000, minN: quick ? 0 : rough || estimate ? 2e5 : 1.5e6, firstN: 1000, ...(quick ? { until: (bs) => quickErr(tallyStats(scr ? Gs : G, bs, scr ? obsS : obs), obs) <= QUICK_SE } : {}), batches: 10, keepRaw: true, onProgress: tick });   // 효율이 낮으면 관측면에 닿는 빛이 적어 광자를 더. 실측: 20 초(노이즈 2%) 판정 0.73~0.76 vs 수렴값 0.78~0.79 — 노이즈가 칸 최소·최대를 벌려 낮게 나오므로 시간을 늘림(2026-11-03). 입광면 보정 메쉬는 추적이 느려 같은 시간이면 노이즈가 커져 현재안과 공정하게 비교가 안 됨 → 시간 더
       const qk = quick && !noise, sy = qk ? symFor(d, Md, scr ? Gs : G) : null;   // 대칭 합치기 = 빠른 검토만(정밀 검증·최종 판정은 전체 영역 그대로, 2026-11-17)
       let stt = scr ? symStats(Gs, r.batches, obsS, null, sy) : symStats(G, r.batches, obs, null, sy);   // 판정 값 = 노이즈 보정값(빠른 검토·정밀 모두 같은 추정)
       if (qk) stt = { ...stt, quick: true };
@@ -1709,7 +1710,7 @@ function adSaveCases({ opt, res, M0, sp, stages, caseLog }) {
   }
   if (!caseLog.length) return;
   const mixed = Object.entries(stages).some(([k, v]) => k !== 'shape' && v), prev = opt.shapeDeep && cs?.part === sp && cs.fp === fp ? cs.rows.map(({ rec, ...r }) => r) : [];
-  const comparable = res.best.rowCounts ? caseLog.filter(x => x.rowGap === res.best.rowGap) : caseLog;
+  const comparable = res.best.rowCounts ? caseLog.filter(x => x.layout === JSON.stringify(res.best.positions)) : caseLog;
   let rows = mergeCaseRows(prev, comparable);
   const bestC = res.steps?.find((x) => x.stage === 'shape')?.best?.cand, gd = res.unchanged ? res.steps?.find((x) => x.stage === 'guard') : null;
   if (bestC && !mixed) rows = mark(rows, bestC, res.unchanged ? gd?.triedVerified : res.verified, res.unchanged ? {} : { rec: true });

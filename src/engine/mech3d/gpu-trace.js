@@ -574,13 +574,16 @@ export async function createGpuTracer() {
           enc.copyBufferToBuffer(cnt, 0, cntRb, 0, 16);
           const ts = performance.now();
           device.queue.submit([enc.finish()]);
-          await guarded(device.queue.onSubmittedWorkDone());
+          // mapAsync는 바로 앞의 복사가 끝날 때까지 기다린다. 전체 큐를 다시 기다리지 않는다.
+          // 조작 중에는 GPU 실행 시간만 재서 기존 슬라이스 제어를 유지한다.
+          if (calm) await guarded(device.queue.onSubmittedWorkDone());
+          else await guarded(cntRb.mapAsync(GPUMapMode.READ));
           if (dead) throw new Error(lostWhy ?? 'GPU 장치를 잃음');
           const dt = performance.now() - ts; maxMs = Math.max(maxMs, dt);
           if (round === 0) ms = dt;   // 슬라이스 크기는 첫 실행(대부분의 광자) 시간으로 잼
           rounds++;
           if (calm) await new Promise((r) => setTimeout(r, INTERACTIVE_GAP_MS));   // 화면이 한 장 그릴 틈
-          await guarded(cntRb.mapAsync(GPUMapMode.READ));
+          if (calm) await guarded(cntRb.mapAsync(GPUMapMode.READ));
           const left = new Uint32Array(cntRb.getMappedRange())[0];
           cntRb.unmap();
           if (left === 0) break;
