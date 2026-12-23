@@ -186,6 +186,10 @@ const fakePorts = (log, delay = 0) => Array.from({ length: 3 }, (_, w) => ({ sen
   const r = await R.trace({ sceneKey: 'u', scene: { G: { ns: 2, nw: 2 } } }, { N: 5e6, maxMs: 60000, minN: 0, firstN: 1000, batches: 2, untilMs: 2000, until: (bs) => { asked++; lens.push(bs.length); return asked >= 3; } });
   ok(r.ms < 60000 && r.ms >= 6000 && r.ms <= 8000, `오차 기준에 닿으면 한도 전에 멈춤 (${r.ms} ms)`);
   ok(asked === 3 && lens.every((n) => n === 2), `2초 간격으로만 확인 · 배치가 다 찬 뒤 (${asked}회 · 배치 ${lens})`);
+  t = 0;
+  const minimum = await R.trace({ sceneKey:'min', scene:{G:{ns:2,nw:2}} },
+    { N:80000, minN:30000, chunkN:5000, batches:2, untilMs:0, until:()=>true });
+  ok(minimum.photons >= 30000 && minimum.photons < 80000, '오차가 작아도 최소 광자 수까지 추적');
   t = 0; asked = 0;
   const r2 = await R.trace({ sceneKey: 'u', scene: { G: { ns: 2, nw: 2 } } }, { N: 5e6, maxMs: 10000, minN: 0, firstN: 1000, batches: 2, untilMs: 2000, until: () => { asked++; return false; } });
   ok(r2.ms >= 10000 && r2.ms <= 12000 && asked >= 3, `기준에 못 닿으면 시간 한도까지 (${r2.ms} ms · 확인 ${asked}회)`);

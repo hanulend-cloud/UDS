@@ -599,15 +599,17 @@ export function ringPlan({ line, mounts, gapOptions, half, thick, minWall, maxCo
   // 바깥 열의 낮은 선밀도를 보완한다. 실제 LED 몸체 검사는 별도로 거친다.
   const offset = Math.round(100*Math.min(g*0.05, .74*g*g/radius))/100;
   const gap = g-offset; // 바깥 열을 지지면 한계 안에 두고 안쪽만 중심 방향으로 보정
-  const stagger = n => {
+  const stagger = (n, shift = 0) => {
+    const arm = g + shift;
+    if (arm < width * .20 || arm > width * .33 || arm <= half + .15) return null;
     const positions = [];
     for (let j=0; j<2; j++) {
-      const w = Math.sign(outer)*(j ? offset-gap : g);
+      const w = Math.sign(outer)*(j ? offset-gap-shift : arm);
       if (n<3 || n>maxCount || 2*rad(w)*Math.sin(Math.PI/n) < 2*Math.SQRT2*half+0.2) return null;
       for (let i=0; i<n; i++) positions.push({ s:length*(i+j/2)/n, w });
     }
-    return { count:n, pitch:0, rows:2, rowGap:gap, positions, stepVirt:true, rowCounts:[n,n],
-      layoutText:`엇갈림 2열 · 총 ${2*n}개 · 열 간격 ${2*gap} mm` };
+    return { count:n, pitch:0, rows:2, rowGap:gap+shift, positions, stepVirt:true, rowCounts:[n,n],
+      layoutText:`엇갈림 2열 · 총 ${2*n}개 · 열 간격 ${+(2*(gap+shift)).toFixed(2)} mm` };
   };
   // 폭의 양쪽에 같은 단면을 회전시킨 연속 리브. 개별 LED 포켓은 만들지 않는다.
   // PSF 중심과 LED 열 사이의 차이를 반영해 둥근 윗부분의 양쪽 폭을 조절한다.
@@ -615,7 +617,23 @@ export function ringPlan({ line, mounts, gapOptions, half, thick, minWall, maxCo
     const shift = Math.min(.07,Math.max(-.07,(peak-g)/width));
     return shape([0,0,0,(.4-shift)*rise,1.06*rise,(.32+shift)*rise,-cut,-cut,-cut]);
   };
-  return { layouts, thick, base, stagger, rounded, shapes: [
+  // LED 열을 옮기면 입광면의 연속 리브도 같은 거리만큼 이동한다.
+  // 각 배치는 지지면·간섭 검사, 각 단면은 기존 살두께 검사를 별도로 통과해야 한다.
+  function offsets(n, reference) {
+    const pairs = [];
+    for (const shift of [-0.5, 0.5, 1]) {
+      const layout = stagger(n, shift);
+      if (!layout) continue;
+      const k = reference.kW, dx = shift * (k.length - 1) * 2 / width;
+      const moved = k.map((_, i) => {
+        const x = Math.max(0, Math.min(k.length - 1, i - dx)), a = Math.floor(x);
+        return k[a] + (x - a) * (k[Math.min(a+1,k.length-1)] - k[a]);
+      });
+      pairs.push({ layout, shift, shapes: [reference, shape(moved)] });
+    }
+    return pairs;
+  }
+  return { layouts, thick, base, stagger, rounded, offsets, shapes: [
     rounded(g),
     shape([0,0,0,0.4*rise,1.06*rise,0.32*rise,-cut,-cut,-0.84*cut]),
   ] };
@@ -642,7 +660,7 @@ export async function runAutoDesign(cfg, io) {
   const keep = (k) => { if (!done.includes(k)) done.push(k); kept = { ...d }; if (!done.includes('milky')) kept.milky = m0; if (!done.includes('housing')) { if (hasFin) kept.finish = fin0; else delete kept.finish; } io.kept?.({ d: kept, done: [...done], currentVerified }); };   // 중지는 계산이 예외로 끝나므로 알림으로도
   const halt = () => ({ cancelled: true, ...(kept ? { partial: { d: kept, done: [...done], currentVerified } } : {}) });
   // 원형·등간격·정면 입광인 단일 열에만 적용한다. 조립 불가 시 기존 탐색을 사용한다.
-  let ring = null;
+  let ring = null, ringBaseline = null;
   if (stages.leds && stages.milky && stages.shape && cfg.ring && io.clash && io.ringProbe) {
     const trials = [];
     let layouts = cfg.ring.layouts, psfShape = null;
@@ -965,6 +983,8 @@ export async function runAutoDesign(cfg, io) {
     r = await sharpTo(r, (o) => io.verify(e, o), { screen: true });
     return { ...r, sharp: true };
   };
+  const pairs = ring?.offsets && d.rowCounts?.length === 2 && d.rowCounts[0] === d.rowCounts[1]
+    ? ring.offsets(d.count, ring.shapes[0]) : [];
   if (ring) cfg = { ...cfg, shapeCands: [{dt:0, h:0, R:4}, ...ring.shapes], schedule: [[3, 48000, 0]], priorityShape:null };
   let shapeCands = cfg.shapeCands, shapeNone = false, shapeZero = null;   // shapeZero = 선별의 '변경 없음' 결과(곡선 다듬기 출발점)
   const nCurve = cfg.curve === false ? 0 : 6 * (cfg.curve?.iters ?? 3);   // 곡선 다듬기 평가 수(진행률 분모)
@@ -1034,7 +1054,10 @@ export async function runAutoDesign(cfg, io) {
   }
   if (stages.shape && cfg.shapeEmptyWhy && !shapeCands?.length) { shapeNote = cfg.shapeEmptyWhy; feasible = margin(currentVerified.stats, obs) >= 0; reason = reason || cfg.shapeEmptyWhy; }
   if (stages.shape && !shapeNone && shapeCands?.length) {   // ③
-    if (cfg.shapeCands) io.shapePlan?.({ screen: 0, grid: shapeCands.length, total: halvingTotal(shapeCands.length, cfg.schedule) });
+    if (cfg.shapeCands) {
+      const extra = pairs.reduce((n, p) => n + p.shapes.length, 0);
+      io.shapePlan?.({ screen:0, grid:shapeCands.length + extra, total:halvingTotal(shapeCands.length, cfg.schedule) + extra });
+    }
     io.progress?.('shape', 0, `형상 후보 ${shapeCands.length}개 평가`);
     const seen = new Map();   // 후보별 마지막 판정(이유 문구용)
     // 첫 후보도 동일한 살두께·간섭 검사와 화면 정밀 판정을 거친다.
@@ -1069,6 +1092,38 @@ export async function runAutoDesign(cfg, io) {
       return res;
     }, obs, cfg.schedule, stop);
     if (stop()) return halt();
+    // 한 후보의 광량·간격·형상을 묶어서 선택한다. 탐색값을 최종 판정에 재사용하지 않는다.
+    const original = best;
+    let selectedGap = 0;
+    for (const pair of pairs) {
+      const next = { ...d, ...pair.layout };
+      if (stop()) return halt();
+      if (await io.clash(next)) continue;
+      if (stop()) return halt();
+      const trials = await io.evalShapes(next, pair.shapes, 48000, 0);
+      if (stop()) return halt();
+      for (const row of trials) {
+        seen.set({ gap:pair.shift, cand:row.cand }, row);
+        if (!row.ok || !Number.isFinite(row.stats?.Uwid)) continue;
+        steps.push({ stage:'ringSpacing', gap:2*pair.layout.rowGap, stats:row.stats });
+        // 길이의 추정 이득으로 이미 확보한 폭 여유를 전부 잃지 않도록 한다.
+        if (original && row.stats.Uwid + SCORE_EPS < Math.min(obs.targetWid, original.stats.Uwid)) continue;
+        if (!best || shapeScore(row, obs) > shapeScore(best, obs) + SCORE_EPS) {
+          best = row;
+          selectedGap = pair.shift;
+        }
+      }
+    }
+    if (selectedGap) {
+      const plan = ring;
+      if (original) {
+        const c = original.cand;
+        const zero = !cfg.fixedShape && !c.dt && !c.h && !c.e && !c.c && !hasCurve(c);
+        ringBaseline = { plan, design:{...d, shape:zero ? null : {part:cfg.shapePart,...c}} };
+      }
+      ring = { ...plan, stagger:n => plan.stagger(n, selectedGap) };
+      d = { ...d, ...ring.stagger(d.count) };
+    }
     if (cfg.shapeCands) {   // 빠른 형상 — 안 바뀌면 이유를 남김
       const all = [...seen.values()], bad = all.filter((r) => !r.ok), lens = all.filter((r) => r.cand.h || r.cand.dt || r.cand.c || r.cand.kL?.some((v) => v) || r.cand.kW?.some((v) => v)).length, n = (w) => bad.filter((r) => r.why === w).length;
       if (!best || !all.some((r) => r.ok)) shapeNote = `형상 후보가 모두 탈락(${[n('간섭') ? `간섭 ${n('간섭')}개` : '', n('살두께') ? `살두께 ${n('살두께')}개` : ''].filter(Boolean).join(' · ') || '계산 실패'}) — 입광면 앞에 틈을 두거나 살두께에 여유를 주세요`;
@@ -1267,11 +1322,26 @@ export async function runAutoDesign(cfg, io) {
   if (ledLimit && quickMargin(verified.stats, obs) < 0 && mgFix(verified.stats) >= 0) reason =`길이 목표는 LED ${totalLeds(d)}개로 통과, 폭은 미달 — ${uText(verified.stats)} · 한계: 폭 방향 확산 부족(LED 개수로는 안 오름) — Milky·형상으로 보완`;
   verified = await judge(d, verified);
   if (stop()) return halt();
+  if (ringBaseline && (quickMargin(verified.stats,obs) < 0 || verified.sharpErr ||
+      (cfg.screenGrid && (!verified.screen || verified.stats.quick || judgeStats(verified.stats,obs).all !== 'ok')))) {
+    io.progress?.('verify',0.5,'기존 열 간격과 정밀 비교');
+    const base = ringBaseline.design;
+    const estimate = await io.verify(base,cfg.screenGrid ? {estimate:true} : {});
+    if (stop()) return halt();
+    const ref = await judge(base,estimate);
+    if (stop()) return halt();
+    const gain = quickMargin(ref.stats,obs) - quickMargin(verified.stats,obs);
+    const restore = Number.isFinite(ref.stats.Uwid) && (gain >= 0 ||
+      (gain >= -SCORE_EPS && ref.stats.Uwid > verified.stats.Uwid && quickMargin(verified.stats,obs)<0));
+    steps.push({stage:'ringCompare',gap:2*base.rowGap,stats:ref.stats,restore});
+    if (restore) { d = base; verified = ref; ring = ringBaseline.plan; }
+  }
   if (ring && d.rowCounts?.[0] === d.rowCounts?.[1] && d.shape?.kW) {
     // PSF는 몸체와 다중 반사를 완전히 재현하지 않는다. 최종 미달 시 밀도를 높여 재판정한다.
     const startCount = d.count;
     for (const more of [1, Math.max(2,Math.ceil(startCount*.12))]) {
-      if (quickMargin(verified.stats,obs)>=0) break;
+      // 폭만 부족한 경우 같은 간격에서 길이 방향 밀도를 높이는 재검증은 생략한다.
+      if (verified.stats.Ulen >= obs.targetLen) break;
       const layout = ring.stagger(startCount+more);
       if (!layout) continue;
       const alternative = {...d,...layout};
@@ -1289,7 +1359,9 @@ export async function runAutoDesign(cfg, io) {
   // 형상을 바꾼 안도 같음(2026-12-20 사용자, 스크린바 고화질 폭 76%) — 빠른 Milky 탐색 행은 형상을 바꾸기 전 값이라 쓰지 않고, 잰 값의 기울기로만 올림
   let raised = null;
   const shaped = !!d.shape;
-  if (stages.milky && quickMargin(verified.stats, obs) < 0 && quickMargin(verified.stats, obs) >= -FAR_MARGIN) {
+  if (stages.milky && quickMargin(verified.stats, obs) < 0 &&
+      (quickMargin(verified.stats, obs) >= -FAR_MARGIN ||
+       (ring && shaped && verified.stats.Ulen >= obs.targetLen && Number.isFinite(verified.stats.Uwid) && verified.stats.Uwid < obs.targetWid))) {
     const T = [{ design: d, verified }], mg = (t) => quickMargin(t.verified.stats, obs), m0r = d.milky ?? 0;
     for (let k = 0; k < RAISE_MAX; k++) {
       const last = T[T.length - 1], prev = T[T.length - 2], g = prev ? Math.max(0.02, (mg(last) - mg(prev)) / (last.design.milky - prev.design.milky)) : RAISE_SLOPE, up = Math.min(2, Math.max(0.5, -mg(last) / g));
@@ -1301,7 +1373,8 @@ export async function runAutoDesign(cfg, io) {
       const t = { design: e, verified: await judge(e, v0) };
       if (stop()) return halt();
       T.push(t);
-      if (mg(t) >= 0 || mg(t) < mg(last)) break;
+      if (mg(t) >= 0 || mg(t) < mg(last) ||
+          (ring && mg(last) < -FAR_MARGIN && mg(t) <= mg(last) + SCORE_EPS)) break;
     }
     const end = T[T.length - 1], best = mg(end) >= 0 ? end : T.reduce((a, b) => (mg(b) > mg(a) + SCORE_EPS ? b : a));   // 못 닿으면 가장 나은 안(차이가 노이즈 수준이면 낮은 Milky)
     if (T.length > 1) raised = { top: Math.max(...T.map((t) => t.design.milky)) };

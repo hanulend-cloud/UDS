@@ -917,6 +917,35 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const args = { line,mounts,half:1.5,thick:2.5,minWall:0.8,maxCount:209,distance:6.3,gapOptions:[-6,-5,0,5,6] };
   const ring = ringPlan(args);
   const stagger = ring.stagger(36);
+  const joint = ring.offsets(36,ring.shapes[0]);
+  ok(joint.length >= 2 && joint.every(p => p.layout.positions.length === 72 &&
+    Math.abs(Math.abs(p.layout.positions[0].w-p.layout.positions[36].w)-2*p.layout.rowGap)<1e-8 &&
+    p.shapes.every(c=>c.kW.length===9 && c.kW.every(Number.isFinite))), '링 열 간격과 리브 위치를 함께 검토');
+  const tested = [];
+  const runPair = verify => runAutoDesign({ ring:{...ring,layouts:[stagger]}, obs:{...obs,targetWid:.8},
+    stages:{leds:true,milky:true,shape:true}, shapePart:2, current:{count:72,rows:1,milky:3},
+    currentVerified:{stats:st(.56,.12),eff:.27},stepMode:true,curve:false,preferMargin:true }, {
+    clash: async d => d.rowGap > stagger.rowGap ? 1 : 0,
+    ringProbe: async () => ({ok:true,stats:st(.86,.61)}),
+    milkyRows: async (d,ms) => rowsOf(ms,()=>.86),
+    evalShapes: async (d,cs) => {
+      tested.push(d.rowGap);
+      return cs.map((cand,i)=>({cand,ok:true,eff:.3,stats:st(.88,d.rowGap<stagger.rowGap && i===1 ? .89 : cand.kW ? .65 : .61)}));
+    },
+    verify
+  });
+  const paired = await runPair(async d=>({stats:st(.86,d.rowGap<stagger.rowGap ? .85 : .61),eff:.32}));
+  let baseMilky;
+  const restored = await runPair(async d=>{
+    if (d.rowGap === stagger.rowGap) baseMilky ??= d.milky;
+    return {stats:st(.86,d.rowGap < stagger.rowGap ? .53 : d.milky > baseMilky ? .84 : .65),eff:.32};
+  });
+  ok(restored.best.rowGap===stagger.rowGap && restored.steps.some(s=>s.stage==='ringCompare' && s.restore),
+    '빠른 평가와 최종 순위가 뒤집히면 기존 열 간격 복구');
+  ok(restored.best.milky>baseMilky && restored.feasible, '폭이 10%p 이상 모자라도 링 형상에서 Milky 재검증');
+  ok(paired.feasible && paired.best.rowGap===stagger.rowGap-.5 &&
+    paired.best.shape.kW.join()===joint[0].shapes[1].kW.join() &&
+    tested.every(x=>x<=stagger.rowGap), '지지면 밖 간격은 제외하고 선택한 열 간격·단면을 함께 최종 검증');
   ok(stagger.positions.length===72 && Math.abs(stagger.positions[36].s-line.length/72)<1e-6 &&
     stagger.positions[0].w === -6 && stagger.positions[36].w < 6, '원형 2열 반 피치 교차 배치와 외측 보정');
   const psf = Array.from({length:448},(_,i)=>{
@@ -942,7 +971,7 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
     evalShapes: async (d,cs) => { calls.push('shape');return cs.map(cand=>({ok:true,cand,stats:st(.9,cand.kW?.length ? .9 : .55),eff:.3})); },
     verify: async d => { calls.push('verify');return {stats:st(.92,.65),eff:.35}; },
   });
-  ok(calls.join() === 'led,milky,shape,verify' && result.best.count===ring.layouts[1].count && result.best.shape?.kW && !result.feasible, '간섭 후보 제외, 3단계 후 정밀 미달이면 통과 금지');
+  ok(calls.join() === 'led,milky,shape,verify,verify' && result.best.count===ring.layouts[1].count && result.best.shape?.kW && !result.feasible, '간섭 후보 제외, 3단계 후 정밀 미달이면 통과 금지');
   { // 링도 사양을 만족하면 가장 낮은 Milky(2026-12-18 사용자) — 최종 정밀 값 = 0.7 + 0.03·Milky
     const P = (m) => 0.7 + 0.03 * m, r = await runAutoDesign({ ring, obs:{...obs,targetWid:0.8}, stages:{leds:true,milky:true,shape:true}, shapePart:2,
       current:{count:72,rows:1,milky:3}, currentVerified:{stats:st(0.56,0.12),eff:0.27}, stepMode:true,curve:false }, {

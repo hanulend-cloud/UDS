@@ -1027,7 +1027,11 @@ function designScene(d, ctx) {
   let parts = rt.parts;
   if (d.shape) {
     const i = d.shape.part, base = adBaseMesh(i, ctx), mod = shapeModFor(d.shape, M, ctx.line, shapeFrame(base, ctx.line));
-    const mesh = adShapeMesh(base, mod);
+    // 동일한 형상에 Milky만 다시 계산하면 세분과 변형을 반복하지 않는다.
+    const key = JSON.stringify(mod);
+    const cached = ctx.lastMesh;
+    const mesh = cached?.base === base && cached.key === key ? cached.mesh : adShapeMesh(base, mod);
+    ctx.lastMesh = { base, key, mesh };
     if (d.shape.gm != null && M.parts[i].material?.kind === 'milky') M.parts[i] = setPartMaterialParam(M.parts[i], 'milky', d.shape.gm);   // 쐐기와 함께 낮춘 도광부 Milky(2026-12-15)
     parts = rt.parts.map((p, j) => (j === i ? mesh : p)); M.parts[i].shapeMod = mod;
   }
@@ -1534,12 +1538,12 @@ async function adRun(opt = {}) {
         const { M: Md, parts } = designScene({ ...d, shape: { part: sp, ...c } }, ctx), mod = Md.parts[sp].shapeMod;
         const thin = minThickness(H, mod) < Math.min(minWall, (t00 ??= minThickness(H, { ...mod, dt: 0, h: 0, e: 0, c: 0, kL: null, kW: null, kF: null })) - 1e-3);   // 칸 중심 + LED 중심. 원래부터 얇은 자리(뾰족한 가장자리 등)는 더 얇아질 때만 탈락 — 전에는 변형 없는 안까지 탈락할 수 있었음
         const clash = !thin && newInterference(parts[sp], others, lp, before, 0.05) != null;   // 새 겹침 또는 기존보다 0.05 mm 넘게 깊어짐 — 찾는 즉시 멈춤(깊은 겹침도 빠르게)
-        if (thin || clash) { caseLog.push({ c: caseCand(c), ok: false, why: thin ? '살두께' : '간섭' }); out.push({ cand: c, ok: false, why: thin ? '살두께' : '간섭' }); A.optDash?.evals('shape', [{ label: shapeText(c), ok: false, why: thin ? '살두께' : '간섭', base: baseOf(d, { shape: null }) }]); continue; }
+        if (thin || clash) { caseLog.push({ rowGap: d.rowCounts ? d.rowGap : null, c: caseCand(c), ok: false, why: thin ? '살두께' : '간섭' }); out.push({ cand: c, ok: false, why: thin ? '살두께' : '간섭' }); A.optDash?.evals('shape', [{ label: shapeText(c), ok: false, why: thin ? '살두께' : '간섭', base: baseOf(d, { shape: null }) }]); continue; }
         // 같은 난수 비교(crn) — 형상 후보마다 같은 광자 난수(시드·청크·포트 고정)로 추적해 후보 차이만 남김(노이즈 ↓). N 전부(시간 제한 없음)
         const r = await R.trace(adJob(Md, parts, ctx), { N, batches: 4, crn: SHAPE_CRN }), stt = symStats(G, r.batches, obs);
         out.push({ cand: c, ok: !stt.empty, stats: stt, eff: adEff(r) });
-        caseLog.push({ c: caseCand(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, ...(stt.empty ? { why: '빛 없음' } : {}), N });
-        A.optDash?.evals('shape', [{ label: shapeText(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, eff: adEff(r), base: baseOf(d, { shape: null }) }]);
+        caseLog.push({ rowGap: d.rowCounts ? d.rowGap : null, c: caseCand(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, ...(stt.empty ? { why: '빛 없음' } : {}), N });
+        A.optDash?.evals('shape', [{ label: (d.rowCounts ? d.layoutText + ' · ' : '') + shapeText(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, eff: adEff(r), base: baseOf(d, { shape: null }) }]);
       }
       return out;
     },
@@ -1574,7 +1578,16 @@ async function adRun(opt = {}) {
       const count = L.currentEmitters(Md, line).length;
       const tick = f => traceTick(f, count);
       const scr = screen, gridK = scr && !from?.screen ? Math.max(G.ds / Gs.ds, G.cell / Gs.cell) : 1, capN = photonCap(scr ? obsS.quality : 'low'), sig = JSON.stringify(d), resume = noise ? resumable(from, sig, scr) : null;   // 같은 설계·격자를 더 정밀하게 잴 때는 앞 계산에 이어서(N = 전체 광자 수)
-      const eff0 = currentVerified?.eff ?? snap0.photometry?.eff, r = await R.trace(adJob(Md, parts, scr ? ctxS : ctx), noise ? { N: Math.ceil(Math.min(capN, 1.1 * gridK * (from?.photons ?? 5e7) * ((from?.stats?.relNoise ?? 0.01) / noise) ** 2)), maxMs, minN: rough ? 2e5 : 1.5e6, chunkN: 2e5, firstN: 1000, batches: 10, keepRaw: true, resume, onProgress: tick } : { N: Math.ceil(Math.min(1.5e7, 5e6 * Math.max(1, 0.5 / (eff0 > 0 ? eff0 : 0.5)))), maxMs: quick ? QUICK_MS : estimate ? 8000 : d.shape?.kF ? 60000 : 45000, minN: quick ? 0 : rough || estimate ? 2e5 : 1.5e6, firstN: 1000, ...(quick ? { until: (bs) => quickErr(tallyStats(scr ? Gs : G, bs, scr ? obsS : obs), obs) <= QUICK_SE } : {}), batches: 10, keepRaw: true, onProgress: tick });   // 효율이 낮으면 관측면에 닿는 빛이 적어 광자를 더. 실측: 20 초(노이즈 2%) 판정 0.73~0.76 vs 수렴값 0.78~0.79 — 노이즈가 칸 최소·최대를 벌려 낮게 나오므로 시간을 늘림(2026-11-03). 입광면 보정 메쉬는 추적이 느려 같은 시간이면 노이즈가 커져 현재안과 공정하게 비교가 안 됨 → 시간 더
+      // 같은 배치 통계로 목표 오차를 연속 두 번 확인. 임계값 부근의 추가 검증은 엔진이 그대로 수행한다.
+      let stable = 0;
+      const converged = bs => {
+        const s = tallyStats(scr ? Gs : G, bs, scr ? obsS : obs);
+        const valid = !s.empty && Number.isFinite(s.relNoise) && s.relNoise <= noise * .95 &&
+          Number.isFinite(s.Ulen) && (!(obs.targetWid > 0) || Number.isFinite(s.Uwid));
+        stable = valid ? stable + 1 : 0;
+        return stable >= 2;
+      };
+      const eff0 = currentVerified?.eff ?? snap0.photometry?.eff, r = await R.trace(adJob(Md, parts, scr ? ctxS : ctx), noise ? { N: Math.ceil(Math.min(capN, 1.1 * gridK * (from?.photons ?? 5e7) * ((from?.stats?.relNoise ?? 0.01) / noise) ** 2)), maxMs, minN: rough ? 2e5 : 1.5e6, chunkN: 2e5, firstN: 1000, batches: 10, keepRaw: true, resume, until: converged, untilMs: 1800, onProgress: tick } : { N: Math.ceil(Math.min(1.5e7, 5e6 * Math.max(1, 0.5 / (eff0 > 0 ? eff0 : 0.5)))), maxMs: quick ? QUICK_MS : estimate ? 8000 : d.shape?.kF ? 60000 : 45000, minN: quick ? 0 : rough || estimate ? 2e5 : 1.5e6, firstN: 1000, ...(quick ? { until: (bs) => quickErr(tallyStats(scr ? Gs : G, bs, scr ? obsS : obs), obs) <= QUICK_SE } : {}), batches: 10, keepRaw: true, onProgress: tick });   // 효율이 낮으면 관측면에 닿는 빛이 적어 광자를 더. 실측: 20 초(노이즈 2%) 판정 0.73~0.76 vs 수렴값 0.78~0.79 — 노이즈가 칸 최소·최대를 벌려 낮게 나오므로 시간을 늘림(2026-11-03). 입광면 보정 메쉬는 추적이 느려 같은 시간이면 노이즈가 커져 현재안과 공정하게 비교가 안 됨 → 시간 더
       const qk = quick && !noise, sy = qk ? symFor(d, Md, scr ? Gs : G) : null;   // 대칭 합치기 = 빠른 검토만(정밀 검증·최종 판정은 전체 영역 그대로, 2026-11-17)
       let stt = scr ? symStats(Gs, r.batches, obsS, null, sy) : symStats(G, r.batches, obs, null, sy);   // 판정 값 = 노이즈 보정값(빠른 검토·정밀 모두 같은 추정)
       if (qk) stt = { ...stt, quick: true };
@@ -1694,7 +1707,8 @@ function adSaveCases({ opt, res, M0, sp, stages, caseLog }) {
   }
   if (!caseLog.length) return;
   const mixed = Object.entries(stages).some(([k, v]) => k !== 'shape' && v), prev = opt.shapeDeep && cs?.part === sp && cs.fp === fp ? cs.rows.map(({ rec, ...r }) => r) : [];
-  let rows = mergeCaseRows(prev, caseLog);
+  const comparable = res.best.rowCounts ? caseLog.filter(x => x.rowGap === res.best.rowGap) : caseLog;
+  let rows = mergeCaseRows(prev, comparable);
   const bestC = res.steps?.find((x) => x.stage === 'shape')?.best?.cand, gd = res.unchanged ? res.steps?.find((x) => x.stage === 'guard') : null;
   if (bestC && !mixed) rows = mark(rows, bestC, res.unchanged ? gd?.triedVerified : res.verified, res.unchanged ? {} : { rec: true });
   else if (bestC && !res.unchanged) rows = mark(rows, bestC, null, { rec: true });
@@ -1801,20 +1815,37 @@ function adApply() {
   st.lastLock = lockK;
   for (const k of lockK) { if (k === 'position') { st.sel.positionChosen = true; st.sel.leds = false; st.sel.height = false; } else st.sel[k] = false; }
   if (undo.milky || undo.manual || undo.stepVirt || undo.shape || undo.shapeMilky || undo.finish || undo.dz) st.undo = undo;
-  if (r.fineGrid) A.store.update('observe', m => Object.assign(m.observe, r.fineGrid));
-  if (milkyCh) A.store.update('material', (m) => { m.parts[mp] = setPartMaterialParam(m.parts[mp], 'milky', d.milky); });
-  if (dzCh && M.light.kind === 'manual' && Lm.pcb?.kind === 'depth') {
-    A.store.update('light', (m) => {
+  // 후보 전체를 한 번에 반영해 중간 상태로 광선 계산·기하 검사·화면 갱신을 반복하지 않는다.
+  A.store.update('material', (m, x) => {
+    if (r.fineGrid) Object.assign(m.observe, r.fineGrid);
+    if (milkyCh) m.parts[mp] = setPartMaterialParam(m.parts[mp], 'milky', d.milky);
+    if (dzCh && m.light.kind === 'manual' && Lm.pcb?.kind === 'depth') {
       m.light.originManual ??= adClone(Lm);
       m.light.originManual.pcb ??= adClone(Lm.pcb);
-    });
-  }
-  if (lightCh) A.store.update('light', (m) => { m.light.originManual ??= adClone({ count: Lm.count, pitch: Lm.pitch, rows: Lm.rows ?? 1, rowGap: Lm.rowGap ?? 0, positions: Lm.positions ?? null }); Object.assign(m.light.manual, { count: d.count, pitch: d.pitch }, rw); if (d.positions) m.light.manual.positions = adClone(d.positions); else delete m.light.manual.positions; });
-  if (stepCh) A.store.update('light', (m, x) => { m.light.step.virtual = stepVirtOf(d, rw); if (x.pick === 'led' || x.pick === 'ledx') x.pick = null; });   // 가상 중엔 발광면·제외 클릭 끔
-  if (gmCh) A.store.update('material', (m) => { m.parts[d.shape.part] = setPartMaterialParam(m.parts[d.shape.part], 'milky', d.shape.gm); });
-  if (mod) A.store.update('material', (m) => { m.parts[d.shape.part].shapeMod = mod; applyPartMods(m.parts); m.contacts = redetectContacts(m.contacts); });
-  if (finCh) A.store.update('material', (m) => { applyFinish(m, d.finish); });
-  if (dzCh) A.store.update('light', (m) => { applyDz(m, d.dz, r.ctx.line.frame.d); });   // STEP: 발광점도 같은 이동(재인식과 같음)
+    }
+    if (lightCh) {
+      m.light.originManual ??= adClone({ count:Lm.count, pitch:Lm.pitch, rows:Lm.rows ?? 1, rowGap:Lm.rowGap ?? 0, positions:Lm.positions ?? null });
+      Object.assign(m.light.manual, { count:d.count, pitch:d.pitch }, rw);
+      if (d.positions) m.light.manual.positions = adClone(d.positions);
+      else delete m.light.manual.positions;
+    }
+    if (stepCh) {
+      m.light.step.virtual = stepVirtOf(d, rw);
+      if (x.pick === 'led' || x.pick === 'ledx') x.pick = null;
+    }
+    if (gmCh) m.parts[d.shape.part] = setPartMaterialParam(m.parts[d.shape.part], 'milky', d.shape.gm);
+    if (mod) {
+      m.parts[d.shape.part].shapeMod = mod;
+      applyPartMods(m.parts);
+      m.contacts = redetectContacts(m.contacts, d.shape.part);
+    }
+    if (finCh) applyFinish(m, d.finish);
+    if (dzCh) applyDz(m, d.dz, r.ctx.line.frame.d);
+    if (lightCh || stepCh || dzCh) {
+      const notice = dropStaleAdjust(m.light);
+      if (notice) x.status = notice;
+    }
+  });
   A.hist?.release();
   if (st.applied) st.applied.edited = false;
   A.adSeedSealed = true;
@@ -1907,7 +1938,7 @@ function adRevert() {
   if (u.manual) A.store.update('light', (m) => { m.light.manual = adClone(u.manual); });
   if (u.stepVirt) A.store.update('light', (m) => { m.light.step.virtual = adClone(u.stepVirt.v); });   // null(원래 위치) 또는 이전 가상 값
   if (u.shapeMilky) A.store.update('material', (m) => { m.parts[u.shapeMilky[0]] = { ...m.parts[u.shapeMilky[0]], material: adClone(u.shapeMilky[1]) }; });
-  if (u.shape) A.store.update('material', (m) => { if (u.shape[1]) m.parts[u.shape[0]].shapeMod = adClone(u.shape[1]); else delete m.parts[u.shape[0]].shapeMod; applyPartMods(m.parts); m.contacts = redetectContacts(m.contacts); });
+  if (u.shape) A.store.update('material', (m) => { if (u.shape[1]) m.parts[u.shape[0]].shapeMod = adClone(u.shape[1]); else delete m.parts[u.shape[0]].shapeMod; applyPartMods(m.parts); m.contacts = redetectContacts(m.contacts, u.shape[0]); });
   if (u.finish) A.store.update('material', (m) => { const q = { ...m.parts[u.finish[0]], finish: adClone(u.finish[1]) }; if (u.finish[2]) q.coating = u.finish[2]; else delete q.coating; m.parts[u.finish[0]] = q; });
   if (u.dz) A.store.update('light', (m) => { if (u.dz.step) Object.assign(m.light.step, adClone(u.dz.step)); else m.light.manual.pcb.depth = u.dz.depth; });
   for (const x of st.hist ?? []) x.applied = false;

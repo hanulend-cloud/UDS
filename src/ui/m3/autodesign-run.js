@@ -115,7 +115,7 @@ export function createAdRunner({ ports, now: now0 = () => globalThis.performance
       tAsk = now();
       let sum = 0; for (const v of bDone) sum += v;
       const ref = sum / batches;
-      if (until(B.map((a, b) => { const s = ref / bDone[b], c = new Float64Array(a.length); for (let i = 0; i < a.length; i++) c[i] = a[i] * s; return c; }))) enough = true;
+      if (sum >= minN && until(B.map((a, b) => { const s = ref / bDone[b], c = new Float64Array(a.length); for (let i = 0; i < a.length; i++) c[i] = a[i] * s; return c; }))) enough = true;
     };
     tAsk = t0;
     // 시간 제한이면 첫 청크 = minN(없으면 N/10) 을 Worker 마다 2개로 — 그 뒤 잰 속도로 조절
