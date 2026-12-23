@@ -124,4 +124,18 @@ const base = { feasible: true, targets: { len: 0.8, wid: 0.8, judge: { all: 'ok'
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   ok(/\.m3-matw\s*\{[^}]*background:\s*#ff8c00/.test(css), '표시 = 주황');
 }
+{
+  const {matchSurface} = await import('../src/engine/mech3d/materials.js');
+  const {bulkPlan} = await import('../src/ui/m3/bulk-properties.js');
+  const old = {material:{kind:'clear', resin:'PC'}, finish:{kind:'black', R:.06}, coating:'old', faceFinish:{3:{kind:'metal', R:.7}}};
+  const reset = matchSurface(old);
+  ok(reset.finish.kind==='gloss' && !reset.coating && reset.faceFinish[3].R===.7 && old.finish.kind==='black', '투명 소재 재선택 · 기본 표면 복원과 개별 면 보존');
+  const black = {id:'abs-black',kind:'black',R:.06,max:.05};
+  const refl = matchSurface({...old,material:{kind:'opaque'}},black);
+  ok(refl.finish.R===.05 && refl.reflMaterial===black.id && !refl.coating, '반사 소재 표면과 허용 상한 연동');
+  const plan = bulkPlan([old,old], {material:'clear:PC', finish:'whiteDiffuse', percent:72}, p=>matchSurface(p), []);
+  ok(plan.next.every(p=>p.finish.kind==='whiteDiffuse' && p.finish.R===.72), '일괄 적용에서 직접 지정한 표면 우선');
+  const panel = AP.tileConfigHtml('position',{avail,sel:{leds:true}});
+  ok(panel.opt.includes('data-ad="lockRotation" checked') && panel.opt.includes('LED 최소'), '기본 회전 고정 및 최소 LED 추천');
+}
 done();

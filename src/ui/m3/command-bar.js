@@ -93,7 +93,7 @@ export function mountCommandBar(el, h) {
       lastFlow = f;
       for (const [k, n] of [['sim', '4'], ['opt', '5']]) {
         const x = b(k), s = el.querySelector(`[data-flow="${k}"]`), c = `m3-fs ${f[k].cls}`, i = x.querySelector('i');
-        const tx = f[k].chip ?? f[k].text; if (s.textContent !== tx) s.textContent = tx; if (s.title !== f[k].text) s.title = f[k].text;
+        const tx = f[k].chip ?? f[k].text; if (k === 'opt') s.dataset.short = tx.replace('적용됨 · ', ''); if (s.textContent !== tx) s.textContent = tx; if (s.title !== f[k].text) s.title = f[k].text;
         if (s.className !== c) s.className = c;
         x.classList.toggle('done', f[k].done); x.classList.toggle('need', f[k].cls === 'need');
         if (i.textContent !== n) i.textContent = n;

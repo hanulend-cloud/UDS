@@ -15,7 +15,7 @@ import { translationOf, stepHowNote } from '../../export/brep-match.js';
 import { mountSplit, mountColSplit } from './pane-split.js';
 import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, findPcbParts } from '../../engine/mech3d/led-detect.js';
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
-import { partName, partNames, setPartMaterial, setPartMaterialParam, autoMilkyPart, userMaterialPart, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
+import { partName, partNames, matchSurface, surfaceKinds, setPartMaterial, setPartMaterialParam, autoMilkyPart, userMaterialPart, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
 import { userMilkyEntry, isUserMilky, beadText, usedUserMilky, restoreUserMilky } from '../../model/user-milky.js';
 import { beadMaterial } from '../../engine/l2/mie-preset.js';
 import { MILKY_UI_MAX } from '../../engine/l2/material.js';
@@ -332,6 +332,10 @@ function onChange(tag) {
   // 기구 최적화: 물리 편집이면 실행 중 = 중지(스냅샷과 어긋남), 결과 표시 중 = 결과 지움(옛 값 기준)
   const ad = A.ad;
   if (ad && PHYSICS.has(tag)) {
+    if (ad.applied) {
+      ad.applied.pending = true;
+      if (tag === 'material' || tag === 'light') ad.applied.edited = true;
+    }
     if (ad.caseSel) { ad.caseSel = null; ad.casePv = null; A.meshShown = null; }   // 형상 후보 미리보기는 지금 조건으로 만든 것
     if (ad.running && ad.runner && !ad.runner.stopped) { ad.runner.cancel(); A.store.session.status = '편집으로 기구 최적화를 중지함'; }
     else if (ad.result && !(ad.result.fileKey && ad.result.fileKey === physicsKey(M))) { ad.result = null; A.meshShown = null; A.store.session.status = '값이 바뀌어 기구 최적화 결과를 지움'; }   // 파일에서 되살린 결과는 설계가 실제로 바뀔 때만(열 때 같은 값으로 다시 맞추는 갱신은 그대로)
@@ -592,6 +596,19 @@ function onCalc(snap) {
   if (!A) return;
   const S = A.store.session, M = A.store.mspec, T = A.timing, now = performance.now();
   S.calc = snap;
+  // 적용 당시 설계 기록은 보존하고 같은 설계의 재계산만 결과 카드에 반영한다.
+  const applied = A.ad?.applied;
+  if (applied && A.ad.undo && !A.ad.running && snap.state === 'done' && !snap.preview &&
+      snap.stats && !snap.stats.empty && !snap.stats.preview && Number.isFinite(snap.stats.Ulen)) {
+    const s = snap.stats, judge = judgeStats(s, M.observe);
+    applied.best = { ...applied.best, Ulen:s.Ulen, Uwid:s.Uwid, eff:snap.photometry?.eff, lum:snap.photometry?.lum,
+      profile:s.profile, thumb:thumbMap(s.map, s.profile?.length ?? 0) };
+    applied.targets = { len:M.observe.targetLen, wid:M.observe.targetWid, judge };
+    applied.feasible = judge.all === 'ok';
+    applied.checkedQuality = M.observe.quality ?? 'low';
+    applied.pending = false;
+    renderAuto();
+  }
   if (snap.state === 'error') reportError('계산', `계산 실패: ${snap.error}`);
   if (snap.state === 'starting' && !T.start) T.start = now;   // 성능 기준(spec §6)은 장면 준비 시작부터
   if (T.start && snap.stats && T.first == null) T.first = (now - T.start) / 1000;
@@ -851,7 +868,12 @@ function adSetOpen(v) { adState().open = v; try { localStorage.setItem(AD_OPEN_K
 function adSel(k, v) {
   const st = adState(); if (st.running) return;
   st.flash = '';
-  if (k === 'position') { st.sel.positionChosen = true; const av = adAvail(A.store.mspec); st.sel.leds = !!v && !!av.leds?.ok; st.sel.height = false; }   // ① 위치/개수 = LED 폭 위치·개수만 — 높이는 검토 안 함(2026-11-25 사용자: 효과 없음)
+  if (k === 'priority') {
+    st.sel.keepCount = v === 1;
+    st.sel.uniformity = v === 2;
+  } else if (k === 'keepCount') {
+    st.sel.keepCount = v; st.sel.uniformity = false;
+  } else if (k === 'position') { st.sel.positionChosen = true; const av = adAvail(A.store.mspec); st.sel.leds = !!v && !!av.leds?.ok; st.sel.height = false; }   // ① 위치/개수 = LED 폭 위치·개수만 — 높이는 검토 안 함(2026-11-25 사용자: 효과 없음)
   else st.sel[k] = k === 'milkyMax' ? clampCap(v) : v;
   if (k === 'shapePart') st.sel.shapeAuto = false;   // 직접 고르면 검출 결과가 바뀌어도 그대로(목록에서 빠질 때만 다시 자동)
   if (k === 'housingPart') st.sel.housingAuto = false;
@@ -913,7 +935,7 @@ function renderAuto() {
   monitor?.setMode?.(mode, { set: true, run: hasRun, result: hasRes }); A.adMode = mode;
   monitor?.el?.classList.toggle('show-chart', !!st.showChart);
   const effects = (st.result ?? (st.undo ? st.applied : null))?.effects ?? null;   // 항목별 효과 — 실행이 끝날 때 결과에 붙임(적용 뒤에도 남음)
-  renderAutoPanel(el, { mode, hasResult: hasRes && mode === 'set' && !st.running, now: factorNow(), effects, hist: st.hist, locked: st.locked, flash: st.flash, caseView: adCaseView(), avail, sel, running: st.running && { ...st.running, paused: !!st.paused }, result: withChecks(st.result ?? st.lastResult), viewOnly: !st.result && !!st.lastResult, resultOpen: !!st.resultOpen, names: partNames(M.parts), canRevert: !!st.undo, applied: st.undo ? st.applied ?? null : null, noLine: !A.store.session.line, noLed: A.store.session.line ? adBlock() : '', milkyPart: mp, housingMat: hm ? { name: hm.name, max: hm.max } : null, catalog: reflCat() }, {
+  renderAutoPanel(el, { mode, hasResult: hasRes && mode === 'set' && !st.running, now: factorNow(), effects, hist: st.hist, locked: st.locked, flash: st.flash, caseView: adCaseView(), avail, sel, running: st.running && { ...st.running, paused: !!st.paused }, result: withChecks(st.result ?? st.lastResult), viewOnly: !st.result && !!st.lastResult, resultOpen: !!st.resultOpen, names: partNames(M.parts), canRevert: !!st.undo, applied: st.undo ? withChecks(st.applied) : null, noLine: !A.store.session.line, noLed: A.store.session.line ? adBlock() : '', milkyPart: mp, housingMat: hm ? { name: hm.name, max: hm.max } : null, catalog: reflCat() }, {
     onSel: (k, v) => adSel(k, v),
     onAction: (k, v) => ({ scope: () => { const p = scopePresets(avail, st.sel).find((x) => x.k === v); if (p) for (const [q, on] of Object.entries(p.sel)) adSel(q, on); }, caseSort: () => adCaseSort(v), casePick: () => adCasePick(v), caseRun: adCaseRun, applyBlocked: () => { st.flash = `LED ${st.result?.clash ?? ''}개가 부품과 겹치거나 PCB 밖에 놓여 적용할 수 없음 — 다른 후보(오른쪽 '지난 최적화 후보' 표)를 고르거나 [취소] 후 LED 배치·개수를 바꿔 다시 실행하세요`; renderAuto(); }, shapeDeep: adShapeDeep, continue: adContinue, applyMilky: () => adApplyMilky(+v), hpick: () => adPickHist(+v), chart: () => { st.showChart = !st.showChart; renderAuto(); }, toSet: () => { st.view = 'set'; renderAuto(); }, toResult: () => { st.view = 'result'; renderAuto(); }, close: () => monitor?.close(), apply: adApply, applyAlt: adApplyAlt, twoRow: adTwoRow, cancel: adCancel, revert: adRevert, step: adStep, view: () => { st.resultOpen = true; renderAuto(); }, hide: () => { st.resultOpen = false; renderAuto(); }, cmp3d: () => openCompare(), pvSwap: () => { const r = st.result; if (!r) return; r.pvBefore = !r.pvBefore; A.meshShown = null; renderView(); renderAuto(); } })[k]?.(),
   });
@@ -985,12 +1007,12 @@ const SHAPE_CRN = 424242;   // 형상 후보 공통 시드 기준(같은 난수 
 const adShapeMesh = (base, mod, hDiv = 8) => deformPart(refinedFor(base, mod.frame, bumpCenters(mod), mod.R, Math.max(0.1, mod.R / hDiv), lineVarH(mod)), mod.frame, heightsFor(base, mod.frame, mod.cell), mod);
 // ② 설계 → LED STEP 배치(step.virtual): Solver 위치 목록이면 { positions }(STEP 편집 배치), 아니면 균등 { count, pitch, rows, rowGap }
 const stepVirtOf = (d, rw) => (d.positions ? { positions: d.positions.map((q) => ({ s: q.s, w: q.w ?? 0, dz: 0, mount: q.mount })) } : { count: d.count, pitch: d.pitch, ...rw });
-const samePos = (a, b) => JSON.stringify((a ?? null) && a.map((q) => [q.s, q.w ?? 0])) === JSON.stringify((b ?? null) && b.map((q) => [q.s, q.w ?? 0]));
+const samePos = (a, b) => JSON.stringify((a ?? null) && a.map((q) => [q.s, q.w ?? 0, q.mount ?? null])) === JSON.stringify((b ?? null) && b.map((q) => [q.s, q.w ?? 0, q.mount ?? null]));
 // 설계 → (mspec 복사본, 기구 메쉬) — 형상은 후보 메쉬로 바꾼 부품 포함
 // 탐색, 정밀 검증, 전후 비교, 실제 적용에서 같은 원래 실장 자세를 사용한다.
 function xyDesign(d, ctx) {
   if (!ctx?.mounts || !d?.positions?.length) return d;
-  return { ...d, positions: xyPositions(ctx.line, d.positions, ctx.mounts) };
+  return { ...d, positions: xyPositions(ctx.line, d.positions, ctx.mounts, { lockRotation: ctx.lockRotation }) };
 }
 function designScene(d, ctx) {
   d = xyDesign(d, ctx);
@@ -1086,7 +1108,7 @@ async function lateralCandidates(M0, line, rt, ctx) {
   const sup = ledSupport(M0, rt, line), { n, half } = sup, down = (p) => sup.down(p)?.t ?? Infinity, t0 = down(ref.pos), cs = [0];
   const okAt = (e) => { const lat = widthDirection(line, e.s, n); return [-1, 0, 1].every((sg) => Math.abs(down(e.pos.map((v, k) => v + sg * half * lat[k])) - t0) < 0.3); };
   // 개수를 바꾸면 LED 가 사이 자리에도 놓임(2026-12-15) — 처음~끝 LED 사이를 2 mm 안쪽으로 훑음. 안 옮겼을 때 PCB 위인 자리만 비교
-  const at = (w, L0) => virtualEmittersAt({ parts: L.ledPartsNow(M0), step: M0.light.step, line, positions: xyPositions(line, L0.map((s) => ({ s, w })), ctx.mounts) });
+  const at = (w, L0) => virtualEmittersAt({ parts: L.ledPartsNow(M0), step: M0.light.step, line, positions: xyPositions(line, L0.map((s) => ({ s, w })), ctx.mounts, { lockRotation: ctx.lockRotation }) });
   let mid = []; try { const N = Math.min(400, Math.ceil((ss.at(-1) - ss[0]) / 2)); const all = Array.from({ length: Math.max(0, N - 1) }, (_, i) => ss[0] + ((i + 1) * (ss.at(-1) - ss[0])) / N), em0 = at(0, all); mid = all.filter((_, i) => okAt(em0[i])); } catch { mid = []; }
   const tick = pacer();   // LED 마다 화면에 양보 — 후보 하나(LED 72개 검사)가 0.9초씩 화면을 멈췄음(2026-11-15)
   const clashN = async (c) => { const { M, parts } = designScene({ ...ctx.cur, positions: ss.map((s) => ({ s, w: c })), count: ss.length, rows: 1, rowGap: 0, stepVirt: true }, ctx); const lay = L.stepLayout(M, line);
@@ -1288,7 +1310,7 @@ function dashReset(only = null, done = []) {   // only = 이번에 돌릴 단계
   A.optDash?.reset({ stages: { milky: on('milky'), position: on('leds') || on('height'), shape: on('shape'), housing: on('housing') }, tgLen: O.targetLen, tgWid: O.targetWid, locked: { ...(st.locked ?? {}) }, done });
 }
 // 중지 뒤 — 끝난 항목까지 반영한 안만 최종 판정(2026-11-12 평가 9). 중지한 뒤 설계를 바꿨으면 쓰지 않음
-const adSig = () => JSON.stringify([A.store.mspec, !!adState().sel.keepCount]);
+const adSig = () => JSON.stringify([A.store.mspec, !!adState().sel.keepCount, !!adState().sel.uniformity, adState().sel.lockRotation !== false]);
 function adRunPartial() {
   const st = adState(), P = st.partial;
   if (!P || st.running) return;
@@ -1344,24 +1366,28 @@ async function adRun(opt = {}) {
   if (why) { setStatus(why); return null; }
   if (/^기구 최적화 실패/.test(S.status ?? '')) setStatus('');   // 지난 실패 문구는 지움
   const M0 = adClone(A.store.mspec), line = S.line, rt = getMech3d();   // 실행 격리 — 편집은 실행을 중지시킴(onChange)
+  // 탐색은 기존 격자, 최종안과 기준안은 0.5 mm 이하에서 동일 조건으로 검증.
+  const fineGrid = { quality: 'high', cellS: M0.observe.cellS > 0 ? Math.min(0.5, M0.observe.cellS) : null,
+    cellW: M0.observe.cellW > 0 ? Math.min(0.5, M0.observe.cellW) : null };
+  Object.assign(M0.observe, fineGrid);
   const avail = adAvail(M0), stages = opt.stages ? { ...opt.stages } : { milky: st.sel.milky && avail.milky.ok, leds: st.sel.leds && avail.leds.ok, shape: st.sel.shape && avail.shape.ok && avail.shape.parts.includes(st.sel.shapePart),
     height: false, housing: st.sel.housing && avail.housing.ok && avail.housing.parts.includes(st.sel.housingPart) };
   if (stages.leds) stages.height = false;
   st.milkyPart = adMilkyPart(M0, avail);
   const hpSel = avail.housing?.parts?.includes(st.sel.housingPart) ? st.sel.housingPart : defaultHousingPart(M0, adInfo().boxes);   // 보완으로 ④ 를 더했으면 기본 케이스 부품
-  // 최적화 판정 격자 = 늘 저화질(2026-11-02) — 고화질 칸(0.5 mm)으로 짧게 평가하면 노이즈가 '불균일' 로 보여 값이 크게 낮게 나오고(실측 길이 균일도 0.65 vs 정밀 0.76)
-  // LED 를 너무 많이 쓰거나 간격이 제멋대로가 됨. 화면 화질은 그대로, 최적화 평가만. 후보를 고른 뒤 최종 판정만 화면 화질 격자(Gs)로(io.verify screen, 2026-11-03)
-  const lowQ = (M0.observe.quality ?? 'low') === 'low', obs = tallyObs({ ...M0.observe, quality: 'low' }, M0.observe.dir ?? line.frame.d, line), G = lowQ ? geometry(tallyObs(M0.observe, M0.observe.dir ?? line.frame.d, line)) : tallyGeometry(line, obs), sp = st.sel.shapePart, hp = stages.housing ? hpSel : -1;
+  // 후보 선별은 저화질 격자, 단계 생략과 추천안 판정은 고화질 격자에서만 한다.
+  const obs = tallyObs({ ...M0.observe, quality: 'low' }, M0.observe.dir ?? line.frame.d, line);
+  const G = tallyGeometry(line, obs), sp = st.sel.shapePart, hp = stages.housing ? hpSel : -1;
   const mounts = stages.leds ? ledMounts(line, L.currentEmitters(M0, line), M0.light.kind === 'step' ? M0.light.step : null) : null;
-  const ctx = { M0, line, G, obs, rt, mp: st.milkyPart, mounts };
-  const obsS = lowQ ? obs : tallyObs(M0.observe, M0.observe.dir ?? line.frame.d, line), Gs = lowQ ? G : geometry(obsS), ctxS = { ...ctx, G: Gs, obs: obsS };
-  if (!lowQ && G.ds > 1.2 * Gs.ds) obs.fineCell = Gs.ds;   // 후보의 길이 균일도를 최종 화질에서 나올 값으로 비교(2026-12-19 사용자) — 1.5 mm 격자에 묻힌 LED 무늬 때문에 통과로 보였다가 최종에서 떨어짐. 저화질은 그대로
+  const ctx = { M0, line, G, obs, rt, mp: st.milkyPart, mounts, lockRotation: st.sel.lockRotation !== false };
+  const obsS = tallyObs(M0.observe, M0.observe.dir ?? line.frame.d, line), Gs = tallyGeometry(line, obsS), ctxS = { ...ctx, G: Gs, obs: obsS };
+  if (G.ds > 1.2 * Gs.ds) obs.fineCell = Gs.ds;   // 후보의 길이 균일도를 최종 화질에서 나올 값으로 비교(2026-12-19 사용자) — 1.5 mm 격자에 묻힌 LED 무늬 때문에 통과로 보였다가 최종에서 떨어짐. 저화질은 그대로
   // 후보 설계의 대칭(빠른 검토 합치기) — 형상 칸 변형(kF·kL·kW)이 든 설계는 좌우가 다를 수 있어 합치지 않음
   const symFor = (d, Md, g = G) => (symOn() && !(d?.shape && (d.shape.kF || d.shape.kL || d.shape.kW)) ? jobSym(g, line, L.currentEmitters(Md, line)) : null);
   { const i0 = symOn() ? symInfo(G, jobSym(G, line, L.currentEmitters(M0, line))) : null, t = symNote(i0); A.optDash?.setSym(t && !i0.off ? `${t}(빠른 검토)` : t); }   // 진행 줄 안내 — 최종 판정은 전체 영역
   const R = (st.runner = createAdRunner({ ports: A.pool.ports(), chunkTimeoutMs: 90000, onSlow: (x) => reportError('기구 최적화', slowPortText({ ...x, last: false }, 0, x.ms)) }));   // 늦은 Worker 는 빼고 계속(2026-11-22) — 기록만   // 높은 Milky 청크는 30 초를 넘기기도 함
   // 같은 Worker 를 쓰므로 점진 계산은 멈춤 — 대기(디바운스) 중이면 장면을 곧 보내므로 취소. 사용자 일시정지 여부는 기억(끝나고 그대로)
-  const snap0 = A.prog.snapshot(), ps = snap0.state, currentVerified = reusableCurrent(snap0, G), curS = lowQ ? null : reusableCurrent(snap0, Gs), currentScreen = curS ? { ...curS, sharp: true } : null;   // 수렴한 점진 결과 = 현재안(verify 생략)
+  const snap0 = A.prog.snapshot(), ps = snap0.state, currentVerified = reusableCurrent(snap0, G), curS = reusableCurrent(snap0, Gs), currentScreen = curS ? { ...curS, sharp: true } : null;   // 수렴한 점진 결과 = 현재안(verify 생략)
   st.userPaused = ps === 'paused'; st.deferred = ['paused', 'running', 'pending', 'starting'].includes(ps);
   if (ps === 'pending') A.prog.cancel(); else A.prog.pause();
   st.running = { frac: 0, text: '준비' }; st.view = 'run'; st.result = null; st.lastResult = null; st.caseSel = null; st.casePv = null; A.meshShown = null; renderView(); renderAuto();
@@ -1409,11 +1435,13 @@ async function adRun(opt = {}) {
   // 현재안 계산·최종 판정은 한 번의 긴 계산 — 계산하는 동안에도 %가 오르게(광선 수·시간 한도 기준, 0.3 초마다)
   let lastP = null, lastTick = 0;
   const report = (stage, frac, text) => { lastP = { stage, frac, text }; progress(stage, frac, text); };
-  const traceTick = (f) => {
+  const traceTick = (f, count) => {
     if (!lastP || (lastP.stage !== 'current' && lastP.stage !== 'verify') || R.now() - lastTick < 300) return;
     lastTick = R.now();
     const v = traceFrac(lastP.stage, lastP.frac, f);
-    if (overallFrac(stages, lastP.stage, v) >= (st.running?.frac ?? 0)) progress(lastP.stage, v, lastP.text);
+    // 재검증마다 개별 추적률은 새로 시작한다. 전체와 단계 진행률은 기존 최대값을 유지한다.
+    const detail = lastP.stage === 'verify' ? (/LED \d+개/.test(lastP.text) ? '' : ' · LED ' + count + '개') + ' · 이번 계산 ' + Math.floor(f * 100) + '%' : '';
+    progress(lastP.stage, v, lastP.text + detail);
   };
   const io = {
     progress: report,
@@ -1473,7 +1501,7 @@ async function adRun(opt = {}) {
       }
       const gaps = nk ? [nk] : st.sel.oneRow ? [] : rowGapsFit(lateral, wc, rowGapOptions(line), minGap, okFrac);   // 1열만 = 2열 후보 계산 생략
       const cand = candidateGrid(line, { sStep: 2, wOffsets: nk ? rowWs(bo.rows, nk, wc) : [wc, ...gaps.flatMap((g) => [rw4(wc - g), rw4(wc + g)])] });   // 폭 위치(wc) 중심
-      const grid = xyPositions(line, cand, ctx.mounts);
+      const grid = xyPositions(line, cand, ctx.mounts, { lockRotation: ctx.lockRotation });
       let sets;
       if (Md.light.kind === 'step') {   // 기준 LED 발광점을 후보 위치로 · 장면은 LED 몸체 없이(PCB·기타만 = 가상 0개)
         sets = virtualEmittersAt({ parts: L.ledPartsNow(Md), step: Md.light.step, line, positions: grid }).map((e) => [e]);
@@ -1543,8 +1571,10 @@ async function adRun(opt = {}) {
     heightRange: (d) => adHeightRangeAt(designScene(d, ctx).M, line, rt, hInfo?.range ?? [0, 0]),   // ⑤ 후보 범위 = ② 로 옮긴 자리 기준
     async verify(d, { noise = null, from = null, screen = false, maxMs = 600000, rough = false, estimate = false, quick = false } = {}) {   // quick = 빠른 검토(2026-11-15 사용자): 오차 ±2.5%p 에 닿을 때까지(후보당 최대 60 초) · 최소 광자 수 없음 — Milky 가 높아도 시간이 일정, 오차(seLen·seWid)로 목표 달성 가능성을 봄. 최종안·현재안은 정밀 재계산   // estimate = 화면 격자 판정의 광자 수를 정하는 짧은 추정(8 초)   // screen = 화면 화질 격자로(칸이 작을수록 칸마다 광자가 적음 → 칸 비만큼 광자를 더). noise = 그 노이즈까지(잰 값에서 필요한 광자 수를 노이즈, 10 분 한도). 정밀 재판정(현재안·최종안): 250만 광자(최소 150만, 20초까지) — 광자가 적으면 균일도(최저÷최고)가 노이즈 때문에 낮게 나옴(6초 제한 때 0.69 vs 실제 0.78)
       const { M: Md, parts } = designScene(d, ctx);
-      const scr = screen && !lowQ, gridK = scr && !from?.screen ? Math.max(G.ds / Gs.ds, G.cell / Gs.cell) : 1, capN = photonCap(scr ? obsS.quality : 'low'), sig = JSON.stringify(d), resume = noise ? resumable(from, sig, scr) : null;   // 같은 설계·격자를 더 정밀하게 잴 때는 앞 계산에 이어서(N = 전체 광자 수)
-      const eff0 = currentVerified?.eff ?? snap0.photometry?.eff, r = await R.trace(adJob(Md, parts, scr ? ctxS : ctx), noise ? { N: Math.ceil(Math.min(capN, 1.1 * gridK * (from?.photons ?? 5e7) * ((from?.stats?.relNoise ?? 0.01) / noise) ** 2)), maxMs, minN: rough ? 2e5 : 1.5e6, chunkN: 2e5, firstN: 1000, batches: 10, keepRaw: true, resume, onProgress: traceTick } : { N: Math.ceil(Math.min(1.5e7, 5e6 * Math.max(1, 0.5 / (eff0 > 0 ? eff0 : 0.5)))), maxMs: quick ? QUICK_MS : estimate ? 8000 : d.shape?.kF ? 60000 : 45000, minN: quick ? 0 : rough || estimate ? 2e5 : 1.5e6, firstN: 1000, ...(quick ? { until: (bs) => quickErr(tallyStats(scr ? Gs : G, bs, scr ? obsS : obs), obs) <= QUICK_SE } : {}), batches: 10, keepRaw: true, onProgress: traceTick });   // 효율이 낮으면 관측면에 닿는 빛이 적어 광자를 더. 실측: 20 초(노이즈 2%) 판정 0.73~0.76 vs 수렴값 0.78~0.79 — 노이즈가 칸 최소·최대를 벌려 낮게 나오므로 시간을 늘림(2026-11-03). 입광면 보정 메쉬는 추적이 느려 같은 시간이면 노이즈가 커져 현재안과 공정하게 비교가 안 됨 → 시간 더
+      const count = L.currentEmitters(Md, line).length;
+      const tick = f => traceTick(f, count);
+      const scr = screen, gridK = scr && !from?.screen ? Math.max(G.ds / Gs.ds, G.cell / Gs.cell) : 1, capN = photonCap(scr ? obsS.quality : 'low'), sig = JSON.stringify(d), resume = noise ? resumable(from, sig, scr) : null;   // 같은 설계·격자를 더 정밀하게 잴 때는 앞 계산에 이어서(N = 전체 광자 수)
+      const eff0 = currentVerified?.eff ?? snap0.photometry?.eff, r = await R.trace(adJob(Md, parts, scr ? ctxS : ctx), noise ? { N: Math.ceil(Math.min(capN, 1.1 * gridK * (from?.photons ?? 5e7) * ((from?.stats?.relNoise ?? 0.01) / noise) ** 2)), maxMs, minN: rough ? 2e5 : 1.5e6, chunkN: 2e5, firstN: 1000, batches: 10, keepRaw: true, resume, onProgress: tick } : { N: Math.ceil(Math.min(1.5e7, 5e6 * Math.max(1, 0.5 / (eff0 > 0 ? eff0 : 0.5)))), maxMs: quick ? QUICK_MS : estimate ? 8000 : d.shape?.kF ? 60000 : 45000, minN: quick ? 0 : rough || estimate ? 2e5 : 1.5e6, firstN: 1000, ...(quick ? { until: (bs) => quickErr(tallyStats(scr ? Gs : G, bs, scr ? obsS : obs), obs) <= QUICK_SE } : {}), batches: 10, keepRaw: true, onProgress: tick });   // 효율이 낮으면 관측면에 닿는 빛이 적어 광자를 더. 실측: 20 초(노이즈 2%) 판정 0.73~0.76 vs 수렴값 0.78~0.79 — 노이즈가 칸 최소·최대를 벌려 낮게 나오므로 시간을 늘림(2026-11-03). 입광면 보정 메쉬는 추적이 느려 같은 시간이면 노이즈가 커져 현재안과 공정하게 비교가 안 됨 → 시간 더
       const qk = quick && !noise, sy = qk ? symFor(d, Md, scr ? Gs : G) : null;   // 대칭 합치기 = 빠른 검토만(정밀 검증·최종 판정은 전체 영역 그대로, 2026-11-17)
       let stt = scr ? symStats(Gs, r.batches, obsS, null, sy) : symStats(G, r.batches, obs, null, sy);   // 판정 값 = 노이즈 보정값(빠른 검토·정밀 모두 같은 추정)
       if (qk) stt = { ...stt, quick: true };
@@ -1554,7 +1584,7 @@ async function adRun(opt = {}) {
         effLum: ledger.lumEsc / ledger.emitted, area: (scr ? Gs : G).area.reduce((a, b) => a + b, 0),
         nLeds: L.currentEmitters(Md, line).length,
       }, Md.light.spec?.fluxLm) : null;
-      return { stats: stt, lum, eff: adEff(r), photons: r.photons, screen: scr, sig, raw: scr || lowQ ? r.kept : null, ...(qk ? { quick: true } : {}) };
+      return { stats: stt, lum, eff: adEff(r), photons: r.photons, screen: scr, sig, raw: scr ? r.kept : null, ...(qk ? { quick: true } : {}) };
     },
     skip(keys) {
       for (const k of keys) stages[k] = false;
@@ -1582,7 +1612,7 @@ async function adRun(opt = {}) {
       ring = ringPlan({line, mounts, gapOptions:lateral, half:ledHalfWidth(M0,line),
         thick:lens.thick, minWall, maxCount:nMaxL, distance});
     }
-    res = await runAutoDesign({ ring,
+    res = await runAutoDesign({ ring, preferMargin: !!st.sel.uniformity, minimizeLeds: stages.leds && !st.sel.keepCount && !st.sel.uniformity && !opt.partial,
       stopOnTarget: !opt.partial && !opt.caseCheck && !opt.shapeDeep, stages, obs, G, line, current: cur, milkyMax: st.sel.milkyMax ?? null, housingProbe, finishText: (f) => finishText(f, reflCat()), fixedCount: st.sel.keepCount ? mounts?.length : null, nMax: nMaxL, pitchRange: null, stepMode: stp, currentIrregular: stages.leds && (() => { try { const q = pitchOf(L.currentEmitters(M0, line).map((e) => { const [s, w] = line.toSW(...line.to2D(e.pos)); return { s, w }; })); return !q.uniform; } catch { return false; } })(),
       shapePart: sp, shapeField, ...(opt.caseCheck ? { shapeCands: [opt.caseCheck], schedule: [[1, lens.schedule[0][1], lens.schedule[0][2]]], curve: false, fixedShape: true } : quickShape ? { shapeCands: lens.cands,
         // 양쪽 입광 도광 바에서만 중앙을 얇게 한 곡선을 먼저 검증한다.
@@ -1591,7 +1621,7 @@ async function adRun(opt = {}) {
               .sort((a, b) => Math.min(...a.kL) - Math.min(...b.kL))[0] : null,
         schedule: lens.schedule, curve: false, shapeEmptyWhy: lens.cands.length ? null : lens.why } : {}),
       shapeStart: stages.shape && M0.parts[sp]?.shapeMod ? (({ dt, h, R, e, c, kL, kW, kF }) => ({ dt, h, R, e, c, kL, kW, kF }))(M0.parts[sp].shapeMod) : null,   // 이미 적용한 형상에서 이어서
-      lateral, rowsOptions: st.sel.oneRow ? [1] : [1, 2], rowsMax: st.sel.oneRow ? 1 : ROWS_MAX, currentVerified: opt.partial?.currentVerified ?? currentVerified, partial: opt.partial?.d ?? null, screenGrid: !lowQ, currentScreen, heightRange: hInfo?.range ?? null, housingPart: hp, finishCands,
+      lateral, rowsOptions: st.sel.oneRow ? [1] : [1, 2], rowsMax: st.sel.oneRow ? 1 : ROWS_MAX, currentVerified: opt.partial?.currentVerified ?? currentVerified, partial: opt.partial?.d ?? null, screenGrid: true, currentScreen, heightRange: hInfo?.range ?? null, housingPart: hp, finishCands,
     }, io);
   } catch (e) { if (A === a && !R.stopped) { setStatus(`기구 최적화 실패: ${e.message}`); A.optDash?.fail(e.message); } }
   if (A !== a) return;   // 그사이 이탈
@@ -1626,7 +1656,10 @@ async function adRun(opt = {}) {
       if (A !== a) return;
       wall = { name: M0.parts[sh.part]?.name ?? ('부품 ' + (sh.part + 1)), mm };
     }
-    st.result = { wall, section, endFed: endFed(M0, line), keptLayout: res.steps?.some((x) => x.stage === 'ledsRejected'), skipped: res.steps?.find((x) => x.stage === 'targetMet')?.skipped, seed: res.verified?.raw ?? null, shapeLimited: !!res.steps?.find((x) => x.stage === 'shapeField')?.limited, milkyRows: stages.milky && !res.best.shape ? milkyTable(res.steps ?? []) : null, targets: { len: obs.targetLen, wid: obs.targetWid, judge: judgeStats(res.verified?.stats, A.store.mspec.observe) }, design: xyDesign(res.best, ctx), feasible: res.feasible, reason: res.reason, shapeSwing: stages.shape && quickShape && !opt.shapeDeep && !opt.caseCheck, caseCheck: !!opt.caseCheck, shapeNote: res.shapeNote ?? null, sharpErr: res.verified?.sharpErr ?? null, hint: res.hint ?? null, peek: res.peek ?? null, lowered: res.milkyLowered ?? null, shape: res.best.shape ?? null, screen: res.steps?.find((x) => x.stage === 'shapeScreen')?.gains ?? null, stepLeds: nStep, unchanged: !!res.unchanged, ctx, stages: resultStageFlags(stages),
+    const ledCoords = (m) => L.currentEmitters(m, line).map(e => e.pos.slice(0,2));
+    const layoutDiff = stages.leds && res.best.positions?.length ?
+      { before: ledCoords(M0), after: ledCoords(designScene(res.best, ctx).M) } : null;
+    st.result = { layoutDiff, countChecks: res.steps?.filter(s => s.stage === 'countCheck').map(s => ({ count:s.count, milky:s.milky, len:s.stats.Ulen, wid:s.stats.Uwid, ok:s.ok })), fineGrid, lockRotation: ctx.lockRotation, wall, section, endFed: endFed(M0, line), keptLayout: res.steps?.some((x) => x.stage === 'ledsRejected'), skipped: res.steps?.find((x) => x.stage === 'targetMet')?.skipped, seed: res.verified?.raw ?? null, shapeLimited: !!res.steps?.find((x) => x.stage === 'shapeField')?.limited, milkyRows: stages.milky && !res.best.shape ? milkyTable(res.steps ?? []) : null, targets: { len: obs.targetLen, wid: obs.targetWid, judge: judgeStats(res.verified?.stats, A.store.mspec.observe) }, design: xyDesign(res.best, ctx), feasible: res.feasible, reason: res.reason, shapeSwing: stages.shape && quickShape && !opt.shapeDeep && !opt.caseCheck, caseCheck: !!opt.caseCheck, shapeNote: res.shapeNote ?? null, sharpErr: res.verified?.sharpErr ?? null, hint: res.hint ?? null, peek: res.peek ?? null, lowered: res.milkyLowered ?? null, shape: res.best.shape ?? null, screen: res.steps?.find((x) => x.stage === 'shapeScreen')?.gains ?? null, stepLeds: nStep, unchanged: !!res.unchanged, ctx, stages: resultStageFlags(stages),
       added: opt.added ?? [], base: opt.base ?? null, inspection, clash: clashN, oneRow: !!st.sel.oneRow, twoRow,
       finish: stages.housing ? (() => { const c = { ...M0.parts[hp].finish, ...(M0.parts[hp].coating ? { coating: M0.parts[hp].coating } : {}) }; return { cur: c, best: res.best.finish ?? c }; })() : null, height: stages.height && hInfo ? { dz: res.best.dz ?? 0, gap: hInfo.gap } : null,
       cur: { ...cur, shape: sm ? { dt: sm.dt, h: sm.h, R: sm.R, e: sm.e ?? 0, c: sm.c ?? 0, kF: sm.kF ?? null } : null, Ulen: C?.stats?.Ulen, Uwid: C?.stats?.Uwid, lum: C?.lum, eff: C?.eff ?? NaN, profile: C?.stats?.profile ?? null, thumb: thumbMap(C?.stats?.map, C?.stats?.profile?.length ?? 0) },
@@ -1768,6 +1801,7 @@ function adApply() {
   st.lastLock = lockK;
   for (const k of lockK) { if (k === 'position') { st.sel.positionChosen = true; st.sel.leds = false; st.sel.height = false; } else st.sel[k] = false; }
   if (undo.milky || undo.manual || undo.stepVirt || undo.shape || undo.shapeMilky || undo.finish || undo.dz) st.undo = undo;
+  if (r.fineGrid) A.store.update('observe', m => Object.assign(m.observe, r.fineGrid));
   if (milkyCh) A.store.update('material', (m) => { m.parts[mp] = setPartMaterialParam(m.parts[mp], 'milky', d.milky); });
   if (dzCh && M.light.kind === 'manual' && Lm.pcb?.kind === 'depth') {
     A.store.update('light', (m) => {
@@ -1782,6 +1816,7 @@ function adApply() {
   if (finCh) A.store.update('material', (m) => { applyFinish(m, d.finish); });
   if (dzCh) A.store.update('light', (m) => { applyDz(m, d.dz, r.ctx.line.frame.d); });   // STEP: 발광점도 같은 이동(재인식과 같음)
   A.hist?.release();
+  if (st.applied) st.applied.edited = false;
   A.adSeedSealed = true;
   for (const x of st.hist ?? []) x.applied = x.kind === 'final' && !!x.design && sameDesign(x.design, d);   // 지난 후보 표: 적용한 안 = '적용됨'(2026-11-12)
   setStatus(undo.milky || undo.manual || undo.stepVirt || undo.shape || undo.finish || undo.dz ? (A.adSeed || A.adSeedLine ? '적용함 — 최종 판정 값을 화면에 표시' : '적용함 — 다시 계산 중') : '적용할 변경이 없음(지금 설계와 같음)');
@@ -2126,8 +2161,7 @@ function propHandlers() {
         if (isUserMilky(ent)) p = setPartMaterialParam(p, 'resin', ent.host);   // 사용자 Milky(비드 사양) — 확산 정도는 지금 값 그대로
         else if (ent && tbl) p = setPartMaterialParam(p, 'milky', Math.round(ctx.milkyFromMusR(tbl, ent.fitted.musR) * 100) / 100);   // 그 소재의 측정 확산 정도에서 시작
       } else if (kind === 'clear') p = applyClearEntry(p, CLEAR_BASE.find((e) => e.id === ref) ?? clearUser().find((e) => e.id === ref));
-      else if (kind === 'opaque') p = setReflMaterial(p, ref || null, reflCat());
-      return p;
+      return matchSurface(p, kind === 'opaque' && ref ? reflCat().find(e => e.id === ref) : null);
   };
   return {
     chooseMaterial,
@@ -2150,6 +2184,7 @@ function propHandlers() {
     onPartPcbR: (i, v) => { const R = clampPcbPct(v); if (R != null) part(i, (p) => setPcbR(p, R)); else st.update('session', () => {}); },
     onUntrace: (i, on) => part(i, (p) => ({ ...p, untrace: on || undefined })),   // 추적 제외 — 'material' 태그로 다시 계산·점검
     onMat: (i, key, v) => part(i, (p) => {
+      if (key === 'dbId' || key === 'resin') p = matchSurface(p);
       let q = setPartMaterialParam(p, key, v);
       // DB 소재 선택: Milky 칸을 그 소재의 피팅 μs' 에 해당하는 값으로(Milky = 농도 — 이후 사용자가 조절)
       const ent = key === 'dbId' && v ? ctx.materialDb()?.get(v) : null, tbl = ctx.l2Table();
@@ -2176,7 +2211,7 @@ function propHandlers() {
     // 소재 이름 고르기(소재 DB) — 종류가 바뀌면 그 종류 기본값에서 시작, 물성은 DB 항목 값
     onMatPick: (i, id) => st.update('material', (m, x) => {
       const p = chooseMaterial(m.parts[i], id);
-      m.parts[i] = p; x.status = `${p.name}: 소재 바꿈`;
+      m.parts[i] = p; x.status = `${p.name} · 소재와 기본 표면 적용 · ${surfaceKinds(p)[p.finish.kind].label}${p.finish.R != null ? " " + pct1(p.finish.R) + "%" : ""}`;
     }),
 
     // 새 사용자 Milky(비드 사양, 메인 화면 양식) — 소재 DB 사용자 항목에 저장 + 이 부품에 적용. 오류 문구 | null
@@ -2186,7 +2221,7 @@ function propHandlers() {
       try { db.add(r.entry); } catch (err) { return err.message; }
       pool?.setDb(ctx.dbLists()); ctx.onMaterialDbChanged?.();
       const e = r.entry;
-      st.update('material', (m, x) => { const p0 = m.parts[i].material?.kind === 'milky' ? m.parts[i] : setPartMaterial(m.parts[i], 'milky'); m.parts[i] = setPartMaterialParam(setPartMaterialParam(p0, 'dbId', e.id), 'resin', e.host); x.status = `새 Milky 소재 "${e.name}" 저장 · 적용 (${beadText(e)})`; });
+      st.update('material', (m, x) => { const p0 = m.parts[i].material?.kind === 'milky' ? m.parts[i] : setPartMaterial(m.parts[i], 'milky'); m.parts[i] = matchSurface(setPartMaterialParam(setPartMaterialParam(p0, 'dbId', e.id), 'resin', e.host)); x.status = `새 Milky 소재 "${e.name}" 저장 · 적용 (${beadText(e)})`; });
       return null;
     },
     // 저장 전 비드 양 미리보기 — 칸 값으로 사양을 만들어(DB 는 그대로) 이 Milky 값의 비드 무게 비율. { wt } | { error } | null(표 아직 없음)
@@ -2249,7 +2284,7 @@ function propHandlers() {
       const r = clearEntryFromForm(f); if (r.error) return r.error;
       saveClearUser([...clearUser().filter((e) => e.id !== r.entry.id), r.entry]);
       const e = r.entry;
-      st.update('material', (m, x) => { if (i != null) m.parts[i] = applyClearEntry(m.parts[i], e); else m.parts = syncClearParts(m.parts, e.id, e); x.status = `측정 소재 "${e.name}" 등록${i != null ? ' · 적용' : ''}(n ${e.n}, 투과율 ${Math.round(e.T * 1000) / 10}% @ ${e.tRef} mm)`; });
+      st.update('material', (m, x) => { if (i != null) m.parts[i] = matchSurface(applyClearEntry(m.parts[i], e)); else m.parts = syncClearParts(m.parts, e.id, e); x.status = `측정 소재 "${e.name}" 등록${i != null ? ' · 적용' : ''}(n ${e.n}, 투과율 ${Math.round(e.T * 1000) / 10}% @ ${e.tRef} mm)`; });
       return null;
     },
     // 반사 소재 DB 관리(목표 노드) — 바뀐 뒤 다시 그림(부품 속성·기구 최적화 ④ 후보·카드). 오류 문구 | null

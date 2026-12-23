@@ -1,7 +1,7 @@
 // P4 자동설계 단계 실행기 — spec §1·§2. 순서 ② → ⑤ LED 높이 → ④ 케이스 면 → ① → ③(§2.3c), 체크 안 한 항목은 현재 값 고정. 계산은 io 가 맡는다(Worker / 시험 가짜).
 // ① 재가중 창은 기준 ±0.25(ESS 한계, spec §2.1). U(Milky) 는 단봉형(§2.1a) — 거친 탐색으로 최고점을 지나면 멈추고, 오르는 구간에서만 할선/이분으로 최소 통과 Milky. ② 는 기준(①·④ 함께면 거친 최고점 Milky ≤ 5·케이스 최고 등급, §2.2c)에서 최소 개수를 구한 뒤 ④·① 이 고른다.
 // io.milkyRows(d, ms, { precise }) — precise = 경계가 든 창의 재추적(광자 많이). 결과 { feasible, best(design), steps:[{stage, …}], reason, verified, current(현재안 io.verify), cancelled }
-import { nearTarget, sharpNoise, PASS_MS, PASS_SE, JUDGE_MS, fmtJudge, fmtMilky, JUDGE_NOISE, JUDGE_BAND, fmtTg, passChance } from './tally.js';
+import { judgeStats, nearTarget, sharpNoise, PASS_MS, PASS_SE, JUDGE_MS, fmtJudge, fmtMilky, JUDGE_NOISE, JUDGE_BAND, fmtTg, passChance } from './tally.js';
 import { hasCurve, hasField } from './shape-opt.js';
 import { milkyAxis } from './reweight.js';
 import { pickMilky, margin } from './milky-search.js';
@@ -877,7 +877,7 @@ export async function runAutoDesign(cfg, io) {
     io.progress?.(stage, 1, '다음 단계 전에 균일도 목표 확인');
     const noise = obs.targetNoise ?? 0.01;
     const v = await io.verify(d, { screen: !!cfg.screenGrid, noise, maxMs: FAR_MS });
-    if (stop() || (cfg.screenGrid && !v.screen) || !clearTarget(v, obs)) return;
+    if (stop() || (cfg.screenGrid && (!v.screen || judgeStats(v.stats, obs).all !== 'ok')) || !clearTarget(v, obs)) return;
     confirmed = { ...v, sharp: true };
     const skipped = remaining.filter((k) => stages[k]);
     for (const k of skipped) stages[k] = false;
@@ -1308,8 +1308,50 @@ export async function runAutoDesign(cfg, io) {
     for (const t of T) if (t !== best) steps.push({ stage: 'milkyRecheck', design: t.design, verified: t.verified, from: m0r });
     d = best.design; verified = best.verified;
   }
+  // 같은 열 수·형상에서 적은 수량부터 재검증. 이분 탐색은 전체 조합의 최소값을 보장하지 않는다.
+  const passes = v => !!v?.screen && !v.sharpErr && !v.stats.quick && judgeStats(v.stats,obs).all === 'ok'
+    && (!(obs.targetWid > 0) || Number.isFinite(v.stats.Uwid)) && quickMargin(v.stats,obs) >= 0;
+  const reduceRing = ring && d.rowCounts?.[0] === d.rowCounts?.[1] && d.rowCounts?.length === 2;
+  if (cfg.minimizeLeds && !cfg.fixedCount && !obs.targetLum && passes(verified) && (reduceRing || ledMore)) {
+    const stride = reduceRing ? 2 : ledRows;
+    let hi = totalLeds(d) / stride, lo = Math.max(reduceRing ? 2 : 0, Math.floor(hi * 0.8));
+    for (let i = 0; hi - lo > 1 && i < 7; i++) {
+      if (stop()) return halt();
+      const n = Math.floor((hi + lo) / 2);
+      const layout = reduceRing ? ring.stagger(n) : ledMore(n * stride);
+      if (!layout) { lo = n; continue; }
+      const e = { ...d, ...layout };
+      if (await clashes(e)) { lo = n; continue; }
+      if (stop()) return halt();
+      io.progress?.('verify', 0.83, 'LED ' + totalLeds(e) + '개로 줄여 고화질 검증');
+      let candidate = e;
+      let test = await judge(e, await io.verify(e, { estimate: true }));
+      if (stop()) return halt();
+      const record = () => steps.push({ stage:'countCheck', count:totalLeds(candidate),
+        milky:candidate.milky, stats:test.stats, ok:passes(test) });
+      record();
+      // 수량을 줄여 길이가 조금 모자랄 때는 확산도 보완 후 같은 고화질 기준으로 다시 잰다.
+      const deficit = obs.targetLen - test.stats.Ulen;
+      if (!passes(test) && milkyOn && !ring && !e.shape && e.milky < sCap &&
+          deficit >= -0.02 && deficit <= FAR_MARGIN && test.stats.Uwid >= obs.targetWid) {
+        const m = Math.min(sCap, Math.round((e.milky + Math.max(.5, (deficit + .025) / RAISE_SLOPE)) * 40) / 40);
+        candidate = { ...e, milky:m };
+        io.progress?.('verify', .84, 'LED ' + totalLeds(e) + '개 · Milky ' + fmtMilky(m) + ' 고화질 재검증');
+        test = await judge(candidate, await io.verify(candidate, { estimate:true }));
+        if (stop()) return halt();
+        record();
+      }
+      if (!passes(test)) { lo = n; continue; }
+      hi = n; d = candidate; verified = test;
+      if (candidate.milky !== e.milky) {
+        const met = steps.find(x => x.stage === 'targetMet');
+        if (met) met.skipped = met.skipped.filter(k => k !== 'milky');
+      }
+      if (hi - lo === 1 && i > 0 && !steps.some(x => x.stage === 'countCheck' && !x.ok)) lo = Math.max(reduceRing ? 2 : 0, Math.floor(hi * .8));
+    }
+  }
   // 통과했으면 Milky 를 목표에 닿는 최소값으로 낮춤(링·일반·형상 없음·LED 단계에서 끝난 경우 공통) — 탐색 단계는 여유 3%p 나 최고 여유 값을 골라 두기 때문
-  if (milkyOn && quickMargin(verified.stats, obs) > Math.max(LOWER_STOP, 2 * seNow(verified.stats)) && d.milky > LOWER_MIN) {
+  if (!cfg.preferMargin && milkyOn && quickMargin(verified.stats, obs) > Math.max(LOWER_STOP, 2 * seNow(verified.stats)) && d.milky > LOWER_MIN) {
     const mg = (v) => quickMargin(v.stats, obs), from = d.milky, t0 = clock(), cache = new Map(), base = d;
     const rowsAt = async (m) => {
       const c = Math.round(m / MILKY_STEP) * MILKY_STEP, key = c.toFixed(3);
@@ -1339,7 +1381,7 @@ export async function runAutoDesign(cfg, io) {
       if (cfg.screenGrid && mg(v0) > -LOWER_FAR) for (let j = 0; j < 2 && !stop() && (j === 0 || v.stats.relNoise > tn * 1.1); j++) v = await io.verify(e, { noise: tn, from: v, screen: true });
       if (!stop() && mg(v) >= 0.01) v = await sharpTo(v, (o) => io.verify(e, o), cfg.screenGrid ? { screen: true } : {});
       v = { ...v, sharp: true };
-      const keepIt = !v.stats.empty && enough(v);
+      const keepIt = !v.stats.empty && enough(v) && (!cfg.screenGrid || passes(v));
       if (stop()) return halt();
       const old = keepIt ? { design: d, verified } : { design: e, verified: v };
       steps.push({ stage: 'milkyRecheck', ...old, from, lower: true });   // 안 쓴 안 = 지난 후보

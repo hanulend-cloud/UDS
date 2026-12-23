@@ -814,7 +814,9 @@ export function createResultsPanel(el, { onPalette = null, head = null, foot = n
   let effT = { key: null, t0: null };
   let optFrac = null, vCls = '';   // 기구 최적화 진행률(null = 안 돎) · 지금 종합 판정
   function syncNext() {   // 판정 옆 '다음 할 일' 단추
-    const N = nextAction(vCls, optFrac, last?.snap?.state === 'running'), b = q('next'); if (!b) return;
+    const recheck = onQuality && last?.snap?.state === 'done' && !Number.isFinite(optFrac) && vCls === 'near' && last.snap.stats?.Ulen >= last.observe?.targetLen && (last.snap.stats.Uwid == null || last.snap.stats.Uwid >= last.observe?.targetWid) &&
+      last?.observe?.quality !== 'high' && !last?.observe?.cellS && !last?.observe?.cellW;
+    const N = recheck ? { k:'fine', label:'고화질 재확인', title:'0.5 mm에서 다시 계산' } : nextAction(vCls, optFrac, last?.snap?.state === 'running'), b = q('next'); if (!b) return;
     b.hidden = !N || (N.k === 'opt' && !onOpt); if (!N) return;
     if (b.textContent !== N.label) b.textContent = N.label; b.title = N.title; b.dataset.k = N.k; b.className = `m3-next ${N.k}`;
   }
@@ -1220,7 +1222,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     if (su) su.innerHTML = `<b>진행 ${fmtProg(pr)}%</b> ${!st0 || st0.empty || st0.relNoise > 0.05 ? '' : `${u('길이', st0.Ulen, O?.targetLen)} ${u('폭', st0.Uwid, O?.targetWid)}`}`;   // 접었을 때 보이는 현재 결과(계산 초반 값은 노이즈가라 숨김)
   };
   // onclick 대입(addEventListener 아님) — 패널을 다시 만들면(새 도면·프로젝트) 앞 패널의 처리를 대체. 쌓이면 큰 창이 2개 열리고 아래 창은 이전 계산 데이터였음
-  el.onclick = (e) => { const b = e.target.closest('[data-zoom]'); if (b) { openBig(); return; } const n = e.target.closest('[data-r="next"]'); if (n) { if (n.dataset.k === 'big') openBig(); else onOpt?.(); } };
+  el.onclick = (e) => { const b = e.target.closest('[data-zoom]'); if (b) { openBig(); return; } const n = e.target.closest('[data-r="next"]'); if (n) { if (n.dataset.k === 'big') openBig(); else if (n.dataset.k === 'fine') onQuality?.('high'); else onOpt?.(); } };
   if (head) head.onclick = el.onclick;   // 보드 칸의 [다음 할 일] 단추
   // 메인 결과 칸 크기 조절(보는 사람별) — 2D ↕ 1D 줄(처음 2 : 1 = 오른쪽 창의 2/4 : 1/4, 2026-11-22 사용자) · 길이 1D ↔ 폭 1D
   mountSplit([q('map').closest('.m3-blk'), el.querySelector('.m3-blkrow')], { key: 'uds.m3.resSplit2', dir: 'col', min: 110, init: [2, 1], onChange: () => { if (last) update(last); } });

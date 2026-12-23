@@ -1,6 +1,6 @@
 // 3D 기구 — 부품 속성(소재·면 처리·선택 면 덮어쓰기) · 접촉면 편집기 (spec 2026-10-14 §3, 2026-10-15 m3-cad-ui: 피처 트리 노드별).
 // 상태는 갖지 않는다: m = spec.mech3d, sel = { part, face|null }, dbList = 실측소재 DB 목록, h = 이벤트 처리기.
-import { FINISH_KINDS, finishKindsFor, CLEAR_BASE, resolveFinish } from '../engine/mech3d/materials.js';
+import { FINISH_KINDS, surfaceKinds, finishKindsFor, CLEAR_BASE, resolveFinish } from '../engine/mech3d/materials.js';
 import { bounds, meshVolume } from '../engine/mech3d/mesh.js';
 import { DEFAULT_FINISH_CATALOG, finishLimit } from '../engine/mech3d/housing-led.js';
 import { MEAS_CONDS, reflStatusText, REFLECT_KINDS } from '../model/reflect-db.js';
@@ -42,9 +42,9 @@ function finishRow(f, scope, allowInherit, lim = null, material = null, base = n
 
 // 반사 소재를 고른 불투명 부품의 표면 상태(2026-11-24 사용자) — 반사율은 소재 상한까지.
 // 표면 종류도 고름(2026-11-30 사용자: 광택·확산은 면 특성이 달라 표현돼야) — 소재 값은 소재와 같은 종류일 때 상한으로 씀
-function reflRRow(f, lim) {
+function reflRRow(f, lim, kinds) {
   const k = f ? FINISH_KINDS[f.kind] : null;
-  const kind = `<div class="m3-row"><label>표면 종류</label><select data-m3-finish="part" aria-label="부품 기본 면 처리 종류">${opts(FINISH_KINDS, f?.kind)}</select></div>`;
+  const kind = `<div class="m3-row"><label>표면 종류</label><select data-m3-finish="part" aria-label="부품 기본 면 처리 종류">${opts(kinds, f?.kind)}</select></div>`;
   if (!k?.hasR) return kind;
   const mx = lim && f.kind === lim.kind ? pct(lim.max) : k.max != null ? pct(k.max) : 100;   // 광택면 = 종류 상한 99%
   return `${kind}<div class="m3-row"><label>반사율</label><input type="number" min="0" max="${esc(mx)}" step="0.1" value="${esc(pct(f.R))}" data-m3-finishr="part" aria-label="반사율 %"> % <span class="mut" title="표면 종류는 반사 소재가 정함 · 넘게 넣으면 상한으로 맞춤">최대 ${esc(mx)}%</span></div>`;
@@ -126,7 +126,7 @@ export function basicMaterialHtml(p, dbList, catalog, sel = {}) {
   const ue = mat.kind === 'milky' && mat.dbId ? dbList.find((e) => e.id === mat.dbId && isUserMilky(e)) : null;   // user_milky 부품 = 소재 이름 바로 아래 사양 수정 칸(2026-12-02 사용자, 저장해야 반영)
   const inl = ue && !uf.open ? userMilkyFormHtml({ host: ue.host, list: dbList, used: sel.milkyUsed ?? {}, f: { ...userMilkyFormOf(ue), edit: ue.id }, inline: true, milky: mat.milky, wtNow: sel.beadWt ?? null }) : '';
   const um = mat.kind === 'milky' ? `<div class="m3-links"><button type="button" class="m3-link" data-m3-umadd aria-expanded="${uf.open ? 'true' : 'false'}" title="비드 사양(수지·비드 굴절률·크기)으로 새 Milky 소재를 만들어 소재 DB 에 저장">＋ 새 Milky 소재</button></div>${uf.open ? userMilkyFormHtml({ host: mat.resin === 'PMMA' ? 'PMMA' : 'PC', list: dbList, used: sel.milkyUsed ?? {}, wt5: sel.wt5 ?? {}, msg: uf.msg, f: uf.f, milky: mat.milky }) : ''}` : '';
-  return `<div class="m3-sub">소재</div><div class="m3-row"><label>소재 이름</label>${materialPickHtml(p, groups)}</div>${inl}${milky}${um}
+  return `<div class="m3-sub" title="소재를 선택하면 부품 기본 표면과 반사율이 자동 설정됩니다. 같은 종류의 소재끼리 바꾸면 개별 면 설정은 유지됩니다.">소재 · 표면 자동 설정 ⓘ</div><div class="m3-row"><label>소재 이름</label>${materialPickHtml(p, groups)}</div>${inl}${milky}${um}
     <div class="m3-row mut m3-matsum">${esc(materialSummary(p, { milky: dbList, refl: catalog, beadWt: sel?.beadWt ?? null, thick: sel?.meshInfo?.size ? Math.min(...sel.meshInfo.size) : null }))}</div>
     ${sel.admin ? `<div class="m3-admin"><div class="m3-sub">관리자 · 물성 직접 조정</div>${adminMaterialHtml(p, catalog)}</div>` : ''}`;
 }
@@ -261,7 +261,7 @@ function partEditor(p, sel, dbList) {
   const face = sel.face, cat = sel.catalog ?? DEFAULT_FINISH_CATALOG, lim = finishLimit(p, cat), opaque = p.material.kind === 'opaque', tab = PART_TAB;
   // 면 처리(상세): 불투명 + 반사 소재 지정 → 종류는 소재가 정함 · 미지정 → 종류만 · 투과 부품 → 종류·반사율
   const partFin = !opaque ? finishRow(p.finish, 'part', false, lim, p.material)
-    : p.reflMaterial ? reflRRow(p.finish, lim) : finishRow(p.finish, 'part', false, lim, p.material);   // 소재 미지정 = 종류 + 반사율(2026-11-24: 반사율은 표면 상태에서)
+    : p.reflMaterial ? reflRRow(p.finish, lim, surfaceKinds(p)) : finishRow(p.finish, 'part', false, lim, p.material);   // 소재 미지정 = 종류 + 반사율(2026-11-24: 반사율은 표면 상태에서)
   // 면을 고르면 그 면 칸만(2026-11-30 사용자: 반사율이 2개 나옴 → 하나로). 부품 전체는 면 선택을 풀면 보임
   const faceRow = face != null ? `<div class="m3-row"><span class="mut" title="면 선택을 풀면 부품 전체 반사율">선택한 면 #${face}${p.faceFinish[face] ? ' · 덮어씀' : ' · 부품 기본 따름'}</span></div>${finishRow(p.faceFinish[face] ?? null, 'face', true, lim, p.material, p.finish)}` : '';
   const nOver = Object.keys(p.faceFinish ?? {}).length;
@@ -376,7 +376,11 @@ export function renderPartProps(el, m, sel0, dbList, h) {
   el.querySelector('[data-m3-pcbr]')?.addEventListener('change', (e) => h.onPartPcbR?.(i, e.target.value));
   wireUserMilkyForm(el, i, h, () => renderPartProps(el, m, sel0, dbList, h));
   const pk = el.querySelector('[data-m3-pick]');
-  if (pk) pk.onchange = () => { if (pk.value === MORE_ID) { MAT_ALL = true; renderPartProps(el, m, sel0, dbList, h); el.querySelector('[data-m3-pick]')?.focus(); return; } MAT_ALL = false; if (pk.value) h.onMatPick?.(i, pk.value); };
+  if (pk) pk.onchange = () => { if (pk.value === MORE_ID) { MAT_ALL = true; renderPartProps(el, m, sel0, dbList, h); el.querySelector('[data-m3-pick]')?.focus(); return; } MAT_ALL = false; if (!pk.value) return;
+    const prev = m.parts[i];
+    if (Object.keys(prev.faceFinish ?? {}).length && h.chooseMaterial?.(prev, pk.value)?.material.kind !== prev.material.kind &&
+        !confirm('소재 종류가 바뀌면 개별 면 설정이 초기화됩니다. 계속할까요?')) { pk.value = pickOf(prev); return; }
+    h.onMatPick?.(i, pk.value); };
   el.querySelectorAll('[data-m3-mat]').forEach((x) => {
     x.onchange = () => {
       const k = x.dataset.m3Mat;

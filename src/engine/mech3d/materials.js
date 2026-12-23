@@ -123,6 +123,21 @@ export function finishForMaterial(material) {
   return material.kind === 'opaque' ? defaultFinish('whiteDiffuse') : defaultFinish('gloss');
 }
 
+// 소재를 명시적으로 고를 때만 기본 표면을 맞춘다. 수치 편집·저장 파일 복원은 그대로 둔다.
+export function surfaceKinds(part) {
+  const kinds = finishKindsFor(part.material);
+  const color = { 'abs-black': '흑색', 'abs-gray': '회색' }[part.reflMaterial];
+  return color && !part.coating ? { ...kinds, whiteDiffuse: { ...kinds.whiteDiffuse, label: color + ' 확산 반사' } } : kinds;
+}
+
+export function matchSurface(part, entry = null) {
+  const { coating, reflMaterial, ...base } = part;
+  if (base.material.kind === 'opaque' && entry && !entry.special) {
+    return { ...base, reflMaterial: entry.id, finish: { kind: entry.kind, R: Math.min(entry.R, entry.max ?? 1) } };
+  }
+  return { ...base, finish: finishForMaterial(base.material) };
+}
+
 export function defaultPart(id, name, volume) {
   const material = defaultMaterial('opaque');
   return { id, name, volume, material, finish: finishForMaterial(material), faceFinish: {} };

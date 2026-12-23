@@ -54,9 +54,9 @@ function turnMount(line, mount, da) {
 // 후보와 최종 배치가 함께 쓰는 실장 자세. 직선 = 가장 가까운 기존 LED 의 자세 그대로(방향·높이 유지).
 // 휜 경로 = LED 가 경로를 따라 돎(2026-12-18 사용자: 링에서는 회전 기능을 살려 둠). 모두 같은 높이·같은 발광 기울기면 첫 LED 하나를 기준으로 돌려 각도가 고르고,
 // 섞여 있으면 가장 가까운 LED 를 기준으로 그 자리와의 접선 차이만큼 돌림. 높이(Z)는 늘 유지
-export function xyPositions(line, positions, mounts) {
+export function xyPositions(line, positions, mounts, { lockRotation = false } = {}) {
   if (!mounts?.length) throw new Error('XY 이동 기준 LED가 없습니다.');
-  const curved = curvedLine(line), m0 = mounts[0], tilt = (m) => dot(m.mount.axis, line.frame.d);
+  const curved = !lockRotation && curvedLine(line), m0 = mounts[0], tilt = (m) => dot(m.mount.axis, line.frame.d);
   const one = curved && mounts.every((m) => Math.abs(m.mount.z - m0.mount.z) < 0.2 && Math.abs(tilt(m) - tilt(m0)) < 1e-3);
   return positions.map(point => {
     const q = typeof point === 'number' ? { s: point } : point;

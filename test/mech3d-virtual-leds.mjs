@@ -107,6 +107,12 @@ ok(stepRefEmitter({ excluded: [1], emitters: [{ part: 0, needsCheck: true }, { p
   const P = [pcb, boxMesh(39.5, -2, 1, 1, 4, 1.5)];
   const targets = [0.05, 0.3, 0.55, 0.8].map(f => ({ s: ring.length * f, w: 0.5 }));
   const mounts = ledMounts(ring, [e], src);
+  const locked = xyPositions(ring, targets, mounts, { lockRotation: true });
+  const fixed = stepLayoutOf({ parts: P, step: { ...src, virtual: { positions: JSON.parse(JSON.stringify(locked)) } }, line: ring });
+  ok(fixed.emitters.length === targets.length && fixed.emitters.every(q =>
+    q.pos[2] === e.pos[2] && q.axis.every((v,j) => v === e.axis[j]) && q.xAxis.every((v,j) => v === e.xAxis[j]) &&
+    P[1].positions.every((v,j) => Math.abs(fixed.parts[q.part].positions[j] - q.pos[j%3] - v + e.pos[j%3]) < 1e-4)),
+    '회전 고정 링 배치의 LED 축과 실물 정점은 평행 이동만 허용');
   const positions = xyPositions(ring, targets, mounts);
   const grid = virtualEmittersAt({ parts: P, step: src, line: ring, positions: xyPositions(ring, targets, mounts, true) });
   const model = { light: { kind: 'step', step: { ...src, virtual: { positions } } }, parts: [] };

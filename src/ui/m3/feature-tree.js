@@ -271,7 +271,7 @@ export function viewNavItems({ part = null, names = [], view = 'iso', xray = fal
   return out;
 }
 // 우클릭 메뉴 한 줄(순수) — 광선 추적 제외 항목(부품·PCB)은 트리와 같은 ⊘ 표시(2026-12-02)
-export const ctxItemHtml = (it) => `<button type="button" role="menuitem" data-k="${it.k}"${it.sep ? ' class="sep"' : ''}>${it.k === 'untrace' || it.k === 'pcbOff' ? '<span class="m3-untr-ic" aria-hidden="true">⊘</span>' : ''}${esc(it.label)}</button>`;
+export const ctxItemHtml = (it) => `<button type="button" role="menuitem" data-k="${it.k}" title="${({hide:'화면에서만 숨김 · 계산 유지',eye:'화면 표시만 변경',hideSel:'화면에서만 숨김 · 계산 유지',untrace:'광학 계산 포함 여부 변경',remove:'구성과 계산에서 제거 · Ctrl+Z로 복원'})[it.k] ?? ''}"${it.sep ? ' class="sep"' : ''}>${it.k === 'untrace' || it.k === 'pcbOff' ? '<span class="m3-untr-ic" aria-hidden="true">⊘</span>' : ''}${esc(it.label)}</button>`;
 export function showCtxMenu(doc, x, y, items, onPick, host = doc.body) {   // host = 테마 변수를 물려받을 곳
   doc.querySelector('.m3-ctx')?.remove();
   const m = doc.createElement('div'); m.className = 'm3-ctx'; m.setAttribute('role', 'menu');

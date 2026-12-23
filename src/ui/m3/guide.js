@@ -31,7 +31,7 @@ export function guideOf({ M, S, calc = {}, ad = {}, flux = true, checksBad = fal
   if (res) {
     if (res.unchanged) return r('near', '최적화 끝 — 더 나은 안 없음', '다른 항목도 체크해 다시 실행', 'opt');
     if (res.clash > 0) return r('bad', '최적화 끝 — 적용 불가(LED 자리 문제)', '지난 후보에서 다른 안을 고르기', 'opt');
-    if (res.targets?.judge?.all === 'near') return r('near', '최적화 끝 — 후보가 목표 근처', '변경점을 확인하고 적용 후 고화질로 재확인', 'opt');
+    if (res.targets?.judge?.all === 'near') return r('near', '최적화 끝 — 후보가 목표 근처', res.fineGrid ? '고화질에서도 판정 보류 · 다른 설계 인자 검토' : '변경점을 확인하고 적용 후 고화질로 재확인', 'opt');
     return res.feasible ? r('ok', '최적화 끝 — 목표를 통과하는 안을 찾음', '결과를 확인하고 적용', 'opt') : r('near', '최적화 끝 — 목표에 가장 가까운 안을 찾음', '적용한 뒤 이어서 최적화', 'opt');
   }
   if (J === 'preview') return r('near', 'Quick 결과(대략 계산, 판정 안 함)', 'Final 계산으로 목표 통과 여부 확인', 'final');
@@ -43,6 +43,7 @@ export function guideOf({ M, S, calc = {}, ad = {}, flux = true, checksBad = fal
     if (flux && tL > 0 && Number.isFinite(lum) && lum < tL) return r('near', `${ad.undo ? '적용 후 ' : ''}${uniformity} · 밝기 목표 미달(${Math.round(lum)} / ${Math.round(tL)} cd/m²)`, 'LED 광속·개수를 늘리거나 Milky 를 낮춤', 'flux');
     const now = `${ad.undo ? '적용 후 ' : ''}${thin ? '균일도 목표 근처 — 수치는 목표 이상' : '균일도 목표 통과'}`;
     if (checksBad) return r('near', now, '오른쪽 점검 경고를 눌러 위치 확인');
+    if (thin && O.quality === 'high') return r('near', now, '고화질에서도 판정 보류 · 목표 여유를 늘려 재검토', 'opt');
     if (thin) return r(bothUniformitiesMet(s, O, cs) ? 'ok' : 'near', now, '고화질로 재확인 후 저장');
     return flux || !O.targetLumOn ? r('ok', now, '파일로 저장') : r('ok', now, 'LED 광속을 입력하면 밝기도 확인 가능', 'flux');
   }
