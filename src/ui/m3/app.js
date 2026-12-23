@@ -1429,23 +1429,23 @@ async function adRun(opt = {}) {
   })() : null;
   const shapeField = stages.shape && !quickShape ? (() => { const pitch = cur.count > 1 ? (cur.pitch > 0 ? cur.pitch : line.length / cur.count) : line.length, ds = Math.min(6, Math.max(2, pitch / 8)), sb = shapeBudget(currentVerified?.eff ?? snap0.photometry?.eff).schedule.at(-1); return { ns: Math.ceil(line.length / ds) + (line.closed ? 0 : 1), nw: 7, N: sb[1], maxMs: sb[2], W: line.width / 2, ledSOf: (d) => { try { const q = L.currentEmitters(designScene(d, ctx).M, line).map((e) => line.toSW(...line.to2D(e.pos))[0]).sort((a, b) => a - b); return q.filter((v, i) => !i || v - q[i - 1] > 1e-6); } catch { return []; } } }; })() : null;
   let shapeI = 0, shapeScr = 0, shapeTot = 1;
-  const progress = (stage, frac, text) => {   // 전체 진행률(단계 무게) + 남은 시간
+  const progress = (stage, frac, text, trace = null) => {   // 전체 진행률(단계 무게) + 남은 시간
     if (A !== a || R.stopped) return;
     const f = Math.max(st.running?.frac ?? 0, overallFrac(stages, stage, frac)), eta = etaText(R.now() - t0, f);   // 몇 분 걸리는 최종 판정에도 남은 시간(2026-11-12 평가)
     const tx = opt.added?.length ? `보완 ${opt.step ?? ''} (${opt.added.join(' + ')}) · ${text}` : text;
-    A.optDash?.progress(stage, frac, tx, f);
+    A.optDash?.progress(stage, frac, tx, f, trace);
     st.running = { frac: f, text: eta ? `${tx} · ${eta}` : tx }; renderAuto();
   };
   // 현재안 계산·최종 판정은 한 번의 긴 계산 — 계산하는 동안에도 %가 오르게(광선 수·시간 한도 기준, 0.3 초마다)
-  let lastP = null, lastTick = 0;
+  let lastP = null, lastTick = 0, verifyRun = 0;
   const report = (stage, frac, text) => { lastP = { stage, frac, text }; progress(stage, frac, text); };
-  const traceTick = (f, count) => {
+  const traceTick = (f, count, run) => {
     if (!lastP || (lastP.stage !== 'current' && lastP.stage !== 'verify') || R.now() - lastTick < 300) return;
     lastTick = R.now();
     const v = traceFrac(lastP.stage, lastP.frac, f);
     // 재검증마다 개별 추적률은 새로 시작한다. 전체와 단계 진행률은 기존 최대값을 유지한다.
-    const detail = lastP.stage === 'verify' ? (/LED \d+개/.test(lastP.text) ? '' : ' · LED ' + count + '개') + ' · 이번 계산 ' + Math.floor(f * 100) + '%' : '';
-    progress(lastP.stage, v, lastP.text + detail);
+    const detail = lastP.stage === 'verify' ? (/LED \d+개/.test(lastP.text) ? '' : ' · LED ' + count + '개') + ' · ' + run + '차 계산 ' + Math.min(99, Math.floor(f * 100)) + '%' : '';
+    progress(lastP.stage, v, lastP.text + detail, run ? {run, f} : null);
   };
   const io = {
     progress: report,
@@ -1576,7 +1576,8 @@ async function adRun(opt = {}) {
     async verify(d, { noise = null, from = null, screen = false, maxMs = 600000, rough = false, estimate = false, quick = false } = {}) {   // quick = 빠른 검토(2026-11-15 사용자): 오차 ±2.5%p 에 닿을 때까지(후보당 최대 60 초) · 최소 광자 수 없음 — Milky 가 높아도 시간이 일정, 오차(seLen·seWid)로 목표 달성 가능성을 봄. 최종안·현재안은 정밀 재계산   // estimate = 화면 격자 판정의 광자 수를 정하는 짧은 추정(8 초)   // screen = 화면 화질 격자로(칸이 작을수록 칸마다 광자가 적음 → 칸 비만큼 광자를 더). noise = 그 노이즈까지(잰 값에서 필요한 광자 수를 노이즈, 10 분 한도). 정밀 재판정(현재안·최종안): 250만 광자(최소 150만, 20초까지) — 광자가 적으면 균일도(최저÷최고)가 노이즈 때문에 낮게 나옴(6초 제한 때 0.69 vs 실제 0.78)
       const { M: Md, parts } = designScene(d, ctx);
       const count = L.currentEmitters(Md, line).length;
-      const tick = f => traceTick(f, count);
+      const run = lastP?.stage === 'verify' ? ++verifyRun : 0;
+      const tick = f => traceTick(f, count, run);
       const scr = screen, gridK = scr && !from?.screen ? Math.max(G.ds / Gs.ds, G.cell / Gs.cell) : 1, capN = photonCap(scr ? obsS.quality : 'low'), sig = JSON.stringify(d), resume = noise ? resumable(from, sig, scr) : null;   // 같은 설계·격자를 더 정밀하게 잴 때는 앞 계산에 이어서(N = 전체 광자 수)
       // 같은 배치 통계로 목표 오차를 연속 두 번 확인. 임계값 부근의 추가 검증은 엔진이 그대로 수행한다.
       let stable = 0;

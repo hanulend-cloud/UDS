@@ -262,7 +262,7 @@ export function monitorParts(S, sec = 0, { chart = true } = {}) {
     else if (t.status === 'wait') steps.push(step('wait', name, null, '대기'));
     else if (t.status === 'stop') steps.push(step('wait', name, k, S.failed ? '실패' : '중지됨'));
   }
-  steps.push(S.ended != null ? step('done', '검증', 'verify', '완료', fin0) : busy && S.verFrac != null ? step('run', '검증', 'verify', fmtProg(S.verFrac*100)+'%') : step('wait', '검증', null, '대기'));
+  steps.push(S.ended != null ? step('done', '검증', 'verify', '완료', fin0) : busy && S.verFrac != null ? step('run', '검증', 'verify', S.verifyTrace ? S.verifyTrace.run + '차 ' + Math.min(99, Math.floor(S.verifyTrace.f * 100)) + '%' : fmtProg(S.verFrac*100)+'%') : step('wait', '검증', null, '대기'));
   const b0 = S.before ?? {};
   // 방금 시험한 후보(작은 글씨) — 큰 숫자는 시작값 포함 '지금까지 최고'라 흔들리지 않음(2026-11-12 평가)
   const lastE = busy ? [...(S.seq ?? [])].reverse().find(ok) : null;
@@ -404,8 +404,9 @@ export function createOptDash(el, h = {}) {
   }
   // 보완 실행 — 새로 켠 항목을 '대기' 로(기존 결과는 남김)
   function addStages(stages, note = '') { if (!S) return; for (const [k] of STAGES) if (stages[k] && S.tiles[k].status === 'off') S.tiles[k].status = 'wait'; S.note = note; draw(); }
-  function progress(stage, frac, text, overall) {
+  function progress(stage, frac, text, overall, trace = null) {
     if (!S) return;
+    S.verifyTrace = stage === 'verify' ? trace : null;
     applyProgress(S, stage, frac, text, overall);
     draw();
   }
