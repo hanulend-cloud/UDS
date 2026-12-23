@@ -917,6 +917,50 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const args = { line,mounts,half:1.5,thick:2.5,minWall:0.8,maxCount:209,distance:6.3,gapOptions:[-6,-5,0,5,6] };
   const ring = ringPlan(args);
   const stagger = ring.stagger(36);
+  ok(new Set(ring.shapes.map(c=>c.kW.join())).size >= 9 &&
+    ring.shapes.some(c=>c.kW[0]<0) && ring.shapes.some(c=>c.kW[0]>0),
+    '링 단면 중심 두께를 양방향으로 바꾸고 서로 다른 연속 리브 후보를 생성');
+  {
+    const base = ring.shapes[0], alt = ring.shapes[2];
+    let screened = false;
+    const result = await runAutoDesign({
+      ring:{...ring,layouts:[stagger],offsets:null},obs:{...obs,targetWid:.8},
+      stages:{leds:true,milky:true,shape:true},shapePart:2,screenGrid:true,
+      current:{count:72,rows:1,milky:3},currentVerified:{stats:st(.56,.12),eff:.27,sharp:true},
+      stepMode:true,curve:false,preferMargin:true
+    },{
+      clash:async()=>0,ringProbe:async()=>({ok:true,stats:st(.86,.61)}),
+      milkyRows:async(d,ms)=>rowsOf(ms,()=>.86),
+      evalShapes:async(d,cs,N,ms,screen)=>{
+        if(screen) screened = N===192000 && cs.includes(base) && cs.includes(alt) && cs.length===4;
+        return cs.map(cand=>({cand,ok:true,eff:.3,
+          stats:st(.92,cand===alt ? .93 : cand===base ? (screen ? .76 : .65) : .55)}));
+      },
+      verify:async(d,o)=>({stats:{...st(.92,d.shape?.kW===base.kW ? .91 : .66),relNoise:.001},eff:.3,screen:o.screen})
+    });
+    ok(screened && result.steps.some(s=>s.stage==='ringCompare' && s.restore) &&
+      result.best.shape.kW===base.kW && result.verified.screen,
+      '화면 격자로 신구 단면을 비교하고 정밀 검증에서 역전되면 기존 단면 복구');
+  }
+  {
+    const tried = new Set();
+    const result = await runAutoDesign({
+      ring:{...ring,layouts:[stagger],offsets:null,shapes:ring.shapes.slice(0,2)},
+      obs:{...obs,targetWid:.8},stages:{leds:true,milky:true,shape:true},shapePart:2,
+      screenGrid:true,milkyMax:9,current:{count:72,rows:1,milky:3},
+      currentVerified:{stats:st(.56,.12),eff:.27,sharp:true},stepMode:true,curve:false,preferMargin:true
+    },{
+      clash:async()=>0,ringProbe:async()=>({ok:true,stats:st(.86,.61)}),
+      milkyRows:async()=>[{trusted:true,margin:.01,milky:5}],
+      evalShapes:async(d,cs)=>cs.map(cand=>({cand,ok:true,eff:.3,stats:st(.92,cand.kW?.length ? .88 : .5)})),
+      verify:async(d,o)=>{
+        tried.add(d.milky);
+        return {stats:{...st(.92,d.milky>=8.5 ? .77 : d.milky>5 ? .65 : .71),relNoise:.001},eff:.3,screen:o.screen};
+      }
+    });
+    ok(result.best.milky>=8.5 && result.best.milky<=9 && tried.size===3 && !result.feasible,
+      '폭 미달 링의 첫 증량이 나빠져도 상한 안에서 한 번 더 검증하고 미달 상태 유지');
+  }
   const joint = ring.offsets(36,ring.shapes[0]);
   ok(joint.length >= 2 && joint.every(p => p.layout.positions.length === 72 &&
     Math.abs(Math.abs(p.layout.positions[0].w-p.layout.positions[36].w)-2*p.layout.rowGap)<1e-8 &&

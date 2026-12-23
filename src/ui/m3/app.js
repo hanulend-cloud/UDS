@@ -1519,7 +1519,7 @@ async function adRun(opt = {}) {
       const m = ledHalf + 0.3, gapsOk = nk ? gaps : gaps.filter((g) => !(line.width > 0) || Math.abs(wc) + g + m <= line.width / 2 + 1e-9);
       return { cand, maps: r.maps, emitted: r.emitted, gaps: gapsOk, sMargin: m, minGap: Math.max(2, 2 * ledHalf + 0.2) };
     },
-    async evalShapes(d, cands, N, maxMs = 2500) {   // 단계별 광자·시간 제한은 halving 일정(6만/20만/60만 · 2.5/4/6초)
+    async evalShapes(d, cands, N, maxMs = 2500, screen = false) {   // 단계별 광자·시간 제한은 halving 일정(6만/20만/60만 · 2.5/4/6초)
       const out = [], base = adBaseMesh(sp, ctx), H = heightsFor(base, shapeFrame(base, line), 0.5);
       let fieldT = null, fieldR = null, t00 = null;
       const others = rt.parts.map((p, j) => (j === sp ? null : p));
@@ -1540,7 +1540,8 @@ async function adRun(opt = {}) {
         const clash = !thin && newInterference(parts[sp], others, lp, before, 0.05) != null;   // 새 겹침 또는 기존보다 0.05 mm 넘게 깊어짐 — 찾는 즉시 멈춤(깊은 겹침도 빠르게)
         if (thin || clash) { caseLog.push({ rowGap: d.rowCounts ? d.rowGap : null, c: caseCand(c), ok: false, why: thin ? '살두께' : '간섭' }); out.push({ cand: c, ok: false, why: thin ? '살두께' : '간섭' }); A.optDash?.evals('shape', [{ label: shapeText(c), ok: false, why: thin ? '살두께' : '간섭', base: baseOf(d, { shape: null }) }]); continue; }
         // 같은 난수 비교(crn) — 형상 후보마다 같은 광자 난수(시드·청크·포트 고정)로 추적해 후보 차이만 남김(노이즈 ↓). N 전부(시간 제한 없음)
-        const r = await R.trace(adJob(Md, parts, ctx), { N, batches: 4, crn: SHAPE_CRN }), stt = symStats(G, r.batches, obs);
+        const grid = screen ? ctxS : ctx;
+        const r = await R.trace(adJob(Md, parts, grid), { N, batches: 4, crn: SHAPE_CRN }), stt = symStats(screen ? Gs : G, r.batches, screen ? obsS : obs);
         out.push({ cand: c, ok: !stt.empty, stats: stt, eff: adEff(r) });
         caseLog.push({ rowGap: d.rowCounts ? d.rowGap : null, c: caseCand(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, ...(stt.empty ? { why: '빛 없음' } : {}), N });
         A.optDash?.evals('shape', [{ label: (d.rowCounts ? d.layoutText + ' · ' : '') + shapeText(c), Ulen: stt.Ulen, Uwid: stt.Uwid, ok: !stt.empty, eff: adEff(r), base: baseOf(d, { shape: null }) }]);

@@ -10,6 +10,29 @@ for (let t = 0; t < nT; t++) {
   for (let j = 0; j < 3; j++) { P[t * 9 + j * 3] = cx + (R() - 0.5) * 5; P[t * 9 + j * 3 + 1] = cy + (R() - 0.5) * 5; P[t * 9 + j * 3 + 2] = cz + (R() - 0.5) * 5; T[t * 3 + j] = t * 3 + j; }
 }
 const bvh = buildBvh(P, T);
+import { threadedMeta } from '../src/engine/mech3d/gpu-trace.js';
+// GPU 건너뛰기 링크가 원래 스택 순회와 잎의 순서까지 같은지 확인한다.
+{
+  const before = bvh.meta.slice(), links = threadedMeta(bvh.meta);
+  let same = before.every((v,i) => bvh.meta[i] === v);
+  for (let trial=0; trial<100; trial++) {
+    const skip = n => trial && ((n * 7919 + trial * 11) % 53 < 7);
+    const stack = [0], expected = [], visited = [];
+    while (stack.length) {
+      const n = stack.pop();
+      if (skip(n)) continue;
+      if (before[2*n+1]) expected.push(before[2*n],before[2*n+1]);
+      else stack.push(before[2*n],n+1);
+    }
+    for (let n=0; n<links.length/2;) {
+      const leaf = links[2*n+1];
+      if (leaf && !skip(n)) visited.push(links[2*n],leaf);
+      n = !leaf && skip(n) ? links[2*n] : n+1;
+    }
+    same &&= visited.join() === expected.join();
+  }
+  ok(same, 'GPU BVH 건너뛰기 링크와 스택 순회 순서 일치');
+}
 function brute(ox, oy, oz, dx, dy, dz, tMin, tMax) {
   let best = tMax, hit = -1;
   for (let t = 0; t < nT; t++) { const s = hitTriangle(P, T, t, ox, oy, oz, dx, dy, dz); if (s >= tMin && s < best) { best = s; hit = t; } }

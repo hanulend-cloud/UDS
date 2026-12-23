@@ -13,7 +13,7 @@ const OPT = 14;   // 부품 광학 표 한 줄: n, mus, g, mua, 투과, 위상�
 const PART_BOX_MARGIN = 0.1;   // 맞붙은 면 틈(COIN_GAP 0.04)보다 넉넉히
 const TIR_TRAP = 2000;
 const SW = 57;   // 이어 돌리기 상태 한 줄(u32 개수) — 셰이더 ST 배치와 같게
-export const EV_BUDGET = 2048;
+export const EV_BUDGET = 256;
 const INTERACTIVE_MS = 8, INTERACTIVE_GAP_MS = 8;   // 3D 화면 조작 중: 한 번의 GPU 실행 목표 시간 · 실행 사이 쉬는 시간(화면 한 장 몫)   // 한 번의 GPU 실행에서 광자마다 따라가는 사건 수 상한(넘으면 다음 실행에서 이어 감)   // 산란 없는 매질에서 이만큼 연달아 전반사 = 갇힘(직육면체 투명판은 방향이 몇 개로 닫혀 영영 못 나옴)
 const KIND = { whiteDiffuse: 0, metal: 1, specular: 1, black: 2, gloss: 3 };   // 광택면 = 정반사(금속과 같은 셰이더 분기)
 
@@ -101,15 +101,16 @@ fn intersect(o: vec3f, d: vec3f, tMax: f32, s1: i32, s2: i32) -> bool {
   hitT = tMax; hitI = -1;
   if (prm.nOrd == 0u) { return false; }
   let inv = vec3f(safeInv(d.x), safeInv(d.y), safeInv(d.z));
-  var st: array<i32, 64>; var sp = 1; st[0] = 0;
+  var next = 0u;
   loop {
-    if (sp <= 0) { break; }
-    sp = sp - 1; let n = u32(st[sp]); let b = prm.oBOX + n * 6u;
+    if (prm.oMETA + next * 2u >= prm.oORD) { break; }
+    let n = next; let b = prm.oBOX + n * 6u;
+    let cnt = i32(U[prm.oMETA + n * 2u + 1u]); let first = i32(U[prm.oMETA + n * 2u]);
+    next = select(u32(first), n + 1u, cnt > 0);
     let lo = (vec3f(F[b], F[b + 1u], F[b + 2u]) - o) * inv; let hi = (vec3f(F[b + 3u], F[b + 4u], F[b + 5u]) - o) * inv;
     let mn = min(lo, hi); let mx = max(lo, hi);
     let near = max(max(mn.x, mn.y), mn.z); let far = min(min(mx.x, mx.y), mx.z);
     if (far < near || far < T_MIN || near > hitT) { continue; }
-    let cnt = i32(U[prm.oMETA + n * 2u + 1u]); let first = i32(U[prm.oMETA + n * 2u]);
     if (cnt > 0) {
       for (var i = first; i < first + cnt; i = i + 1) {
         let tri = U[prm.oORD + u32(i)];
@@ -117,7 +118,7 @@ fn intersect(o: vec3f, d: vec3f, tMax: f32, s1: i32, s2: i32) -> bool {
         let s = hitTri(tri, o, d);
         if (s >= T_MIN && s < hitT) { hitT = s; hitI = i32(tri); }
       }
-    } else if (sp < 62) { st[sp] = first; st[sp + 1] = i32(n) + 1; sp = sp + 2; }
+    } else { next = n + 1u; }
   }
   return hitI >= 0;
 }
@@ -127,12 +128,13 @@ fn partnerAt(tri: u32, x: vec3f) -> i32 {
   if (!tCoin(tri)) { return -1; }
   let q = tPart(tri); let Nt = nrm(tri);
   var best = -1; var bestD: f32 = BIG; partnerTol = 0.0;
-  var st: array<i32, 64>; var sp = 1; st[0] = 0;
+  var next = 0u;
   loop {
-    if (sp <= 0) { break; }
-    sp = sp - 1; let n = u32(st[sp]); let b = prm.oBOX + n * 6u;
-    if (F[b] > x.x + COIN_BOX || F[b + 3u] < x.x - COIN_BOX || F[b + 1u] > x.y + COIN_BOX || F[b + 4u] < x.y - COIN_BOX || F[b + 2u] > x.z + COIN_BOX || F[b + 5u] < x.z - COIN_BOX) { continue; }
+    if (prm.oMETA + next * 2u >= prm.oORD) { break; }
+    let n = next; let b = prm.oBOX + n * 6u;
     let cnt = i32(U[prm.oMETA + n * 2u + 1u]); let first = i32(U[prm.oMETA + n * 2u]);
+    next = select(u32(first), n + 1u, cnt > 0);
+    if (F[b] > x.x + COIN_BOX || F[b + 3u] < x.x - COIN_BOX || F[b + 1u] > x.y + COIN_BOX || F[b + 4u] < x.y - COIN_BOX || F[b + 2u] > x.z + COIN_BOX || F[b + 5u] < x.z - COIN_BOX) { continue; }
     if (cnt > 0) {
       for (var i = first; i < first + cnt; i = i + 1) {
         let c = U[prm.oORD + u32(i)];
@@ -149,7 +151,7 @@ fn partnerAt(tri: u32, x: vec3f) -> i32 {
         if (s < -COIN_BARY || t < -COIN_BARY || s + t > 1.0 + COIN_BARY) { continue; }
         best = i32(c); bestD = abs(dist); partnerTol = tol;
       }
-    } else if (sp < 62) { st[sp] = first; st[sp + 1] = i32(n) + 1; sp = sp + 2; }
+    } else { next = n + 1u; }
   }
   return best;
 }
@@ -266,7 +268,12 @@ fn sampleHG(g: f32, u: f32) -> f32 {
 
 @compute @workgroup_size(${WG})
 fn main(@builtin(global_invocation_id) gid: vec3u) {
-  let i = gid.x; if (i >= prm.n) { return; }
+  if (gid.x >= prm.n) { return; }
+  // 두 목록을 번갈아 사용한다. 원래 번호로 난수 상태와 출력 슬롯에 접근한다.
+  var i = gid.x;
+  if (prm.round > 0u) {
+    i = atomicLoad(&CNT[4u + ((prm.round - 1u) & 1u) * prm.pad1 + gid.x]);
+  }
   let p = prm.base + i;
   rs = hash(prm.seed ^ hash((prm.first + p) * 2654435761u + 1u));   // first = 나눠 보낸 묶음의 첫 광자 번호(나눠도 같은 난수)
   let so = p * 6u;
@@ -304,7 +311,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       stI(b + 44u, exitPart); stI(b + 45u, exitFace); stV(b + 46u, exitX);
       stF(b + 49u, absS); stF(b + 50u, absV); stF(b + 51u, lost); stF(b + 52u, rrL); stF(b + 53u, rrG);
       ST[b + 54u] = e; ST[b + 55u] = 0u; ST[b + 56u] = nX;
-      atomicAdd(&CNT[0], 1u);
+      let slot = atomicAdd(&CNT[0], 1u);
+      atomicStore(&CNT[4u + (prm.round & 1u) * prm.pad1 + slot], i);
       return;
     }
     let cur = sTop();
@@ -407,6 +415,23 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 
 // 한 묶음 최대 광선(2026-12-16 검토 — mapAsync 'Invalid Buffer' 원인): 광선 1개 = 기록 204 바이트라 수백만 개를 한 번에 보내면 버퍼가 장치 한도(2 GB)·그래픽 메모리를 넘어
 // 만들어지지 않고, 그 사실이 맨 끝 mapAsync 에서야 드러났음 → job.runChunkGpu 가 이 크기로 나눠 보냄(한 번의 실행은 어차피 65,536개까지라 속도는 같음)
+// 전위 순서로 저장된 BVH. 내부 노드의 첫 칸을 해당 서브트리 다음 번호로 변환한다.
+// 두 자식의 방문 순서와 잎의 삼각형 순서는 유지하고 광선별 스택을 없앤다.
+export function threadedMeta(meta) {
+  const m = Uint32Array.from(meta);
+  for (let n = 0; n < m.length / 2; n++) {
+    if (m[2*n+1]) continue;
+    let end = m[2*n];
+    while (!m[2*end+1]) {
+      const right = m[2*end];
+      if (!(right > end && right < m.length / 2)) throw Error('잘못된 BVH 자식 번호');
+      end = right;
+    }
+    m[2*n] = end + 1;
+  }
+  return m;
+}
+
 export const GPU_PART_MAX = 1 << 18, GPU_PART_MIN = 1024;
 const SLICE_MAX = 1 << 16;
 export const gpuPartMax = (lim) => Math.max(1, Math.min(GPU_PART_MAX, Math.floor(Math.min(lim?.maxBufferSize ?? 2 ** 28, lim?.maxStorageBufferBindingSize ?? 2 ** 27) / (REC * 4))));
@@ -486,7 +511,7 @@ export async function createGpuTracer() {
     let off = 0; const fo = Fparts.map((a) => { const o = off; off += a.length; return o; });
     const F = new Float32Array(Math.max(4, off)); Fparts.forEach((a, k) => F.set(a, fo[k]));
     const TI = new Uint32Array(nT * 4); for (let t = 0; t < nT; t++) { TI[t * 4] = partOf[t]; TI[t * 4 + 1] = faceOf[t]; TI[t * 4 + 2] = finOf[t]; TI[t * 4 + 3] = flag[t] | (S.skip?.[t] ? 2 : 0); }   // 관측면 비트(4)는 trace 때 setObs
-    const Uparts = [Uint32Array.from(T), TI, new Uint32Array(bvh.meta.buffer.slice(0)), Uint32Array.from(bvh.order), Uint32Array.from(con)];
+    const Uparts = [Uint32Array.from(T), TI, threadedMeta(bvh.meta), Uint32Array.from(bvh.order), Uint32Array.from(con)];
     off = 0; const uo = Uparts.map((a) => { const o = off; off += a.length; return o; });
     const Ub = new Uint32Array(Math.max(4, off)); Uparts.forEach((a, k) => Ub.set(a, uo[k]));
     const [bF, bU] = await checked('도면', 0, (create) => [['도면 값', F], ['도면 번호', Ub]].map(([use, arr]) => { const b = create(use, { size: Math.max(16, arr.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, arr); return b; }));
@@ -524,7 +549,7 @@ export async function createGpuTracer() {
         const mk = (use, size, usage) => { const b = create(use, { size: Math.max(16, size), usage }); bufs.push(b); return b; }, U = GPUBufferUsage;
         src = mk('출발점', st.byteLength, U.STORAGE | U.COPY_DST); out = mk('결과', nS * REC * 4, U.STORAGE | U.COPY_SRC); rb = mk('되읽기', outBytes, U.MAP_READ | U.COPY_DST);
         ub = mk('설정', 96, U.UNIFORM | U.COPY_DST); stb = mk('이어 돌리기', nS * SW * 4, U.STORAGE);   // 이어 돌리기 상태(슬라이스 최대 크기만큼)
-        cnt = mk('남은 광선', 16, U.STORAGE | U.COPY_DST | U.COPY_SRC); cntRb = mk('남은 광선 되읽기', 16, U.MAP_READ | U.COPY_DST);
+        cnt = mk('남은 광선', 16 + 8 * nS, U.STORAGE | U.COPY_DST | U.COPY_SRC); cntRb = mk('남은 광선 되읽기', 16, U.MAP_READ | U.COPY_DST);
         device.queue.writeBuffer(src, 0, st);
         bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
           { binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: sc.F } }, { binding: 2, resource: { buffer: sc.U } },
@@ -540,12 +565,12 @@ export async function createGpuTracer() {
         pu[0] = n; pu[1] = base; pu[2] = seed >>> 0; pi[3] = track; pf[4] = w0; pf[5] = wMin; pu[6] = maxEvents; pu[7] = sc.nCon;
         pu.set([O.oP, O.oNM, O.oBOX, O.oPH, O.oOPT, O.oFIN, O.oT, O.oTI, O.oMETA, O.oORD, O.oCON, sc.nOrd], 8);
         // 실행마다 광자당 사건 evBudget 개까지 — 남은 광자가 없을 때까지 이어 실행(한 번의 실행이 GPU 감시 시간을 넘지 않게)
-        let ms = 0;
+        let ms = 0, active = n;
         for (let round = 0; ; round++) {
-          pu[20] = round; pu[21] = evBudget; pu[22] = first;
+          pu[0] = active; pu[20] = round; pu[21] = evBudget; pu[22] = first; pu[23] = nS;
           device.queue.writeBuffer(ub, 0, pb); device.queue.writeBuffer(cnt, 0, zero);
           const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
-          pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(n / WG)); pass.end();
+          pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(active / WG)); pass.end();
           enc.copyBufferToBuffer(cnt, 0, cntRb, 0, 16);
           const ts = performance.now();
           device.queue.submit([enc.finish()]);
@@ -559,6 +584,7 @@ export async function createGpuTracer() {
           const left = new Uint32Array(cntRb.getMappedRange())[0];
           cntRb.unmap();
           if (left === 0) break;
+          active = left;
         }
         // 출력은 슬라이스 자리(base)에 — 셰이더는 i = 슬라이스 안 번호로 쓰므로 여기서 옮김
         const enc = device.createCommandEncoder();
