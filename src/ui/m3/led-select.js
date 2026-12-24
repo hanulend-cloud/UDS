@@ -51,3 +51,14 @@ export function setLedAdjust(light, n, adj) {
   else delete light.ledAdjust;
   return light;
 }
+// 3D LED 선택 표시(순수, 2026-12-24 사용자: 관측면처럼) — rows = LED 목록 [{ n, rank(보이는 번호), part, e }].
+// 한 개를 고르면 그 LED, 광원·LED 묶음을 고르면 전부 → { text, one, items, at(이름표를 둘 발광점) } | null
+export function ledMark(S, rows = []) {
+  if (!S || S.hideLeds || S.pick === 'obs') return null;
+  const hid = new Set(S.hiddenLeds ?? []), one = S.ledSel != null;
+  if (!one && S.node !== 'light' && S.node !== 'leds') return null;
+  const items = rows.filter((r) => !hid.has(r.n) && (!one || r.n === S.ledSel));
+  if (!items.length) return null;
+  const lit = items.filter((r) => r.e), at = lit[lit.length >> 1]?.e ?? null;
+  return { text: one ? `LED ${items[0].rank ?? items[0].n + 1} 선택됨` : `LED ${items.length}개 선택됨`, one, items, at };
+}

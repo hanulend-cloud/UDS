@@ -33,7 +33,7 @@ import { buildObsOverlay, cellColors, extractFaces, mapMinCell, mapMaxCell, obsP
 import { mountCommandBar, obsCmd, stepState } from './command-bar.js';
 import { removeParts, restoreParts } from '../../engine/mech3d/part-remove.js';
 import { overlayKey, obsCentroid } from '../obs-geom.js';
-import { treeCtxItems as treeCtxItemsP, matchingParts, renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
+import { treeCtxItems as treeCtxItemsP, matchingParts, renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, sameFacePick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
 import { mountSplitter, mountDockSplitter, mountFacSplitter, mountKpiAlign } from './splitter.js';
 import { createOptDash, createSimDash, simPct, traceFrac, verifyCreep, VERIFY_SCALE, verifyText, histAfterRestore, symNote } from './opt-dash.js';
 import { geomQuery, geomLimit, geomClash } from './geom-client.js';
@@ -76,7 +76,8 @@ import { pacer } from '../../engine/mech3d/yield.js';
 import { scaleMoveMesh, isIdentityXform } from '../../engine/mech3d/xform.js';
 import { defaultChecks, setLumOn } from '../../engine/mech3d/defs.js';
 import { validAdjust } from '../../engine/mech3d/led-adjust.js';
-import { beamSpec, syncFlux, setLedBright, setLedUnit, ledOfHit, ledClashItems, dropStaleAdjust, setLedAdjust, pcbNodeOfHit } from './led-select.js';
+import { beamSpec, syncFlux, setLedBright, setLedUnit, ledOfHit, ledClashItems, dropStaleAdjust, setLedAdjust, pcbNodeOfHit, ledMark } from './led-select.js';
+import { obsSelected } from './obs-pick.js';
 import { keepStepSource } from '../step-sources.js';
 import { viewBarHtml, oppositeView, baseView, rightInset } from './view-bar.js';
 import { isFitKey } from './cam-nav.js';
@@ -2194,7 +2195,7 @@ function onViewContext({ obs = false, part, face, led, x, y }) {
 function onPick(s) {
   const st = A.store, M = st.mspec, S = st.session, nMech = getMech3d().parts.length, pick = S.pick;
   const say = (t) => st.update('session', (_, x) => { x.status = t; });
-  if (!pick && s?.obs) { st.update('session', (_, x) => { const again = x.node === 'obs'; x.node = again ? 'parts' : 'obs'; x.sel = null; x.multi = []; x.ledSel = null; }); return; }   // 관측면 클릭 = 관측면 선택 · 다시 클릭 = 해제
+  if (!pick && s?.obs) { st.update('session', (_, x) => { const again = sameFacePick(x, s); x.node = again ? 'parts' : 'obs'; x.obsHit = `${s.part}.${s.face}`; x.sel = null; x.multi = []; x.ledSel = null; }); return; }   // 관측면 클릭 = 관측면 선택 · 같은 면 다시 클릭 = 해제
   if (!pick && s) {   // LED 몸체·빛 원뿔 클릭 = LED 선택(spec §4a)
     const n = ledOfHit(s, nMech, M.light.kind === 'step' ? L.stepLayout(M, S.line) : null);
     if (n != null) { st.update('session', (_, x) => { x.ledSel = n; x.node = 'leds'; x.sel = null; }); return; }
@@ -2202,7 +2203,7 @@ function onPick(s) {
   if (s && s.part == null && pick !== 'led' && pick !== 'ledx') s = null;   // 선택 모드 빈 곳 클릭(광선만) — LED 모드에서만 씀
   if ((pick === 'led' || pick === 'ledx') && s && M.light.step?.virtual) { say('배치를 편집한 상태 — [STEP 원래대로] 뒤에 지정하세요'); return; }   // 클릭 번호 = 가상 부품
   if ((pick === 'led' || pick === 'ledx') && s && s.part != null && s.part < nMech) { say('LED STEP 부품(PCB·LED)을 클릭하세요 — 기구 부품은 이 모드에서 선택되지 않음'); return; }
-  if (pick === 'obs' && s && s.part < nMech) {   // 고른 면 다시 클릭 = 해제 · 새 면 클릭 = 이 면만 · Shift(Ctrl)+클릭 = 더하기(2026-11-06)
+  if (pick === 'obs' && s && s.part < nMech) {   // 클릭 = 이 면만 · 고른 면 다시 클릭 = 해제 · Shift(Ctrl)+클릭 = 더하기/빼기
     st.update('observe', (m) => { m.observe.faces = obsFacesAfterClick(m.observe.faces, { part: s.part, face: s.face }, !!s.add); });
     return;
   }
@@ -2251,7 +2252,7 @@ function onPick(s) {
   }
   if (!pick && pcbNodeOfHit(s, nMech, M.light.kind === 'step' ? L.stepLayout(M, S.line) : null)) { st.update('session', (_, x) => { x.node = 'pcbs'; x.sel = null; x.multi = []; x.ledSel = null; }); return; }   // LED STEP 안 PCB = PCB 메뉴
   st.update('session', (_, x) => {
-    const again = s && s.part < nMech && !(x.multi?.length > 1) && x.node === `part:${s.part}`;   // 고른 부품 다시 클릭 = 해제(2026-11-06)
+    const again = s && s.part < nMech && sameFacePick(x, s);   // 같은 면 다시 클릭 = 해제 · 같은 부품의 다른 면 = 그 면 선택(2026-12-24)
     x.sel = again ? null : s && s.part < nMech ? s : null; x.multi = []; x.ledSel = null;
     if (x.sel) x.node = `part:${x.sel.part}`; else if (again) x.node = 'parts';
   });   // LED STEP 부품은 소재 편집 대상이 아님
@@ -2945,6 +2946,10 @@ function renderView() {
   const over = { obsFaces: M.observe.faces, line3d: null, cones, coneSel: pv ? null : S.ledSel, obsArrow: liftArrow(obsArrow(M, S.line, cur), S.line, scr ? M.observe : null), screen: scr };
   const ok = overlayKey(over);   // 내용이 같으면 다시 그리지 않음 — 부품 클릭마다 원뿔·화살표·관측면 테두리를 새로 만들던 것(15 ms+, 2026-12-22 사용자: 선택 지연)
   if (A.overKey !== ok || A.overView !== v) { A.overKey = ok; A.overView = v; v.setOverlay(over); }
+  v.setObsSelected?.(obsSelected(S));
+  // LED 선택 표시 — 내용이 바뀔 때만 다시 만듦
+  const lm = pv || (S.ledSel == null && S.node !== 'light' && S.node !== 'leds') ? null : ledMark(S, ledRows(LS).map((r) => ({ ...r, part: LS.list[r.n]?.part ?? null, e: LS.list[r.n]?.e ?? null }))), mk = lm ? JSON.stringify([lm.text, lm.items.map((r) => [r.n, r.part, r.e?.pos, r.e?.axis])]) : '';
+  if (A.ledMarkKey !== mk || A.ledMarkView !== v || (lm && A.ledMarkMesh !== A.meshShown)) { A.ledMarkKey = mk; A.ledMarkView = v; A.ledMarkMesh = A.meshShown; v.setLedMark?.(lm && { ...lm, items: lm.items.map((r) => ({ part: r.part != null && lp?.[r.part] ? cur.parts.length + r.part : null, pos: r.e?.pos, axis: r.e?.axis })) }); }
   // 선택 모드: LED 발광면/제외 → LED STEP 부품만 클릭되고 기구물은 투시, 관측면·PCB 면 → 기구 부품만 클릭
   const nM = cur.parts.length, led = S.pick === 'led' || S.pick === 'ledx', mech = S.pick === 'obs' || S.pick === 'pcb' || S.pick === 'mled';
   const pmk = `${led ? 'led' : mech ? 'mech' : ''}|${nM}|${S.pick === 'obs'}`;   // 바뀔 때만 — 부를 때마다 모든 부품 색을 다시 칠함(큰 도면 60 ms, 2026-12-22)

@@ -856,11 +856,28 @@ done();
   const { readFileSync } = await import('node:fs'), src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8'), wk = src('../src/engine/mech3d/mech3d-worker.js');
   ok(/postMessage\(\{ key:/.test(wk) && !/postMessage\(\{ stage:/.test(wk), '작업자 진행 알림 = key');
   for (const f of ['../src/main.js', '../src/ui/m3/app.js']) { const t = src(f); ok(/new URL\('[^']*mech3d-worker\.js'/.test(t) && /if \(m\.data\.key\)/.test(t), `${f} 가 진행 알림을 먼저 거름`); } }
+{ // 관측면을 고르면 3D 에서 바로 보임(2026-12-24 사용자): 테두리 = 부품 선택과 같은 주황·굵게, 이름표 = '관측면 선택됨'
+  const { obsSelected: s, obsLook: L } = await import('../src/ui/m3/obs-pick.js'), a = L(false), b = L(true);
+  ok(s({ node: 'obs' }) && s({ node: 'part:1', pick: 'obs' }) && !s({ node: 'part:1' }) && !s({ node: 'leds', pick: 'led' }), '관측면 노드 선택·면 고르는 중 = 선택 표시');
+  ok(a.color !== b.color && b.inner >= 2 * a.inner && b.outer > b.inner && a.label === '관측면' && b.label === '관측면 선택됨', '선택 = 다른 색·두 배 굵기·이름표'); }
+{ // LED 선택 표시(2026-12-24 사용자: 관측면처럼) — 한 개 = 'LED 3 선택됨'(목록과 같은 번호), 광원·LED 묶음 = 전부
+  const { ledMark: m } = await import('../src/ui/m3/led-select.js'), e = (x) => ({ pos: [x, 0, 0], axis: [0, 0, 1] });
+  const R = [{ n: 2, rank: 1, part: 5, e: e(0) }, { n: 0, rank: 2, part: 6, e: e(1) }, { n: 1, rank: 3, part: 7, e: null, excluded: true }], ids = (q) => q?.items.map((x) => x.n).join();
+  const one = m({ node: 'leds', ledSel: 0 }, R), all = m({ node: 'leds' }, R);
+  ok(one.text === 'LED 2 선택됨' && ids(one) === '0' && one.at.pos[0] === 1 && one.one, '한 개 = 목록 번호·그 LED 만');
+  ok(all.text === 'LED 3개 선택됨' && ids(all) === '2,0,1' && !all.one && all.at && ids(m({ node: 'light' }, R)) === '2,0,1', '광원·LED 묶음 = 모두');
+  ok(!m({ node: 'obs' }, R) && !m({ node: 'part:0' }, R) && !m({ node: 'leds', hideLeds: true }, R) && !m({ node: 'light', pick: 'obs' }, R) && !m({ node: 'leds' }, []), '다른 것을 고름·숨김·LED 없음 = 표시 없음');
+  ok(ids(m({ node: 'leds', hiddenLeds: [2] }, R)) === '0,1' && !m({ node: 'leds', ledSel: 2, hiddenLeds: [2] }, R), '숨긴 LED 는 뺌'); }
 { // 관측면 클릭(2026-11-06): 고른 면 다시 클릭 = 해제 · 새 면 = 그 면만 · Shift = 더하기/빼기
   const { obsFacesAfterClick: c } = await import('../src/ui/m3/feature-tree.js'), A = { part: 1, face: 5 }, B = { part: 0, face: 1 }, k = (F) => F.map((f) => `${f.part}.${f.face}`).join();
   ok(k(c([], A, false)) === '1.5' && k(c([A], B, false)) === '0.1', '새 면 = 그 면만');
-  ok(k(c([A], A, false)) === '' && k(c([A, B], A, false)) === '0.1', '고른 면 다시 클릭 = 그 면만 해제(여러 개여도)');
+  ok(k(c([A], A, false)) === '' && k(c([A, B], A, false)) === '1.5', '하나만 고른 면 다시 클릭 = 해제 · 여러 개 중 하나를 그냥 클릭 = 그 면만 남김');
   ok(k(c([A], B, true)) === '1.5,0.1' && k(c([A, B], B, true)) === '1.5', 'Shift = 더하기/빼기');
+  { const { sameFacePick: s } = await import('../src/ui/m3/feature-tree.js'), S = (part, face, o = {}) => ({ node: `part:${part}`, sel: { part, face }, multi: [], ...o });   // 2026-12-24 사용자: 같은 부품의 다른 면을 누르면 취소되지 않고 바로 그 면
+    ok(!s(S(1, 5), { part: 1, face: 6 }) && !s(S(1, 5), { part: 2, face: 5 }), '같은 부품의 다른 면·다른 부품 = 한 번에 선택');
+    ok(s(S(1, 5), { part: 1, face: 5 }) && !s(S(1, null), { part: 1, face: 5 }) && !s(S(1, 5, { multi: ['part:1', 'part:2'] }), { part: 1, face: 5 }) && !s({ node: 'obs', sel: null }, { part: 1, face: 5 }), '똑같은 면을 다시 눌렀을 때만 해제(목록에서 고른 부품·여러 개 선택 = 그 면 선택)');
+    const O = (f) => ({ node: 'obs', sel: null, obsHit: f });
+    ok(s(O('1.5'), { obs: true, part: 1, face: 5 }) && !s(O('1.5'), { obs: true, part: 1, face: 6 }) && !s({ ...O('1.5'), node: 'parts' }, { obs: true, part: 1, face: 5 }), '관측면도 같은 면을 다시 눌렀을 때만 해제'); }
   const F0 = [A]; c(F0, B, true); ok(F0.length === 1, '원래 목록은 그대로(새 목록)'); }
 { const { seedFits } = await import('../src/ui/m3/autodesign-panel.js');
   const G0 = { ns: 4, nw: 2 }, sd = (n) => ({ batches: [{ acc: new Float64Array(n) }] });

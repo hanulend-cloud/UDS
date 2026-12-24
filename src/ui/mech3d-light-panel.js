@@ -358,8 +358,8 @@ export function renderObserveProps(el, m, ui, h) {
   // 기본 탭(2026-10-30 정리, 2026-11-03 목표 통합): ① 어디를 보나(면 지정·상태) ② 목표와 지금 결과(한 표) · 밝기 목표
   const basic = `<div class="m3-card"><div class="m3-sub"><i class="m3-fl">2</i> 관측면 지정 <span class="mut" title="빛이 고르게 보여야 하는 면">ⓘ</span></div>
       <div class="obs-state" aria-live="polite">${state}</div>
-      <div class="m3-row obs-actions">${pickBtn(ui, 'obs', ui.pick === 'obs' ? '선택 완료 (Esc)' : nF ? '선택한 면 변경' : '3D에서 면 선택', '3D에서 면을 클릭하면 추가되고, 다시 클릭하면 제외됩니다.')}${nF ? '<button data-lp-clear>선택 해제</button>' : ''}</div>
-      ${ui.pick === 'obs' ? '<div class="obs-hint">면을 클릭해 추가하고 다시 클릭해 뺍니다.</div>' : !nF ? '<div class="obs-hint">빛이 고르게 보여야 하는 면을 선택하세요.</div>' : ''}
+      <div class="m3-row obs-actions">${pickBtn(ui, 'obs', ui.pick === 'obs' ? '선택 완료 (Esc)' : nF ? '선택한 면 변경' : '3D에서 면 선택', '3D에서 클릭한 면만 선택됩니다. Shift+클릭 = 여러 면 더하기·빼기, 같은 면 다시 클릭 = 해제')}${nF ? '<button data-lp-clear>선택 해제</button>' : ''}</div>
+      ${ui.pick === 'obs' ? '<div class="obs-hint">클릭한 면만 선택 · 여러 면은 Shift+클릭</div>' : !nF ? '<div class="obs-hint">빛이 고르게 보여야 하는 면을 선택하세요.</div>' : ''}
       ${ui.lineErr ? '<button data-lp-reline>라인 다시 인식</button>' : ''}
       ${ui.lineErr ? `<div class="m3-row warn">${esc(ui.lineErr)}</div>` : ''}</div>
     <div class="m3-card m3-goal"><div class="m3-sub"><i class="m3-fl">3</i> 목표 설정</div>

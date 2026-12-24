@@ -95,11 +95,16 @@ export const ungroup = (groups = [], id) => groups.filter((g) => g.id !== id);
 // 고른 부품을 모든 그룹에서 뺌(빈 그룹은 지움)
 export const removeFromGroups = (groups = [], parts) => { const set = new Set(parts); return groups.map((g) => ({ ...g, parts: g.parts.filter((i) => !set.has(i)) })).filter((g) => g.parts.length); };
 // Shift+클릭 범위 선택(순수) — order = 화면에 보이는 부품 노드 순서, from(기준) ~ to 사이 전부
-// 관측면 클릭 → 새 면 목록(순수, 2026-11-06): 고른 면을 다시 클릭 = 그 면 해제 · 새 면 = 그 면만 · add(Shift·Ctrl) = 더하기/빼기
+// 관측면 클릭 → 새 면 목록(순수): 클릭 = 그 면만(2026-12-24, 여러 개 중 하나여도) · 하나만 고른 면을 다시 클릭 = 해제 · add(Shift·Ctrl) = 더하기/빼기
 export function obsFacesAfterClick(faces, f, add) {
   const k = faces.findIndex((x) => x.part === f.part && x.face === f.face);
-  if (k >= 0) return faces.filter((_, i) => i !== k);
+  if (k >= 0 && (add || faces.length === 1)) return faces.filter((_, i) => i !== k);
   return add ? [...faces, { part: f.part, face: f.face }] : [{ part: f.part, face: f.face }];
+}
+// 방금 고른 바로 그 면을 다시 눌렀나(순수, 2026-12-24) — 이때만 해제. 같은 부품의 다른 면은 바로 그 면 선택. x = 화면 상태, s = 클릭 { part, face, obs? }
+export function sameFacePick(x, s) {
+  if (s.obs) return x.node === 'obs' && x.obsHit === `${s.part}.${s.face}`;
+  return !(x.multi?.length > 1) && x.node === `part:${s.part}` && x.sel?.part === s.part && x.sel.face === s.face;
 }
 export function rangeSelect(order, from, to) {
   const i = order.indexOf(from), j = order.indexOf(to);
