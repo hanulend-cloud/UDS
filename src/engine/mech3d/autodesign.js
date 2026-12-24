@@ -7,8 +7,9 @@ import { milkyAxis } from './reweight.js';
 import { pickMilky, margin } from './milky-search.js';
 import { searchLeds, LED_GAIN } from './basis.js';
 import { solveLayoutAsync, layoutText } from './layout-solver.js';
+import { searchCavity } from './ring-cavity.js';
 import { pacer } from './yield.js';
-import { gridCandidates } from './shape-opt.js';
+import { gridCandidates, curveAt } from './shape-opt.js';
 import { gradeOf, heightCandidates } from './housing-led.js';
 
 export const MILKY_STEP = 0.025, MILKY_ITERS = 8;
@@ -36,7 +37,7 @@ export const totalLeds = (x) => (x?.count ?? 0) * rowsOf(x);
 const sameFinish = (f, g) => (!f && !g) || (!!f && !!g && f.part === g.part && f.kind === g.kind && (f.R ?? null) === (g.R ?? null));
 export const sameDesign = (a, b) => ['count', 'pitch', 'milky'].every((k) => (a?.[k] ?? null) === (b?.[k] ?? null)) && !!a?.stepVirt === !!b?.stepVirt && JSON.stringify(a?.shape ?? null) === JSON.stringify(b?.shape ?? null)
   && rowsOf(a) === rowsOf(b) && Math.abs(gapOf(a) - gapOf(b)) < 1e-6 && JSON.stringify(a?.positions ?? null) === JSON.stringify(b?.positions ?? null)
-  && Math.abs((a?.dz ?? 0) - (b?.dz ?? 0)) < 1e-6 && sameFinish(a?.finish ?? null, b?.finish ?? null);
+  && Math.abs((a?.dz ?? 0) - (b?.dz ?? 0)) < 1e-6 && sameFinish(a?.finish ?? null, b?.finish ?? null) && JSON.stringify(a?.cavity ?? null) === JSON.stringify(b?.cavity ?? null);
 
 // 단계적 압축: schedule = [[남길 수(첫 단계는 전체), 광자 수, 후보당 시간 제한 ms?]…]. 각 단계 결과 점수로 다음 단계 후보를 줄임
 export const SHAPE_SCHEDULE = [[27, 6e4, 2500], [6, 2e5, 4000], [2, 6e5, 6000]];
@@ -640,7 +641,7 @@ export function ringPlan({ line, mounts, gapOptions, half, thick, minWall, maxCo
   // 단면은 양쪽 대칭으로 유지하고 안팎의 비대칭은 LED 배치로 보완한다.
   function feedback(row) {
     const G=row.grid, map=row.stats?.map, k=row.cand?.kW;
-    if (!G || map?.length!==G.valid.length || k?.length!==9) return null;
+    if (!G || map?.length!==G.valid.length || ![9,17].includes(k?.length)) return null;
     const flux=Array(9).fill(0), area=Array(9).fill(0), side=[0,0], weight=[0,0];
     for (let i=0;i<map.length;i++) {
       if (!G.valid[i] || !(G.area[i]>0) || !Number.isFinite(map[i])) continue;
@@ -653,12 +654,54 @@ export function ringPlan({ line, mounts, gapOptions, half, thick, minWall, maxCo
     const err=flux.map((f,i)=>area[i]>0 ? f/area[i]/mean-1 : 0);
     const delta=err.map((v,i)=>Math.max(-.18,Math.min(.18,((err[i-1]??v)+2*v+(err[i+1]??v))/4))*thick);
     // 산란과 굴절의 영향은 반대일 수 있어 두 방향 모두 실제 추적으로 비교한다.
-    const profiles=[1,-1].map(sign=>shape(k.map((v,i)=>Math.min(1.06*rise,Math.max(-cut,v+sign*delta[i])))));
+    const profiles=k.length===17 ? [] : [1,-1].map(sign=>shape(k.map((v,i)=>Math.min(1.06*rise,Math.max(-cut,v+sign*delta[i])))));
     const imbalance=(side[1]/weight[1]-side[0]/weight[0])/mean;
     const transfer=Math.sign(imbalance || 1)*Math.min(2,Math.max(1,Math.round(Math.abs(imbalance)*10)));
-    return {profiles, imbalance, transfer};
+    return {profiles, imbalance, transfer, err};
   }
-  return { layouts, thick, base, stagger, split, feedback, rounded, offsets, shapes: [
+  // 최종 확산도에서 리브 각 부위의 두께를 바꿔 실제 광량 응답을 잰다.
+  // 길이 방향으로 일정한 단면만 사용한다. 양의 높이는 LED 쪽으로 돌출한다.
+  function probes(k) {
+    const step=Math.min(.4,thick*.16);
+    const modes=[
+      [-1,-1,-.6,0,0,0,0,0,0], [0,.3,1,.3,0,0,0,0,0],
+      [0,0,0,1,0,0,0,0,0], [0,0,0,0,-1,0,0,0,0],
+      [0,0,0,0,0,1,0,0,0], [0,0,0,0,0,0,1,.3,0],
+      [0,0,0,0,0,0,0,.7,1]
+    ];
+    return modes.map(m=>shape(k.map((v,j)=>Math.max(-cut,Math.min(1.06*rise,v+m[j]*step)))));
+  }
+  function edgeRamps(k) {
+    // 바깥 4분의 1만 절반 간격으로 세분한다. 단순 테이퍼와 원주 방향 리브만 쓴다.
+    const h=Math.min(.8,thick*.32);
+    const base=Array.from({length:17},(_,i)=>curveAt(k,i/16));
+    const floor=-(thick-minWall)*.91;
+    return [[0,0,.35,1,1.6],[0,0,0,.4,1.8],[.15,.6,1,.45,-.2],
+            [0,0,0,-.12,-.25],[0,.2,.8,1.5,.15],[0,.3,.75,.35,1.4]]
+      .map(r=>shape(base.map((v,i)=>i<12?v:Math.min(1.06*rise,Math.max(floor,v+h*r[i-12])))));
+  }
+  function fit(k, error, samples) {
+    // 좌표별 최소제곱으로 목표 단면을 예측한다. 근사 모델은 후보 생성에만 쓴다.
+    const modes=samples.map(({cand,err})=>({
+      delta:k.map((v,i)=>cand.kW[i]-v), response:error.map((v,i)=>err[i]-v), x:0
+    }));
+    const residual=error.slice();
+    for (let pass=0;pass<12;pass++) for (const m of modes) {
+      let dot=0, norm=0;
+      for(let j=0;j<9;j++) {
+        dot+=residual[j]*m.response[j];
+        norm+=m.response[j]**2;
+      }
+      const x=Math.max(-1.5,Math.min(1.5,(norm*m.x-dot)/(norm+.0025)));
+      for(let j=0;j<9;j++) residual[j]+=(x-m.x)*m.response[j];
+      m.x=x;
+    }
+    return [.65,1,1.35].map(scale=>shape(k.map((v,j)=>{
+      const move=modes.reduce((s,m)=>s+m.x*m.delta[j],0);
+      return Math.max(-cut,Math.min(1.06*rise,v+scale*move));
+    })));
+  }
+  return { layouts, thick, base, stagger, split, feedback, probes, fit, edgeRamps, rounded, offsets, shapes: [
     rounded(g),
     shape([0,0,0,0.4*rise,1.06*rise,0.32*rise,-cut,-cut,-0.84*cut]),
     // 연속 단면만 사용. 중심부 두께, 리브 어깨와 테두리 살두께를 독립적으로 조절한다.
@@ -685,9 +728,58 @@ export async function runAutoDesign(cfg, io) {
   // 지금 Milky 가 상한(5)보다 높으면 '현재' 열은 그 값 그대로(비교용 — 계산마다 시간 한도), 최적화는 상한으로 낮춰서 — 결과에 표시(milkyLowered).
   // Milky 를 체크하지 않아도 같음(2026-11-12 사용자: Milky 5 초과는 투과율이 50% 넘게 떨어져 현실적으로 적용 어려움 — 11-09 의 '체크 해제 = 그대로 고정' 을 되돌림)
   const lowered = cfg.current?.milky > sCap ? { from: cfg.current.milky, to: sCap, rough: !cfg.currentVerified } : null;
-  let currentVerified = cfg.currentVerified ?? await (lowered ? io.verify(d, { maxMs: FAR_MS, rough: true }) : qv(d));
+  const useCavity = cfg.cavity && cfg.screenGrid && stages.leds && stages.shape && stages.milky && !cfg.fixedCount && !obs.targetLum;
+  // 링은 비교안도 화면 격자에서 시작해 추정 광선을 최종 검증에 재사용한다.
+  let currentVerified = useCavity
+    ? (cfg.currentScreen ?? await io.verify(cfg.current, { estimate:true, screen:true }))
+    : cfg.currentVerified ?? await (lowered ? io.verify(d, { maxMs: FAR_MS, rough: true }) : qv(d));
   if (stop()) return { cancelled: true };
   if (lowered) d = { ...d, milky: sCap };
+  // 판정 노이즈까지 이어서 계산(sharpNoise: 목표 바로 아래 0.5% · 겨우 통과 = 판정 오차 ±1.0%p 까지 3분 한도, 2026-11-17) — 그 뒤 목표 바로 아래로 내려오면 0.5% 까지 한 번 더
+  const fmtNoise = (x) => `${(x * 100).toFixed(1)}%`, fmtSe = (x) => `±${(x * 100).toFixed(1)}%p`;
+  const seNow = (s) => Math.max(s.seLen ?? 0, s.seWid ?? 0);
+  const sharpTo = async (r, run, extra) => {
+    let passDone = false;
+    for (let k = 0; k < 2 && !stop(); k++) {
+      const pass = !nearTarget(r.stats, obs), t = sharpNoise(r.stats, obs);
+      if (t == null || !(r.stats.relNoise > t * 1.1) || (pass && passDone)) break;
+      io.progress?.('verify', 0.5, pass ? `겨우 통과 — 판정 오차 ${fmtSe(PASS_SE)} 까지 다시 계산(최대 3분)` : `목표 근처 — 노이즈 ${fmtNoise(t)} 까지 다시 계산(최대 5분)`);
+      // 더 정밀하게 다시 재다 실패하면(Worker 응답 없음 등) 최적화 전체를 버리지 않고 앞 값으로 판정 + 이유(2026-11-17 — 30분 결과가 사라졌음). 중지는 그대로 멈춤
+      try { r = await run({ noise: t, from: r, ...extra, maxMs: pass ? PASS_MS : JUDGE_MS }); } catch (e) { if (stop() || /중지/.test(e?.message ?? '')) throw e; return { ...r, sharpErr: `노이즈 ${fmtNoise(t)} 재계산 실패(${e?.message ?? e}) — 노이즈 ${fmtNoise(r.stats.relNoise)} 값으로 판정` }; }
+      if (pass) {
+        passDone = true;
+        if (r.stats.relNoise > t * 1.1 && sharpNoise(r.stats, obs) != null && !nearTarget(r.stats, obs)) return { ...r, sharpErr: `3분 안에 판정 오차 ${fmtSe(PASS_SE)} 에 못 닿음 — 오차 ${fmtSe(seNow(r.stats))} 값으로 판정(목표 근처)` };
+      } else if (r.stats.relNoise > t * 1.1) return { ...r, sharpErr: `5분 안에 노이즈 ${fmtNoise(t)} 에 못 닿음 — 노이즈 ${fmtNoise(r.stats.relNoise)} 값으로 판정` };
+    }
+    return r;
+  };
+  // 최종 판정 = 화면 화질 격자(2026-11-03) — 최적화 격자(저화질)에서 통과해도 화면에서 미달로 나오지 않게, 화면과 같은 규칙(목표 노이즈, 목표 근처면 0.5%)으로 잼
+  const judge = async (e, v) => {
+    if (!cfg.screenGrid) return sharpen(e, v);
+    if (v.sharp || stop()) return v;
+    io.progress?.('verify', 0.5, '최종 화질로 판정(몇 분 걸림)');
+    // 목표에서 먼 안(LED 많은 현재안은 효율이 낮아 1% 까지 10 분도 모자람)은 판정이 안 바뀌니 시간 한도까지만
+    const tn = obs.targetNoise ?? 0.01, far = quickMargin(v.stats, obs) < -FAR_MARGIN;
+    let r = await io.verify(e, { noise: tn, from: v, screen: true, ...(far ? { maxMs: FAR_MS } : {}) });
+    // 광자 수를 짧은 추정으로 정했으면 목표 노이즈에 못 닿을 수 있음 — 같은 계산에 이어서 목표까지(판정 규칙 그대로, 2026-11-12)
+    if (!far && r.stats.relNoise > tn * 1.1 && !stop()) r = await io.verify(e, { noise: tn, from: r, screen: true });
+    r = await sharpTo(r, (o) => io.verify(e, o), { screen: true });
+    return { ...r, sharp: true };
+  };
+  if(useCavity){
+    const cavityJudge=async e=>{
+      const initial=await io.verify(e,{estimate:true});
+      return judge(e,initial);
+    };
+    const found=await searchCavity({...cfg,milkyMax:sCap},{...io,cavityJudge},currentVerified,stop);
+    if(found?.cancelled || stop())return {cancelled:true};
+    if(found){
+      found.current=cfg.currentScreen ?? await judge(cfg.current,currentVerified);
+      if(stop())return {cancelled:true};
+      if(found.feasible || quickMargin(found.verified.stats,obs)>quickMargin(found.current.stats,obs)+SCORE_EPS)return found;
+      return {...found,unchanged:true,best:cfg.current,verified:found.current,feasible:false,reason:'기존 설계보다 개선된 링 구조 없음'};
+    }
+  }
   const hasFin = 'finish' in d, fin0 = d.finish;   // ④ 전에 되돌릴 현재 케이스 면
   if (cfg.partial) d = { ...cfg.partial };
   // 중지 때 돌려줄 안 = 끝난 항목까지 반영(2026-11-12 평가 9). 기준 Milky·기준 케이스 면은 위치 계산용이라 그 항목이 끝나기 전에는 지금 값으로
@@ -987,37 +1079,7 @@ export async function runAutoDesign(cfg, io) {
     const r = await sharpTo(v, (o) => io.verify(e, o), {});
     return r === v ? v : { ...r, sharp: true };   // 더 잴 것 없으면 받은 값 그대로
   };
-  // 판정 노이즈까지 이어서 계산(sharpNoise: 목표 바로 아래 0.5% · 겨우 통과 = 판정 오차 ±1.0%p 까지 3분 한도, 2026-11-17) — 그 뒤 목표 바로 아래로 내려오면 0.5% 까지 한 번 더
-  const fmtNoise = (x) => `${(x * 100).toFixed(1)}%`, fmtSe = (x) => `±${(x * 100).toFixed(1)}%p`;
-  const seNow = (s) => Math.max(s.seLen ?? 0, s.seWid ?? 0);
-  const sharpTo = async (r, run, extra) => {
-    let passDone = false;
-    for (let k = 0; k < 2 && !stop(); k++) {
-      const pass = !nearTarget(r.stats, obs), t = sharpNoise(r.stats, obs);
-      if (t == null || !(r.stats.relNoise > t * 1.1) || (pass && passDone)) break;
-      io.progress?.('verify', 0.5, pass ? `겨우 통과 — 판정 오차 ${fmtSe(PASS_SE)} 까지 다시 계산(최대 3분)` : `목표 근처 — 노이즈 ${fmtNoise(t)} 까지 다시 계산(최대 5분)`);
-      // 더 정밀하게 다시 재다 실패하면(Worker 응답 없음 등) 최적화 전체를 버리지 않고 앞 값으로 판정 + 이유(2026-11-17 — 30분 결과가 사라졌음). 중지는 그대로 멈춤
-      try { r = await run({ noise: t, from: r, ...extra, maxMs: pass ? PASS_MS : JUDGE_MS }); } catch (e) { if (stop() || /중지/.test(e?.message ?? '')) throw e; return { ...r, sharpErr: `노이즈 ${fmtNoise(t)} 재계산 실패(${e?.message ?? e}) — 노이즈 ${fmtNoise(r.stats.relNoise)} 값으로 판정` }; }
-      if (pass) {
-        passDone = true;
-        if (r.stats.relNoise > t * 1.1 && sharpNoise(r.stats, obs) != null && !nearTarget(r.stats, obs)) return { ...r, sharpErr: `3분 안에 판정 오차 ${fmtSe(PASS_SE)} 에 못 닿음 — 오차 ${fmtSe(seNow(r.stats))} 값으로 판정(목표 근처)` };
-      } else if (r.stats.relNoise > t * 1.1) return { ...r, sharpErr: `5분 안에 노이즈 ${fmtNoise(t)} 에 못 닿음 — 노이즈 ${fmtNoise(r.stats.relNoise)} 값으로 판정` };
-    }
-    return r;
-  };
-  // 최종 판정 = 화면 화질 격자(2026-11-03) — 최적화 격자(저화질)에서 통과해도 화면에서 미달로 나오지 않게, 화면과 같은 규칙(목표 노이즈, 목표 근처면 0.5%)으로 잼
-  const judge = async (e, v) => {
-    if (!cfg.screenGrid) return sharpen(e, v);
-    if (v.sharp || stop()) return v;
-    io.progress?.('verify', 0.5, '최종 화질로 판정(몇 분 걸림)');
-    // 목표에서 먼 안(LED 많은 현재안은 효율이 낮아 1% 까지 10 분도 모자람)은 판정이 안 바뀌니 시간 한도까지만
-    const tn = obs.targetNoise ?? 0.01, far = quickMargin(v.stats, obs) < -FAR_MARGIN;
-    let r = await io.verify(e, { noise: tn, from: v, screen: true, ...(far ? { maxMs: FAR_MS } : {}) });
-    // 광자 수를 짧은 추정으로 정했으면 목표 노이즈에 못 닿을 수 있음 — 같은 계산에 이어서 목표까지(판정 규칙 그대로, 2026-11-12)
-    if (!far && r.stats.relNoise > tn * 1.1 && !stop()) r = await io.verify(e, { noise: tn, from: r, screen: true });
-    r = await sharpTo(r, (o) => io.verify(e, o), { screen: true });
-    return { ...r, sharp: true };
-  };
+
   const pairs = ring?.offsets && d.rowCounts?.length === 2 && d.rowCounts[0] === d.rowCounts[1]
     ? ring.offsets(d.count, ring.shapes[0]) : [];
   if (ring) cfg = { ...cfg, shapeCands: [{dt:0, h:0, R:4}, ...ring.shapes], schedule: [[ring.shapes.length + 1, 48000, 0]], priorityShape:null };
@@ -1471,6 +1533,62 @@ export async function runAutoDesign(cfg, io) {
   // 같은 열 수·형상에서 적은 수량부터 재검증. 이분 탐색은 전체 조합의 최소값을 보장하지 않는다.
   const passes = v => !!v?.screen && !v.sharpErr && !v.stats.quick && judgeStats(v.stats,obs).all === 'ok'
     && (!(obs.targetWid > 0) || Number.isFinite(v.stats.Uwid)) && quickMargin(v.stats,obs) >= 0;
+  // 폭 미달이면 최종 Milky에서 단면 응답을 다시 측정한다. 선별값은 통과 판정에 사용하지 않는다.
+  if (ring?.fit && cfg.screenGrid && stages.shape && !cfg.fixedShape && !obs.targetLum &&
+      d.shape?.kW?.length===9 && verified.screen && !passes(verified) && verified.stats.Uwid <= obs.targetWid + .03 &&
+      Number.isFinite(verified.stats.Uwid) && !stop()) {
+    const base = {cand:d.shape,stats:verified.stats,grid:io.screenGrid};
+    const measured = ring.feedback(base);
+    if (measured) {
+      const ref = d, k = d.shape.kW, samples = [], keys = new Set([k.join()]);
+      const evaluate = async (cands,label) => {
+        const fresh=cands.filter(c=>{
+          const id=c.kW.join();
+          if (keys.has(id)) return false;
+          keys.add(id); return true;
+        });
+        if (!fresh.length || stop()) return;
+        const rows=await io.evalShapes(ref,fresh,192000,0,true,label);
+        for(const r of rows) {
+          if(!r.ok || !Number.isFinite(r.stats.Uwid) || !Number.isFinite(r.stats.Ulen)) continue;
+          const f=ring.feedback(r);
+          if(!f) continue;
+          const spread=Math.max(...f.err)-Math.min(...f.err);
+          const predicted=(1+Math.min(...f.err))/(1+Math.max(...f.err));
+          const width=.55*r.stats.Uwid+.45*predicted;
+          const score=Math.min(width-obs.targetWid,smoothU(r.stats)-obs.targetLen)-.15*spread;
+          samples.push({cand:r.cand,err:f.err,score});
+        }
+      };
+      await evaluate(ring.probes(k),'폭 미달 · 단면별 광량 변화 측정');
+      if (stop()) return halt();
+      if(samples.length) await evaluate(ring.fit(k,measured.err,samples),'폭 미달 · 보정 단면 비교');
+      if (stop()) return halt();
+      const edgeLow=measured.err[8]<-.06 && measured.err[8]===Math.min(...measured.err);
+      if(edgeLow) await evaluate(ring.edgeRamps(k),'가장자리 부족 · 경사 단면 비교');
+      if(stop()) return halt();
+      samples.sort((a,b)=>b.score-a.score);
+      const shortlist=samples.slice(0,2);
+      const edge=samples.find(s=>s.cand.kW.length===17);
+      if(edge && !shortlist.includes(edge)) shortlist[1]=edge;
+      steps.push({stage:'ringFit',count:samples.length,error:measured.err,edgeLow});
+      for(const row of shortlist) {
+        if(passes(verified)) break;
+        const candidate={...ref,shape:{...ref.shape,...row.cand}};
+        io.progress?.('verify',.82,'목표 재탐색 · 보정 단면 고화질 검증');
+        const first=await io.verify(candidate,{estimate:true});
+        if(stop()) return halt();
+        const v=await judge(candidate,first);
+        if(stop()) return halt();
+        const ok=passes(v);
+        steps.push({stage:'ringFitCheck',kW:row.cand.kW,ok,len:v.stats.Ulen,wid:v.stats.Uwid});
+        if(ok || (!v.stats.empty && Number.isFinite(v.stats.Uwid) &&
+           quickMargin(v.stats,obs)>quickMargin(verified.stats,obs)+SCORE_EPS)) {
+          d=candidate; verified=v;
+        }
+      }
+    }
+  }
   const reduceRing = ring && (ring.canResize || d.rowCounts?.[0] === d.rowCounts?.[1]) && d.rowCounts?.length === 2;
   if (cfg.minimizeLeds && !cfg.fixedCount && !obs.targetLum && passes(verified) && (reduceRing || ledMore)) {
     const stride = reduceRing ? 2 : ledRows;
@@ -1566,7 +1684,7 @@ export async function runAutoDesign(cfg, io) {
     return { feasible: quickMargin(currentVerified.stats, obs) >= 0, best: { ...cfg.current }, steps, reason: `현재안보다 나은 설계를 찾지 못함 — 현재안 유지${reason ? ` (${reason})` : ''}`, verified: currentVerified, current: currentVerified, unchanged: true, cancelled: false, hint, peek, milkyLowered: lowered, shapeNote, twoRow: twoRowFor(cfg.current, currentVerified) };
   }
   // 판정·문구는 정밀 재계산 값 기준(후보 평가값은 광자가 적어 노이즈가 큼)
-  const vs = verified.stats, ok = quickMargin(vs, obs) >= 0;
+  const vs = verified.stats, ok = cfg.screenGrid ? passes(verified) : quickMargin(vs, obs) >= 0;
   if (ok) { feasible = true; reason = ''; }
   else {   // 단계가 통과로 끝났어도 정밀 재계산 미달이면 불가
     feasible = false;

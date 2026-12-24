@@ -623,7 +623,7 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   }
 }
 { // 화면 격자 통과 = 통과, 먼 값은 목표 노이즈(1%)까지만 · 점진 결과가 있으면 현재안은 다시 재지 않음
-  const calls = [], cs = { stats: { ...st(0.7, 0.9), relNoise: 0.01 }, eff: 0.5, sharp: true }, io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d, o = {}) => { calls.push(o); return { stats: { ...st(o.screen ? 0.818 : 0.82, 0.9), relNoise: o.noise ?? 0.01 }, eff: 0.5, photons: 1e7 }; }, progress() {}, cancelled: () => false };
+  const calls = [], cs = { stats: { ...st(0.7, 0.9), relNoise: 0.01 }, eff: 0.5, sharp: true }, io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d, o = {}) => { calls.push(o); return { screen:!!o.screen, stats: { ...st(o.screen ? 0.818 : 0.82, 0.9), relNoise: o.noise ?? 0.01 }, eff: 0.5, photons: 1e7 }; }, progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs: { ...obs, targetNoise: 0.01 }, current: { milky: 3, count: 5, pitch: 0, shape: null }, milkyMax: 5, screenGrid: true, currentScreen: cs }, io);
   const sc = calls.filter((o) => o.screen);
   ok(r.feasible && r.verified.stats.Ulen === 0.818 && sc.length === 1 && sc[0].noise === 0.01 && r.current === cs, `통과 ${r.verified.stats.Ulen} · 화면 격자 ${sc.length}회 · 현재안 재사용`); }
@@ -631,17 +631,19 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   const G = { ns: 100, nw: 1, ds: 1, cell: 1, w0: -0.5, L: 100, closed: false, winS: 10, area: new Float64Array(100).fill(1), valid: new Uint8Array(100).fill(1) }, line = { length: 100, closed: false };
   const cand = candidateGrid(line, { sStep: 2 }), maps = cand.map(({ s }) => Float32Array.from({ length: 100 }, (_, i) => Math.exp(-((i + 0.5 - s) ** 2) / 200))), B = { cand, maps, emitted: 1, gaps: [], sMargin: 0 };
   const run = async (hi) => { const seen = []; const r = await runAutoDesign({ stages: { leds: true }, obs: { targetLen: 0.8, targetWid: 0.5 }, current: { milky: 1, count: 3, pitch: 0, rows: 1 }, G, line, nMax: 30, rowsOptions: [1], ladderMs: 1e9, screenGrid: true },
-    { progress() {}, cancelled: () => false, basis: async () => B, verify: async (d, o = {}) => { if (o.screen) seen.push(d.count); return { stats: { Ulen: o.screen ? hi(d.count) : d.count === 3 ? 0.4 : 0.85, Uwid: 0.9, empty: false, relNoise: o.noise ?? 0.01 }, eff: 0.2, photons: 1e7 }; } }); return { r, seen }; };
+    { progress() {}, cancelled: () => false, basis: async () => B, verify: async (d, o = {}) => { if (o.screen) seen.push(d.count); return { screen:!!o.screen, stats: { Ulen: o.screen ? hi(d.count) : d.count === 3 ? 0.4 : 0.85, Uwid: 0.9, empty: false, relNoise: o.noise ?? 0.01 }, eff: 0.2, photons: 1e7 }; } }); return { r, seen }; };
   const a = await run(() => 0.79), first = a.seen[0];
   ok(!a.r.feasible && a.r.verified.stats.Ulen === 0.79, `끝까지 미달 → 화면 격자 값으로 미달 (${a.seen.join()})`);
   const b = await run((n) => (n === 3 ? 0.4 : n > first ? 0.81 : 0.79));
-  ok(b.r.feasible && b.r.best.count > first && b.r.verified.stats.Ulen === 0.81, `저화질 통과 ${first}개가 화면 격자 미달 → ${b.r.best.count}개 (${b.seen.join()})`);
+  ok(!b.r.feasible && b.r.best.count > first && b.r.verified.stats.Ulen === 0.81, '오차 범위 안의 81%는 통과로 확정하지 않음');
+  const clear = await run(n=>n===3 ? .4 : n>first ? .84 : .79);
+  ok(clear.r.feasible && clear.r.best.count>first && clear.r.verified.stats.Ulen===.84, '추가 LED로 고화질 오차 범위 밖에서 통과');
 }
 { // 2026-12-20 사용자(스크린바 고화질): 빠른 검토는 통과했는데 화면 격자에서 3%p 넘게 미달 — 전에는 늘려 보지 않고 그 안으로 끝났음(44개 71% 추천, 50개는 재지도 않고 '50개까지 늘려도 미달')
   const G = { ns: 100, nw: 1, ds: 1, cell: 1, w0: -0.5, L: 100, closed: false, winS: 10, area: new Float64Array(100).fill(1), valid: new Uint8Array(100).fill(1) }, line = { length: 100, closed: false };
   const cand = candidateGrid(line, { sStep: 2 }), maps = cand.map(({ s }) => Float32Array.from({ length: 100 }, (_, i) => Math.exp(-((i + 0.5 - s) ** 2) / 20))), B = { cand, maps, emitted: 1, gaps: [], sMargin: 0 };
   const run = async (hi, quick = (n) => (n >= 10 ? 0.85 : 0.5), wid = () => 0.9) => { const seen = []; const r = await runAutoDesign({ stages: { leds: true }, obs: { targetLen: 0.8, targetWid: 0.5 }, current: { milky: 1, count: 3, pitch: 0, rows: 1 }, G, line, nMax: 30, rowsOptions: [1], ladderMs: 1e9, screenGrid: true },
-    { progress() {}, cancelled: () => false, basis: async () => B, verify: async (d, o = {}) => { if (o.screen && d.count !== 3 && seen.at(-1) !== d.count) seen.push(d.count); return { stats: { Ulen: o.screen ? hi(d.count) : quick(d.count), Uwid: wid(d.count, !!o.screen), empty: false, relNoise: o.noise ?? 0.01 }, eff: 0.2, photons: 1e7 }; } }); return { r, seen }; };
+    { progress() {}, cancelled: () => false, basis: async () => B, verify: async (d, o = {}) => { if (o.screen && d.count !== 3 && seen.at(-1) !== d.count) seen.push(d.count); return { screen:!!o.screen, stats: { Ulen: o.screen ? hi(d.count) : quick(d.count), Uwid: wid(d.count, !!o.screen), empty: false, relNoise: o.noise ?? 0.01 }, eff: 0.2, photons: 1e7 }; } }); return { r, seen }; };
   const a = await run((n) => (n >= 12 ? 0.82 : 0.71));
   ok(a.seen[0] === 10 && a.r.feasible && a.r.best.count === 12 && a.seen.length <= 3, `화면 격자 9%p 미달 → 늘려서 통과: ${a.r.best.count}개 (${a.seen.join()})`);
   const b = await run((n) => (n >= 11 ? 0.82 : 0.71));
@@ -661,7 +663,7 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
   ok(low.length === 1 && low[0].estimate === true && scr.length === 2 && scr[1].from?.screen && scr[1].noise === 0.01 && r.verified.stats.relNoise === 0.01,
     `저화질 = 짧은 추정 ${low.map((c) => c.estimate)} · 화면 격자 ${scr.length}회(못 닿으면 이어서) · 노이즈 ${r.verified.stats.relNoise}`); }
 { // 화면 격자 판정: 목표에서 먼 안은 시간 한도까지만(현재안 40개가 10 분 걸렸음) · 가까운 안은 한도 없음
-  const calls = [], io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d, o = {}) => { if (o.screen) calls.push([d.milky, o.maxMs]); return { stats: { ...st(d.milky === 3 ? 0.45 : 0.818, 0.9), relNoise: o.noise ?? 0.03 }, eff: 0.5, photons: 1e7 }; }, progress() {}, cancelled: () => false };
+  const calls = [], io = { milkyRows: async (d, ms) => rowsOf(ms), verify: async (d, o = {}) => { if (o.screen) calls.push([d.milky, o.maxMs]); return { screen:!!o.screen, stats: { ...st(d.milky === 3 ? 0.45 : 0.818, 0.9), relNoise: o.noise ?? 0.03 }, eff: 0.5, photons: 1e7 }; }, progress() {}, cancelled: () => false };
   const r = await runAutoDesign({ stages: { milky: true }, obs, current: { milky: 3, count: 5, pitch: 0, shape: null }, milkyMax: 5, screenGrid: true }, io);
   ok(calls.length === 2 && calls.find((c) => c[0] === 3)?.[1] === 60000 && calls.find((c) => c[0] !== 3)?.[1] === undefined && r.feasible, `먼 현재안만 60 초 한도 (${JSON.stringify(calls)})`); }
 { // 형상 후보 표에서 고른 후보(fixedShape) — 지금보다 나빠도 판정 결과로 보여 주고, '변경 없음'도 명시 형상으로 남김(적용된 형상을 되돌릴 수 있게)
@@ -926,6 +928,7 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
     const map=Array.from({length:17},(_,i)=>i<8?1:2);
     const row={grid,stats:{map},cand:ring.shapes[0]};
     const feedback=ring.feedback(row);
+    ok(ring.feedback({...row,cand:ring.edgeRamps(row.cand.kW)[0]})?.err.length===9,'세분한 경사 단면도 같은 폭 구간으로 평가');
     ok(feedback.transfer>0 && feedback.profiles[0].kW[0] > feedback.profiles[1].kW[0] &&
       !ring.feedback({...row,stats:{map:Array(17).fill(0)}}), '폭 광량 피드백으로 어두운 외측에 LED 추가 및 양방향 두께 보정');
     const result=await runAutoDesign({
@@ -987,6 +990,33 @@ ok(halvingTotal(27) === 35 && halvingTotal(4) === 10 && halvingTotal(1) === 3, '
     ok(result.best.milky>=8.5 && result.best.milky<=9 && tried.size===3 && !result.feasible,
       '폭 미달 링의 첫 증량이 나빠져도 상한 안에서 한 번 더 검증하고 미달 상태 유지');
   }
+  {
+    const grid={nw:17,cell:line.width/16,w0:-line.width*8.5/16,valid:Array(17).fill(1),area:Array(17).fill(1)};
+    const map=Array.from({length:17},(_,i)=>i===8 ? .6 : 1);
+    const base=ring.shapes[0];
+    let retries=0;
+    const result=await runAutoDesign({
+      ring:{...ring,layouts:[stagger],shapes:[base],offsets:null},obs:{...obs,targetWid:.8},
+      stages:{leds:true,milky:true,shape:true},shapePart:2,screenGrid:true,
+      current:{count:72,rows:1,milky:3},currentVerified:{stats:st(.56,.12),eff:.27,sharp:true},
+      stepMode:true,curve:false,preferMargin:true
+    },{
+      screenGrid:grid,clash:async()=>0,ringProbe:async()=>({ok:true,stats:st(.86,.61)}),
+      milkyRows:async()=>[{trusted:true,margin:.01,milky:10}],
+      evalShapes:async(d,cs,N,ms,screen,retry)=>cs.map(cand=>{
+        if(retry) retries++;
+        const changed=cand.kW?.[0]<0;
+        return {grid,cand,ok:true,eff:.3,stats:{...st(.9,!cand.kW?.length ? .5 : changed ? .92 : .71),
+          map:changed?map.map(()=>1):map}};
+      }),
+      verify:async(d,o)=>({stats:{...st(.93,d.shape?.kW[0]<0 ? .91 : .72),map,relNoise:.001},eff:.3,screen:o.screen})
+    });
+    ok(retries>=7 && result.feasible && result.verified.screen && result.best.shape.kW[0]<0 &&
+       result.steps.some(s=>s.stage==='ringFitCheck' && s.ok),'최종 폭 미달 시 단면 재탐색 후 고화질 통과안 채택');
+  }
+  const ramps=ring.edgeRamps(ring.shapes[0].kW);
+  ok(ramps.length===6 && ramps.every(c=>c.kW.length===17 && c.kW.every(Number.isFinite) &&
+    c.kW[8]===ring.shapes[0].kW[4]), '가장자리 경사 보완 시 LED 위의 리브 높이 유지');
   const joint = ring.offsets(36,ring.shapes[0]);
   ok(joint.length >= 2 && joint.every(p => p.layout.positions.length === 72 &&
     Math.abs(Math.abs(p.layout.positions[0].w-p.layout.positions[36].w)-2*p.layout.rowGap)<1e-8 &&
