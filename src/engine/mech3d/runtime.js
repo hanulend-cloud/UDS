@@ -1,4 +1,5 @@
 // 3D 기구 런타임 — spec 2026-10-14 §3. 메쉬·BVH 는 여기(메모리 + IndexedDB), 사용자 지정(소재·면 처리·접촉면)은 spec.mech3d(JSON 저장).
+import { ringMesh } from './ring-cavity.js';
 import { combineParts, bounds } from './mesh.js';
 import { buildBvh, refitBvh } from './bvh.js';
 import { findContacts } from './contacts.js';
@@ -48,7 +49,8 @@ export function applyPartMods(mods) {
   const xs = raw.parts.map((_, i) => {
     if (mods?.[i]?.removed) return { del: true };   // 삭제한 부품(2026-12-22) = 빈 메시(번호 유지 — 빛·간섭·선택에서 빠짐)
     const x = isIdentityXform(mods?.[i]?.xform) ? null : mods[i].xform, s = mods?.[i]?.shapeMod ?? null;
-    return x || s ? { x, s } : null;
+    const ring=mods?.[i]?.ringMod ?? null;
+    return x || s || ring ? { x, s, ring } : null;
   });
   const key = JSON.stringify(xs);
   if (key === xkey) return false;
@@ -59,8 +61,8 @@ export function applyPartMods(mods) {
     if (xs[i].del) return { ...p, positions: new Float32Array(0), triangles: new Uint32Array(0), faceIds: new Int32Array(0), volume: 0, bvh: null, removed: true };
     const k = JSON.stringify(xs[i]), c = pmemo[i];
     if (c && c.raw === p && c.key === k) return c.mesh;
-    let m = p;
-    if (xs[i].x) { const b = bounds(p.positions); m = scaleMoveMesh(p, xs[i].x, [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2]); }
+    let m = xs[i].ring ? ringMesh(p,xs[i].ring) : p;
+    if (xs[i].x) { const b = bounds(m.positions); m = scaleMoveMesh(m, xs[i].x, [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2]); }
     const s = xs[i].s;
     if (s) {
       const H = heightsFor(m, s.frame, s.cell ?? 0.5);

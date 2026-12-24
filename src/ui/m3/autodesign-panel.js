@@ -133,7 +133,7 @@ export function tileConfigHtml(k, { avail, sel, running, names = [], milkyPart =
     const okL = !!avail.leds?.ok;
     if (!okL) { const why = avail.leds?.why ?? ''; return { on: false, box: '<input type="checkbox" data-ad="position" disabled aria-label="① 위치/개수 사용">', opt: '', why, html: `<label class="od-sw off"><input type="checkbox" data-ad="position" disabled> 사용 안 함</label><div class="od-why mut">${esc(why)}</div>` }; }
     const on = !!sel.leds, why = '빛이 없는 쪽으로 LED 이동 → 모자라면 개수 추가(피치 줄임) · 폭이 모자라면 열 추가';
-    const opt = `<label class="od-opt" title="LED를 한 줄로만 배치합니다. 폭 균일도가 낮으면 이 제한을 해제하세요"><input type="checkbox" data-ad="oneRow"${sel.oneRow !== false ? ' checked' : ''}${dis}> 1열만(재료비 ↓)</label><label class="od-opt"><input type="checkbox" data-ad="keepCount"${sel.keepCount ? ' checked' : ''}${dis}> LED 개수 유지</label><label class="od-opt" title="해제하면 링·곡선에서 LED가 경로를 따라 회전합니다"><input type="checkbox" data-ad="lockRotation"${sel.lockRotation !== false ? ' checked' : ''}${dis}> 회전 고정</label><label class="od-opt" title="Z 고정 · 변경 최소는 LED 수량을 유지하고 균일도 우선은 통과 후 수량을 줄이지 않습니다">추천 기준 <select data-ad="priority" aria-label="추천 기준"${dis}><option value="0"${!sel.keepCount && !sel.uniformity ? ' selected' : ''}>LED 최소</option><option value="1"${sel.keepCount ? ' selected' : ''}>변경 최소</option><option value="2"${sel.uniformity ? ' selected' : ''}>균일도 우선</option></select></label>`;
+    const opt = `<label class="od-opt" title="LED를 한 줄로만 배치합니다. 폭 균일도가 낮으면 이 제한을 해제하세요"><input type="checkbox" data-ad="oneRow"${sel.oneRow !== false ? ' checked' : ''}${dis}> 1열만(재료비 ↓)</label><label class="od-opt"><input type="checkbox" data-ad="keepCount"${sel.keepCount ? ' checked' : ''}${dis}> LED 개수 유지</label><label class="od-opt" title="해제하면 링·곡선에서 LED가 경로를 따라 회전합니다"><input type="checkbox" data-ad="lockRotation"${sel.lockRotation !== false ? ' checked' : ''}${dis}> 회전 고정</label><label class="od-opt" title="변경 최소는 LED 수량을 유지하고 균일도 우선은 통과 후 수량을 줄이지 않습니다">추천 기준 <select data-ad="priority" aria-label="추천 기준"${dis}><option value="0"${!sel.keepCount && !sel.uniformity ? ' selected' : ''}>LED 최소</option><option value="1"${sel.keepCount ? ' selected' : ''}>변경 최소</option><option value="2"${sel.uniformity ? ' selected' : ''}>균일도 우선</option></select></label>${sel.ringAvailable ? `<label class="od-opt" title="LED 위치·개수, Milky, 형상을 모두 선택하면 링 바닥·PCB·반사벽을 함께 변경합니다. 반사율 95%는 설계 가정입니다."><input type="checkbox" data-ad="ringStructure"${sel.ringStructure ? ' checked' : ''}${dis}> 링 구조 변경 (거리·반사벽·PCB 폭·3열)</label>` : ''}`;
     return { on, box: `<input type="checkbox" data-ad="position"${on ? ' checked' : ''}${dis} aria-label="① 위치/개수 사용">`, opt, why, html: `<label class="od-sw"><input type="checkbox" data-ad="position"${on ? ' checked' : ''}${dis}> ${on ? '사용' : '사용 안 함'}</label><div class="od-why mut">${esc(why)}</div>` };
   }
   const a = avail[k];
@@ -169,13 +169,29 @@ export function scopePresets(avail = {}, sel = {}) {
   return out;
 }
 const scopeHtml = (avail, sel) => { const P = scopePresets(avail, sel); return P.length < 2 ? '' : `<div class="m3-ad-scope"><span class="mut" title="누르면 설계 인자의 체크가 맞춰짐 · 세부는 직접 체크">변경 범위</span>${P.map((p) => `<button type="button" data-ad="scope" data-v="${p.k}" aria-pressed="${p.on}" title="${esc(p.label)} 안에서 후보를 찾음">${p.label}</button>`).join('')}<span class="mut">${sel.endFed ? '끝 입광은 LED 기본 유지 · 목표 미달 시 형상 포함 범위 선택' : '고화질 검증 후 목표에 여유가 있으면 다음 단계 생략'}</span></div>`; };
+function cavityOptions(s) {
+  if(!s.ringAvailable || !s.ringStructure)return '';
+  const field=(k,label,def,min,max,step=.1)=>`<label class="od-opt">${label} <input type="number" data-ad="${k}" value="${Number.isFinite(s[k])?s[k]:def}" min="${min}" max="${max}" step="${step}" style="width:5em"></label>`;
+  return `<div class="rs-note">
+    <label class="od-opt"><input type="checkbox" data-ad="ringFast"${s.ringFast?' checked':''}> 빠른 목표 확인</label>
+    <span class="mut">첫 정밀 검증 통과안에서 종료 · 최소 수량 탐색 생략</span>
+    <details data-keep="ring-constraints"><summary>반사율 · 금형과 조립 조건</summary>
+      <div>반사율 (%) · 직접 입력하면 반사 사양을 고정합니다. 실측 대조 전에는 가정값입니다.</div>
+      ${field('wallR','벽 정반사',95,1,99)} ${field('edgeR','측면 정반사',95,1,99)} ${field('boardR','PCB 확산',90,1,99)}
+      <label class="od-opt"><input type="checkbox" data-ad="ringMeasured"${s.ringMeasured?' checked':''}> 세 값 모두 실측 자료와 대조함</label>
+      <div><label class="od-opt"><input type="checkbox" data-ad="ringTooling"${s.ringTooling!==false?' checked':''}> 금형·조립 조건 적용</label> <span class="mut">예비 기준 · 금형업체와 협의 후 조정</span></div>
+      ${field('ringWall','최소 살두께 mm',1,.8,3,.05)} ${field('ringDraft','최소 구배 °',1,.1,5)}
+      ${field('ringSeat','최소 안착 폭 mm',.3,.15,2,.05)} ${field('ringClearance','PCB 한쪽 여유 mm',.25,.05,2,.05)}
+    </details>
+  </div>`;
+}
 export function autoCardHtml({ avail, sel, running, canRevert = false, noLine = false, noLed = '', applied = null }) {
   const on = AD_ITEMS.filter(([, , ks]) => ks.some((k) => sel[k] && avail[k]?.ok)).map(([, l]) => l);
   if (running) return '';   // 실행 단추·진행은 창 오른쪽 위
   const why = noLine ? '관측 라인이 없음' : noLed;
   // '켠 항목 … → 위 ▶ 실행' 줄은 뺌(2026-11-24 사용자: 단순하게 — 켠 항목은 카드 체크로 보임). 아무것도 안 켰을 때 안내 · 이유 · 되돌리기만
   const msg = `${why ? `<span class="warn">${esc(why)}</span> ` : ''}${on.length ? '' : '<span class="mut">설계 인자에서 최적화할 항목을 체크하세요</span>'}`;
-  return `${scopeHtml(avail, sel)}${msg || canRevert ? `<div class="m3-ad-bar"><span class="m3-ad-on">${msg}</span>${canRevert ? '<span class="m3-ad-sp"></span><button type="button" data-ad="revert" title="마지막 적용 전 값으로">↶ 되돌리기</button>' : ''}</div>` : ''}${appliedHtml(applied)}`;
+  return `${scopeHtml(avail, sel)}${cavityOptions(sel)}${msg || canRevert ? `<div class="m3-ad-bar"><span class="m3-ad-on">${msg}</span>${canRevert ? '<span class="m3-ad-sp"></span><button type="button" data-ad="revert" title="마지막 적용 전 값으로">↶ 되돌리기</button>' : ''}</div>` : ''}${appliedHtml(applied)}`;
 }
 // 형상 문구 — 0 인 항 생략. e = 끝단 두께, c = 폭 가장자리 두께(+ 가장자리 두껍게 · − 얇게), h < 0 = 돌출
 const sg = (v) => `${v >= 0 ? '+' : '−'}${f2(Math.abs(v))}`, nz = (v) => Number.isFinite(v) && Math.abs(v) >= 5e-5;
@@ -539,7 +555,7 @@ export function brightText(cur = {}, best = {}) {
 function sectionBody(x, x0, hi) {
     const op = Number.isFinite(x.milky) ? Math.min(0.95, 0.15 + 0.08 * x.milky) : 0.15, k = rowsN(x), nd = Math.min(k, 6), cw = 10, gp = 4, w0 = x0 + 55 - (nd * cw + (nd - 1) * gp) / 2;
     const leds = Array.from({ length: nd }, (_, i) => `<rect class="rs-led" x="${(w0 + i * (cw + gp)).toFixed(1)}" y="56" width="${cw}" height="8" rx="1"/>`).join('');
-    const n = x.count ?? ledTotal(x), lb = x.rowCounts ? `외측 ${x.rowCounts[0]}개 · 내측 ${x.rowCounts[1]}개` : `${k}열 × ${Number.isFinite(n) ? n : '?'}${x.pitch > 0 && hi ? ` · 피치 ${(+x.pitch).toFixed(1)}` : ''}`;
+    const n = x.count ?? ledTotal(x), lb = x.cavity ? x.layoutText : x.rowCounts ? `외측 ${x.rowCounts[0]}개 · 내측 ${x.rowCounts[1]}개` : `${k}열 × ${Number.isFinite(n) ? n : '?'}${x.pitch > 0 && hi ? ` · 피치 ${(+x.pitch).toFixed(1)}` : ''}`;
     return `<rect class="rs-mk" x="${x0}" y="22" width="110" height="10" rx="2" opacity="${op.toFixed(2)}"/><rect class="rs-pcb" x="${x0}" y="64" width="110" height="5"/>${leds}
       <text class="rs-st${hi ? ' hi' : ''}" x="${x0 + 55}" y="48">${Number.isFinite(x.milky) ? `Milky ${fmtMilky(x.milky)}` : '확산판'}</text><text class="rs-st${hi ? ' hi' : ''}" x="${x0 + 55}" y="84">${esc(lb)}</text>`;
 }
@@ -623,7 +639,7 @@ function baHtml(r, applied = false, act = {}) {   // act = { before, after } 카
     const title = after ? '이후' : '이전';
     const status = after ? (applied ? '적용됨' : r.unchanged ? '현재안 유지' : '정밀 검증') : '최적화 시작 시점';
     const u = (v, k) => after ? val(v, tg[k], tg.judge?.[k]) : fmtJudge(v);
-    const shape = x.shape ? shapeText(x.shape) : '';
+    const shape = x.cavity ? 'PCB 폭 '+x.cavity.pcbWidth.toFixed(2)+' mm · 거리 '+x.cavity.gap.toFixed(2)+' mm' : x.shape ? shapeText(x.shape) : '';
     return `<section class="rs-side" data-side="${after ? 'after' : 'before'}" aria-label="${title} 설계">
       <div class="rs-side-title"><b>${title}</b> <span class="mut">${status}</span></div>
       ${mapThumbSvg(thumb) || '<div class="rs-map mut">저장된 분포 없음</div>'}
@@ -650,8 +666,8 @@ function layoutTable(r) {
   const xy = p => p ? p.map(v => v.toFixed(2)).join(' / ') : '–';
   const rows = Array.from({length:Math.max(a.length,b.length)}, (_,i) =>
     '<tr><td>'+(i+1)+'</td><td>'+xy(a[i])+'</td><td>'+xy(b[i])+'</td></tr>').join('');
-  const checks = r.countChecks?.length ? '<details data-keep="counts"><summary>LED 수량별 고화질 검증 · 같은 열 배치에서 비교</summary>' +
-    r.countChecks.map(t => '<div>' + t.count + '개' + (Number.isFinite(t.milky) ? ' · Milky ' + fmtMilky(t.milky) : '') + ' · 길이 ' + fmtJudge(t.len) + ' · 폭 ' + fmtJudge(t.wid) + (t.ok ? ' · 통과' : ' · 통과 미확인') + '</div>').join('') + '</details>' : '';
+  const checks = r.countChecks?.length ? '<details data-keep="counts"><summary>LED 수량별 고화질 검증</summary>' +
+    r.countChecks.map(t => '<div>' + t.count + '개' + (t.layout ? ' · '+esc(t.layout) : '') + (Number.isFinite(t.milky) ? ' · Milky ' + fmtMilky(t.milky) : '') + ' · 길이 ' + fmtJudge(t.len) + ' · 폭 ' + fmtJudge(t.wid) + (t.ok ? ' · 통과' : ' · '+esc(t.why || '통과 미확인')) + '</div>').join('') + '</details>' : '';
   return checks + '<details data-keep="coordinates"><summary>LED 중심 좌표 · '+a.length+' → '+b.length+'개 (mm)</summary>'+
     '<div class="mut">도면 기준 발광점입니다. 두 목록은 각 배치 순서이며 같은 부품 번호를 뜻하지 않습니다.</div>'+
     '<div style="max-height:180px;overflow:auto"><table style="width:100%;text-align:center;font-variant-numeric:tabular-nums"><thead><tr><th>순번</th><th>이전 X / Y</th><th>이후 X / Y</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
@@ -662,7 +678,10 @@ function summaryLine(r) {
   const lines = [r.edited ? '적용 후 설계 변경 · 균일도는 현재 계산, 치수와 간섭은 적용 당시 기준' : '', r.checkedQuality ? '현재 계산 · ' + ({high:'고화질',mid:'중화질',low:'저화질'}[r.checkedQuality] ?? r.checkedQuality) :
     r.fineGrid ? '고화질 검증 · 0.5 mm 이하' : '', wall ? `${wall.name} · 부품 전체 최소 잔여 두께 ${Number.isFinite(wall.mm) ? wall.mm.toFixed(2) + ' mm (추정)' : '미확인'}` : '',
     Number.isFinite(b.milky) ? 'Milky ' + fmtMilky(b.milky) : '',
-    r.stages?.leds ? `LED 자동 배치 ΔZ 0 mm · ${r.lockRotation ? '회전 고정' : '링·곡선은 경로 따라 회전'}` : ''];
+    b.cavity ? 'LED–확산판 '+b.cavity.gap.toFixed(2)+' mm · PCB 폭 '+b.cavity.pcbWidth.toFixed(2)+' mm · 벽 '+(b.cavity.kind==='specular'?'정반사':'백색 확산')+' '+ +(100*b.cavity.R).toFixed(1)+'%'+(b.cavity.edge?' · 측면 '+ +(100*(b.cavity.edgeR??b.cavity.R)).toFixed(1)+'%':'')+(b.cavity.white?' · PCB '+ +(100*(b.cavity.pcbR??.9)).toFixed(1)+'%':'')+' ('+(b.cavity.measured?'사용자 실측 대조':'가정값')+')' : '',
+    b.cavity?.fast?'빠른 목표 확인 · 최소 수량 미검증':'',
+    b.cavity?.tooling?'벽 최소 단면 '+b.cavity.minSection.toFixed(2)+' mm · 최소 구배 '+b.cavity.draft.toFixed(2)+'° · 안착 폭 '+b.cavity.seat.toFixed(2)+' mm · PCB 한쪽 여유 '+b.cavity.assembly.toFixed(2)+' mm · 벽 하단 확장 '+b.cavity.skirt.toFixed(2)+' mm'+(Number.isFinite(b.cavity.outerDiameter)?' · 외경 '+b.cavity.outerDiameter.toFixed(2)+' / 내경 '+b.cavity.innerDiameter.toFixed(2)+' mm':'')+' · 공차·이형 검토 필요':b.cavity?'금형·조립 추가 조건 해제':'',
+    r.stages?.leds ? `LED 자동 배치 ΔZ ${b.cavity ? b.cavity.dz.toFixed(2) : '0'} mm · ${r.lockRotation ? '회전 고정' : '링·곡선은 경로 따라 회전'}` : ''];
   return lines.length ? '<div class="rs-note">' + esc(lines.filter(Boolean).join(' · ')) + '</div>' : '';
 }
 function flowHtml(f, run = null, best = null) {
@@ -689,7 +708,8 @@ export function resultViewHtml(r, { applied = null, effects = null, hist = null,
   const alt = r.unchanged && r.alt ? `<div class="rs-note">찾은 후보 ${fmtJudge(r.alt.Ulen)}/${fmtJudge(r.alt.Uwid)} — 지금보다 뚜렷이 낫지 않음</div>` : '';
   const yes = viewOnly ? '' : applyBtn(r, 'LED 가 부품과 겹치거나 PCB 밖'), no = viewOnly ? '' : '<button type="button" data-ad="cancel" title="이 결과를 설계에 적용하지 않고 닫기 — 지난 후보 표에는 남음">적용 안 함</button>';
   const row = (x) => viewOnly ? `<div class="rs-btn"><span class="rs-note mut" title="[적용 안 함] 을 고른 결과 — 쓰려면 아래 지난 후보에서 골라 [적용]">적용 안 함 — 보기만</span><span class="m3-ad-sp"></span>${toSetBtn}</div>` : `<div class="rs-btn">${x}<span class="m3-ad-sp"></span><details class="rs-more" data-keep="rs-more"><summary title="3D 미리보기 전환 · 추가 최적화 · 설정 및 내보내기">더 보기</summary><div class="rs-more-in">${r.unchanged ? '' : `<button type="button" data-ad="pvSwap" title="설계를 적용하지 않고 한 화면에서 번갈아 봅니다">${r.pvBefore ? '3D에서 후보 보기' : '3D에서 원래 설계 보기'}</button>`}${altBtn(r)}${shapeDeepBtn(r)}${twoRowBtn(r)}${r.clash > 0 ? '' : `<button type="button" data-ad="continue" title="${r.unchanged ? '지금 설계 그대로' : '이 안을 적용한 뒤'}, 체크했지만 이번에 돌리지 않은 항목을 이어서 최적화">적용 후 남은 항목 최적화</button>`}${toSetBtn}${r.shape ? '<button type="button" data-ad="step">STEP 내보내기</button>' : ''}<button type="button" data-ad="view" title="프로파일 비교 · Milky 표 · 전체 비교표">프로파일·표</button></div></details></div>`;
-  return `<div class="rs"><div class="rs-vd ${v[0]}"><b>${r.unchanged ? '현재안' : '추천안'} · ${v[1]}${gp ? ` · ${gp}` : ''}${mg ? ` · 여유 ${mg}` : ''}</b>${gp || mg ? '' : ` <span class="mut">${v[2]}</span>`}${lim ? ` <span class="rs-lim" title="한계: ${esc(lim)}">· 한계: ${esc(lim.split(' — ')[0])}</span>` : ''}${vis4 ? `<span class="m3-ad-sp"></span><span class="rs-run" title="찾은 안을 노이즈 2%로 다시 계산해 판정 · 후보 = 이번에 시뮬레이션한 설계 수">${esc(runText(r.run))}</span>` : ''}</div>
+  return `<div class="rs"><div class="rs-vd ${v[0]}"><b>${r.unchanged ? '현재안' : v[0] === 'ok' ? '추천안' : '검토안'} · ${v[1]}${gp ? ` · ${gp}` : ''}${mg ? ` · 여유 ${mg}` : ''}</b>${gp || mg ? '' : ` <span class="mut">${v[2]}</span>`}${lim ? ` <span class="rs-lim" title="한계: ${esc(lim)}">· 한계: ${esc(lim.split(' — ')[0])}</span>` : ''}${vis4 ? `<span class="m3-ad-sp"></span><span class="rs-run" title="찾은 안을 노이즈 2%로 다시 계산해 판정 · 후보 = 이번에 시뮬레이션한 설계 수">${esc(runText(r.run))}</span>` : ''}</div>
+    ${r.retryCount && v[0]!=='ok' ? '<div class="rs-note warn">보정 단면 '+r.retryCount+'개를 더 비교했으나 목표 달성을 확인하지 못했습니다. '+(r.edgeLow?'폭 가장자리가 어둡습니다. LED 열을 더 바깥쪽에 놓을 수 있도록 지지면 확장을 검토하세요.':'LED와 확산판 사이 거리 또는 허용 두께를 검토하세요.')+'</div>' : ''}
     ${summaryLine(r)}${vis4 ? `${baHtml(r, false, { before: no, after: yes, rest: row('') })}${checksHtml(r)}` : ''}
     ${r.keptLayout ? '<div class="rs-note warn">LED 배치 후보가 간섭 검사를 통과하지 못해 기존 배치를 유지했습니다.</div>' : ''}${r.skipped?.length && v[0] === 'ok' ? `<div class="rs-note">목표 달성으로 ${r.skipped.map((k) => k === 'milky' ? 'Milky' : '형상').join('·')} 탐색 생략</div>` : ''}${warn}${alt}${twoRowAltText(r) ? `<div class="rs-note">${esc(twoRowAltText(r))}</div>` : ''}${notesLines(r)}
     ${vis4 ? '' : row(yes + no)}

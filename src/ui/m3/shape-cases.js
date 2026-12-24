@@ -27,7 +27,7 @@ export function sortCaseRows(rows, { key = 'dt', dir = 1 } = {}) {
 
 // 조건 지문 — 후보 값을 바꾸는 설정만. 대상 부품 형상·이름·보기·목표·화질은 제외(후보를 적용해도 표가 유효하도록)
 export function caseFp(M, part) {
-  const parts = (M.parts ?? []).map((p, i) => ({ m: p.material, f: p.finish, co: p.coating, ro: p.role, u: p.untrace, x: p.xform, s: i === part ? undefined : p.shapeMod }));
+  const parts = (M.parts ?? []).map((p, i) => ({ m: p.material, f: p.finish, co: p.coating, ro: p.role, u: p.untrace, x: p.xform, ring: p.ringMod, faces: p.faceFinish, s: i === part ? undefined : p.shapeMod }));
   const { quality, ...obs } = M.observe ?? {};
   for (const k of Object.keys(obs)) if (k.startsWith('target')) delete obs[k];
   const txt = JSON.stringify({ parts, light: M.light, obs });

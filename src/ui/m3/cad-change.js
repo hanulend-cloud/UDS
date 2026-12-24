@@ -40,6 +40,17 @@ export function cadChangeRows({ parts = [], size0 = [], led = null, ranks = new 
   }
   parts.forEach((p, i) => {
     const name = p?.name ?? `부품 ${i + 1}`, xf = p?.xform;
+    if (p?.ringMod) {
+      const m = p.ringMod;
+      const dims = (a,b) => a.toFixed(2)+' ~ '+b.toFixed(2);
+      for (const [label,old,now] of [
+        ['하단 반경',[m.lo,m.hi],m.low],['상단 반경',[m.lo,m.hi],m.high],['높이 Z',[m.b,m.t],m.z]
+      ]) {
+        if (old.some((v,j)=>Math.abs(now[j]-v)>=SAME))
+          rows.push({part:name,item:label+' (mm)',orig:dims(...old),cur:dims(...now),
+            delta:label==='높이 Z' ? '두께 '+(now[1]-now[0]).toFixed(2)+' mm' : '폭 '+(now[1]-now[0]).toFixed(2)+' mm'});
+      }
+    }
     const off = xf?.offset ?? [0, 0, 0];
     if (off.some((v) => Math.abs(v) >= SAME)) {
       const d = off.map((v, k) => (Math.abs(v) >= SAME ? `Δ${'xyz'[k]} ${sgn(v)}` : '')).filter(Boolean).join(' ') + ' mm';
