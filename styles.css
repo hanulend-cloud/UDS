@@ -1884,6 +1884,8 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 @media (min-width: 1260px) and (max-width: 1359px) {
   .m3-cmdrow .m3-arrow { display: none; }
   .m3-cmdrow .m3-step [data-tgt] { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
+  .m3-cmdrow > .m3-cmd > .m3-sec { display: none; }
+  .m3-cmdrow .m3-step [data-dflt] { display: none; }   /* '(기본값)' 숨김 — 숫자·툴팁은 그대로, '⑤ 기구 최적화 필요' 가 다 보이게 */   /* '진행 단계' 머리말 숨김 — 1280 폭에서 ⑤ 칸이 '현재 결과'를 덮었음(2026-12-24 기구 검토 5) */
 }
 @media (max-width: 1259px) { .m3-cmdrow > .m3-cmd { flex-basis: 100%; } }   /* 좁으면 결과 칸은 늘 둘째 줄 — 글 길이에 따라 올라갔다 내려갔다 하지 않게 */
 
@@ -1988,6 +1990,7 @@ main:has(#mech3d-wrap:not([hidden])) { padding: 4px; gap: 4px; }
 /* 저·중화질 폭·길이 안내(2026-12-16·17) — 균일도 칸·1D 제목 옆 짧은 표시, 설명은 툴팁 */
 .m3-wfine { display: inline-block; flex: none; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap; color: #3a2600; background: #ffd27a; text-shadow: none; cursor: help; }
 .m3-wfine[hidden] { display: none; }
+.m3-wfine.q { color: #1d2430; background: #e3e8ef; font-weight: 600; }   /* 계산 화질 표시(2026-12-24) — 경고보다 차분하게 */
 .m3-reshead .m3-sum-u > .m3-wfine { grid-column: 1 / -1; justify-self: end; }
 
 .m3-part-select { display:flex; gap:4px; align-items:center; flex-wrap:wrap; padding:2px 4px 5px 24px; font-size:12px; }
@@ -2254,6 +2257,9 @@ html:not([data-lum="on"]) .m3-kpi.m3-kpi-al .m3-sum .l::before { content: none; 
 @media (max-width: 1560px) {
   .m3-kpi .m3-wfine:not([hidden]) { font-size: 0; padding: 1px; }
   .m3-kpi .m3-wfine:not([hidden])::before { content: "⚠"; font-size: 12px; }
+  .m3-kpi .m3-wfine.q:not([hidden]) { font-size: 10px; padding: 0 3px; }   /* 계산 화질은 경고 아님 — 글자 그대로(2026-12-24) */
+  .m3-kpi .m3-wfine.q:not([hidden])::before { content: none; }
+  .m3-kpi [data-u="wid"] .m3-wfine.q { display: none; }   /* 좁으면 화질은 길이 칸 하나만(같은 계산) — ⑤ 칸 글자가 잘리지 않게 */
   .m3-cmdrow > .m3-cmd { min-width: 0; }
   .m3-cmdrow > .m3-cmd > .m3-step .m3-fs { min-width: 0; overflow:hidden; text-overflow:ellipsis; }
   .m3-cmdrow .m3-sec-res { padding-inline: 5px; }
@@ -2263,6 +2269,7 @@ html:not([data-lum="on"]) .m3-kpi.m3-kpi-al .m3-sum .l::before { content: none; 
   .m3-cmdrow > .m3-cmd > .m3-step { min-width: 0; }
   [data-flow="opt"][data-short]:not(:empty) { font-size:0; }
   [data-flow="opt"][data-short]:not(:empty)::before { content:attr(data-short);font-size:12px; }
+  .m3-cmdrow > .m3-cmd > .m3-step [data-flow="opt"][data-short] { flex: none; overflow: visible; }   /* 짧은 상태(필요·진행 %)는 줄이지 않음 — 1280 폭에서 '필'만 보였음(2026-12-24 기구 검토 5) */
   .om-ct > .om-candidate { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
 /* 평균값은 요청할 때만 표시한다. */
@@ -2272,3 +2279,4 @@ html:not([data-lum="on"]) .m3-kpi.m3-kpi-al .m3-sum .l::before { content: none; 
 .m3-avg-card .v { font-size: 22px; font-weight: 700; margin: 8px 0; }
 .m3-avg-info [data-r="relative"]:not(:empty), .m3-avg-info [data-r="avgFlux"] { margin-top: 10px; }
 .rs-bright summary { cursor: pointer; text-decoration: underline; }
+.om-pre { font-size: 10px; font-weight: 600; opacity: .75; cursor: help; }   /* ① 값이 Milky 전임을 표시(2026-12-24) */

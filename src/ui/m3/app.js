@@ -34,7 +34,7 @@ import { removeParts, restoreParts } from '../../engine/mech3d/part-remove.js';
 import { overlayKey, obsCentroid } from '../obs-geom.js';
 import { treeCtxItems as treeCtxItemsP, matchingParts, renderFeatureTree, toggleVisibility, viewKeep, togglePcb, makeGroup, ungroup, groupMembers, rangeSelect, obsFacesAfterClick, removeFromGroups, viewCtxItems, showCtxMenu, toggleLed, ledFoldDefault, untraceItem, hideAllParts, viewNavItems } from './feature-tree.js';
 import { mountSplitter, mountDockSplitter, mountFacSplitter, mountKpiAlign } from './splitter.js';
-import { createOptDash, createSimDash, simPct, traceFrac, histAfterRestore, symNote } from './opt-dash.js';
+import { createOptDash, createSimDash, simPct, traceFrac, verifyCreep, VERIFY_SCALE, verifyText, histAfterRestore, symNote } from './opt-dash.js';
 import { geomQuery, geomLimit, geomClash } from './geom-client.js';
 import { renderPropertyPanel } from './property-panel.js';
 import { optCtl, rerunAsk } from './run-ctl.js';
@@ -77,6 +77,7 @@ import { validAdjust } from '../../engine/mech3d/led-adjust.js';
 import { beamSpec, syncFlux, setLedBright, setLedUnit, ledOfHit, ledClashItems, dropStaleAdjust, setLedAdjust, pcbNodeOfHit } from './led-select.js';
 import { keepStepSource } from '../step-sources.js';
 import { viewBarHtml, oppositeView, baseView, rightInset } from './view-bar.js';
+import { isFitKey } from './cam-nav.js';
 import { nameIndices, mergeNames } from './path-names.js';   // 광경로 이름표 자리
 import { readTheme, nextTheme, applyPageTheme, THEME_KEY } from '../theme.js';
 import { openDiffusionModelDlg } from './diffusion-model-dlg.js';
@@ -219,7 +220,7 @@ globalThis.__m3 = () => A;   // 브라우저 점검용: __m3().prog.snapshot(), 
 
 function getView() {
   viewP ??= import('../mech3d-view.js').then(({ createMech3dView }) => {
-    const v = createMech3dView($('#mech3d-canvas'), { onPick: (s) => { if (A) onPick(s); }, onContext: (c) => { if (A) onViewContext(c); }, gizmo: $('#m3-axes'), rightInset: () => rightInset($('#mech3d-canvas')?.getBoundingClientRect(), $('#m3-views')?.getBoundingClientRect()), onInteract: (on) => { noteInteract(on); pool?.setInteractive?.(on); },
+    const v = createMech3dView($('#mech3d-canvas'), { onPick: (s) => { if (A) onPick(s); }, onContext: (c) => { if (A) onViewContext(c); }, gizmo: $('#m3-axes'), rightInset: () => rightInset($('#mech3d-canvas')?.getBoundingClientRect(), $('#m3-views')?.getBoundingClientRect()), onTurn: () => { if (A) syncDirBtns(); }, onRestored: () => { setStatus('3D 화면 복구됨 — 그대로 이어서 쓰면 됩니다'); if (A) renderView(); }, onInteract: (on) => { noteInteract(on); pool?.setInteractive?.(on); },
       onLost: () => { const n = getMech3d()?.combined?.partOf?.length ?? 0; reportError('3D 화면', `3D 화면 끊김 — 그래픽 메모리 부족으로 보임(삼각형 ${Math.round(n / 1e4)}만 개)`); setStatus(`3D 화면이 끊겨 도면이 안 보임 — 그래픽 메모리 부족으로 보임(삼각형 ${Math.round(n / 1e4)}만 개). 다른 프로그램·탭을 닫고 새로고침하세요`); } });
     const el = $('#m3-views');
     el.innerHTML = viewBarHtml();
@@ -404,7 +405,7 @@ function onKey(e) {
   }
   if (!A || e.target.closest?.('input, select, textarea')) return;
   if (e.key === 'Escape') A.store.update('session', (_, s) => { s.sel = null; s.ledSel = null; s.pick = null; s.focusCheck = null; });
-  else if (e.key === 'f' || e.key === 'F') A.view?.fitAll();   // 맞춤(보는 방향 그대로)
+  else if (isFitKey(e)) A.view?.fitAll();   // 맞춤(보는 방향 그대로)
 }
 
 // ---- 관측 라인 (main.js:266-282) — 관측면·방향이 바뀌면 Worker 0 에서 다시 인식 ----
@@ -937,7 +938,7 @@ function renderAuto() {
   const effects = (st.result ?? (st.undo ? st.applied : null))?.effects ?? null;   // 항목별 효과 — 실행이 끝날 때 결과에 붙임(적용 뒤에도 남음)
   renderAutoPanel(el, { mode, hasResult: hasRes && mode === 'set' && !st.running, now: factorNow(), effects, hist: st.hist, locked: st.locked, flash: st.flash, caseView: adCaseView(), avail, sel, running: st.running && { ...st.running, paused: !!st.paused }, result: withChecks(st.result ?? st.lastResult), viewOnly: !st.result && !!st.lastResult, resultOpen: !!st.resultOpen, names: partNames(M.parts), canRevert: !!st.undo, applied: st.undo ? withChecks(st.applied) : null, noLine: !A.store.session.line, noLed: A.store.session.line ? adBlock() : '', milkyPart: mp, housingMat: hm ? { name: hm.name, max: hm.max } : null, catalog: reflCat() }, {
     onSel: (k, v) => adSel(k, v),
-    onAction: (k, v) => ({ scope: () => { const p = scopePresets(avail, st.sel).find((x) => x.k === v); if (p) for (const [q, on] of Object.entries(p.sel)) adSel(q, on); }, caseSort: () => adCaseSort(v), casePick: () => adCasePick(v), caseRun: adCaseRun, applyBlocked: () => { st.flash = `LED ${st.result?.clash ?? ''}개가 부품과 겹치거나 PCB 밖에 놓여 적용할 수 없음 — 다른 후보(오른쪽 '지난 최적화 후보' 표)를 고르거나 [취소] 후 LED 배치·개수를 바꿔 다시 실행하세요`; renderAuto(); }, shapeDeep: adShapeDeep, continue: adContinue, applyMilky: () => adApplyMilky(+v), hpick: () => adPickHist(+v), chart: () => { st.showChart = !st.showChart; renderAuto(); }, toSet: () => { st.view = 'set'; renderAuto(); }, toResult: () => { st.view = 'result'; renderAuto(); }, close: () => monitor?.close(), apply: adApply, applyAlt: adApplyAlt, twoRow: adTwoRow, cancel: adCancel, revert: adRevert, step: adStep, view: () => { st.resultOpen = true; renderAuto(); }, hide: () => { st.resultOpen = false; renderAuto(); }, cmp3d: () => openCompare(), pvSwap: () => { const r = st.result; if (!r) return; r.pvBefore = !r.pvBefore; A.meshShown = null; renderView(); renderAuto(); } })[k]?.(),
+    onAction: (k, v) => ({ scope: () => { const p = scopePresets(avail, st.sel).find((x) => x.k === v); if (p) for (const [q, on] of Object.entries(p.sel)) adSel(q, on); }, caseSort: () => adCaseSort(v), casePick: () => adCasePick(v), caseRun: adCaseRun, applyBlocked: () => { st.flash = `LED ${st.result?.clash ?? ''}개가 부품과 겹치거나 PCB 밖에 놓여 적용할 수 없음 — 다른 후보(오른쪽 '지난 최적화 후보' 표)를 고르거나 [취소] 후 LED 배치·개수를 바꿔 다시 실행하세요`; renderAuto(); }, shapeDeep: adShapeDeep, continue: adContinue, applyMilky: () => adApplyMilky(+v), hpick: () => adPickHist(+v), chart: () => { st.showChart = !st.showChart; renderAuto(); }, toSet: () => { st.view = 'set'; renderAuto(); }, toResult: () => { st.view = 'result'; renderAuto(); }, close: () => monitor?.close(), apply: adApply, applyAlt: adApplyAlt, twoRow: adTwoRow, cancel: adCancel, revert: adRevert, step: adStep, view: () => { st.resultOpen = true; renderAuto(); }, hide: () => { st.resultOpen = false; renderAuto(); }, cmp3d: () => openCompare(), exLed: () => command('export-led'), exMech: () => command('export-mech'), exCad: () => command('cad-change'), pvSwap: () => { const r = st.result; if (!r) return; r.pvBefore = !r.pvBefore; A.meshShown = null; renderView(); renderAuto(); } })[k]?.(),
   });
 }
 // 접은 창에 보일 현재 결과 — 실행 중 = 진행률, 결과 있음 = 후보 값, 그 밖 = 지금 값(길이·폭 균일도)
@@ -1431,18 +1432,20 @@ async function adRun(opt = {}) {
   let shapeI = 0, shapeScr = 0, shapeTot = 1;
   const progress = (stage, frac, text, trace = null) => {   // 전체 진행률(단계 무게) + 남은 시간
     if (A !== a || R.stopped) return;
-    const f = Math.max(st.running?.frac ?? 0, overallFrac(stages, stage, frac)), eta = etaText(R.now() - t0, f);   // 몇 분 걸리는 최종 판정에도 남은 시간(2026-11-12 평가)
-    const tx = opt.added?.length ? `보완 ${opt.step ?? ''} (${opt.added.join(' + ')}) · ${text}` : text;
+    const f = Math.max(st.running?.frac ?? 0, overallFrac(stages, stage, frac)), eta = stage === 'verify' ? '' : etaText(R.now() - t0, f);   // 몇 분 걸리는 최종 판정에도 남은 시간(2026-11-12 평가) · 검증 단계는 재계산 횟수를 몰라 틀림(2026-12-24 검토 2: '남은 약 21초'가 4분 넘게) — 단계 문구의 '최대 N분'으로
+    const t1 = stage === 'verify' ? verifyText(text) : text;   // 판정 전 표현(2026-12-24 검토 3)
+    const tx = opt.added?.length ? `보완 ${opt.step ?? ''} (${opt.added.join(' + ')}) · ${t1}` : t1;
     A.optDash?.progress(stage, frac, tx, f, trace);
     st.running = { frac: f, text: eta ? `${tx} · ${eta}` : tx }; renderAuto();
   };
   // 현재안 계산·최종 판정은 한 번의 긴 계산 — 계산하는 동안에도 %가 오르게(광선 수·시간 한도 기준, 0.3 초마다)
   let lastP = null, lastTick = 0, verifyRun = 0;
-  const report = (stage, frac, text) => { lastP = { stage, frac, text }; progress(stage, frac, text); };
+  const vCreep = verifyCreep();
+  const report = (stage, frac, text) => { lastP = { stage, frac, text }; progress(stage, stage === 'verify' ? VERIFY_SCALE * frac : frac, text); };   // 검증 = 엔진 값 70%(뒤 재계산 자리, 2026-12-24 검토 2)
   const traceTick = (f, count, run) => {
     if (!lastP || (lastP.stage !== 'current' && lastP.stage !== 'verify') || R.now() - lastTick < 300) return;
     lastTick = R.now();
-    const v = traceFrac(lastP.stage, lastP.frac, f);
+    const v = lastP.stage === 'verify' ? vCreep(lastP.frac, f, run) : traceFrac(lastP.stage, lastP.frac, f);   // 검증 = 재계산마다 계속 오름(2026-12-24 검토 2)
     // 재검증마다 개별 추적률은 새로 시작한다. 전체와 단계 진행률은 기존 최대값을 유지한다.
     const detail = lastP.stage === 'verify' ? (/LED \d+개/.test(lastP.text) ? '' : ' · LED ' + count + '개') + ' · ' + run + '차 계산 ' + Math.min(99, Math.floor(f * 100)) + '%' : '';
     progress(lastP.stage, v, lastP.text + detail, run ? {run, f} : null);
@@ -2875,10 +2878,15 @@ function renderView() {
   if (v.lines?.() !== linesOn()) v.setLines(linesOn());
   if (v.obsShow?.() !== obsShowNow()) v.setObsShow(obsShowNow());
   syncViewBtns();
-  $('#m3-views').querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === baseView(S.view)));
-  { const f = $('#m3-views [data-flip]'); if (f) { const rev = baseView(S.view) !== S.view; f.disabled = !oppositeView(S.view); f.classList.toggle('on', rev); f.setAttribute('aria-pressed', String(rev)); } }
+  syncDirBtns();
   v.setSection(S.section);
   renderSectionCtl();
+}
+// 방향 단추 켜짐 = 그 시점 그대로일 때만(2026-12-24) — 끌어서 돌리면 꺼짐, 다시 누르면 그 시점으로
+function syncDirBtns() {
+  const S = A.store.session, on = !A.view?.turned?.(), box = $('#m3-views'); if (!box) return;
+  box.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', on && b.dataset.view === baseView(S.view)));
+  { const f = $('#m3-views [data-flip]'); if (f) { const rev = on && baseView(S.view) !== S.view; f.disabled = !oppositeView(S.view); f.classList.toggle('on', rev); f.setAttribute('aria-pressed', String(rev)); } }
 }
 function renderSectionCtl() {
   const el = $('#m3-section'), sec = A.store.session.section;

@@ -124,7 +124,7 @@ const ITEMS = [['milky', '① Milky 레벨'], ['leds', '② LED 개수·피치']
 // state = { avail, sel, running, names, milkyPart, housingMat } → { on, html }(html = 스위치 + 설정, 쓸 수 없으면 이유)
 // 화면의 기구 최적화 = 3 항목: ① Milky · ② 기구 위치(= 엔진 ② LED 배치 + ⑤ LED 높이) · ③ 기구 형상. 케이스 반사율(④)은 부품 속성에서 직접
 export const AD_ITEMS = [['position', '① 위치/개수', ['leds', 'height']], ['milky', '② 확산도(Milky)', ['milky']], ['shape', '③ 형상', ['shape']]];   // 계산 순서(2026-10-30)
-export const TILE_NOTE = { position: 'LED는 X·Y 방향으로 이동하고 Z 높이는 고정합니다. 링·곡선에서는 경로를 따라 방향이 돌고, 직선에서는 방향을 유지합니다. 필요하면 개수를 바꿉니다.', milky: 'Milky 10(빛 50% 가림)까지에서 균일도 최고점을 찾음(밝기는 줄어듦)', leds: 'LED 개수·피치·열을 바꿈', shape: '도광판 아랫면 형상(두께·끝단·가장자리)', housing: '케이스 반사율(소재 상한 안)', height: 'LED–커버 거리' };
+export const TILE_NOTE = { position: 'LED는 X·Y 방향으로 이동하고 Z 높이는 고정합니다. 링·곡선에서는 경로를 따라 방향이 돌고, 직선에서는 방향을 유지합니다. 필요하면 개수를 바꿉니다.', milky: 'Milky 10(빛 50% 가림)까지에서 균일도 최고점을 찾음(밝기는 줄어듦)', leds: 'LED 개수·피치·열을 바꿈', shape: '빛이 지나는 부품(확산판·도광판)의 입광면 형상 — 두께·끝단·가장자리', housing: '케이스 반사율(소재 상한 안)', height: 'LED–커버 거리' };
 export function tileConfigHtml(k, { avail, sel, running, names = [], milkyPart = null, housingMat = null, path = null }) {
   const pname = (i) => esc(names[i] ?? `부품 ${i + 1}`), dis = running ? ' disabled' : '';
   const pct = (i) => (path && (path.shares?.[i] ?? 0) > 0 ? ` · 빛 ${Math.round(path.shares[i] * 100)}%` : '');
@@ -621,11 +621,13 @@ function baHtml(r, applied = false, act = {}) {   // act = { before, after } 카
   const bt = brightText(c, b), [ta, tb] = sameScaleThumbs(c, b), same = ta !== c.thumb;
   const column = (x, thumb, after) => {
     const title = after ? '이후' : '이전';
-    const status = after ? (applied ? '적용됨' : r.unchanged ? '현재안 유지' : '정밀 검증') : '최적화 시작 시점';
+    // 계산 기준 표시(2026-12-24 기구 검토 1) — 이전 = 후보와 같은 빠른 계산 격자, 이후 = 고화질 정밀 검증. 숫자는 그대로
+    const status = after ? (applied ? '적용됨' : r.unchanged ? '현재안 유지' : r.fineGrid ? '정밀 검증 · 고화질' : '정밀 검증') : r.fineGrid ? '최적화 시작 시점 · 빠른 계산' : '최적화 시작 시점';
+    const stTip = !after && r.fineGrid ? ' title="후보 탐색과 같은 빠른 계산 격자 값(대략값) — 고화질에서 다시 계산하면 다르게 나올 수 있음 · 이후 값은 고화질 정밀 검증"' : '';
     const u = (v, k) => after ? val(v, tg[k], tg.judge?.[k]) : fmtJudge(v);
     const shape = x.shape ? shapeText(x.shape) : '';
     return `<section class="rs-side" data-side="${after ? 'after' : 'before'}" aria-label="${title} 설계">
-      <div class="rs-side-title"><b>${title}</b> <span class="mut">${status}</span></div>
+      <div class="rs-side-title"><b>${title}</b> <span class="mut"${stTip}>${status}</span></div>
       ${mapThumbSvg(thumb) || '<div class="rs-map mut">저장된 분포 없음</div>'}
       <div class="rs-bav"><span>길이 ${u(x.Ulen, 'len')}</span><span>폭 ${u(x.Uwid, 'wid')}</span><span class="lum-only">효율 ${pc(x.eff)}</span></div>
       ${r.section ? sectionDrawing(r.section, after, x) : `<div class="rs-section"><span class="mut">기구 단면 개념도</span>
@@ -644,8 +646,15 @@ function baHtml(r, applied = false, act = {}) {   // act = { before, after } 카
 }
 // 3D 화면을 위(이전)·아래(이후)로 나눠 바뀐 부위를 크게(2026-12-15 사용자)
 const cmpBtn = '<button type="button" data-ad="cmp3d" title="3D 화면을 위(이전)·아래(이후)로 나눠 바뀐 부위를 크게 비교">3D로 전후 비교</button>';
+// 적용한 뒤 도면 반영(순수, 2026-12-24 기구 검토 7) — 파일 › 내보내기와 같은 동작. LED 배치가 바뀌면 LED STEP, 형상이 바뀌면 기구 STEP, CAD 변경표는 늘
+export function exportRowHtml(r) {
+  if (!r) return '';
+  const c = r.cur ?? {}, b = r.best ?? {}, led = !!r.layoutDiff || ledTotal(c) !== ledTotal(b) || (c.rows ?? 1) !== (b.rows ?? 1), shape = !!b.shape && JSON.stringify(b.shape) !== JSON.stringify(c.shape ?? null);
+  return `<div class="rs-btn rs-export"><span class="mut" title="바뀐 설계를 CAD 도면에 옮기는 파일 — 파일 › 내보내기와 같음">도면 반영</span>${led ? '<button type="button" data-ad="exLed" title="바뀐 LED·PCB 배치를 도면 좌표 그대로 STEP 으로">LED STEP</button>' : ''}${shape ? '<button type="button" data-ad="exMech" title="바뀐 형상을 반영한 기구 STEP">기구 STEP</button>' : ''}<button type="button" data-ad="exCad" title="원래 도면 대비 바뀐 값(LED 좌표·Milky·소재 등) 표 · TXT">CAD 변경표</button></div>`;
+}
 function layoutTable(r) {
-  const a = r.layoutDiff?.before, b = r.layoutDiff?.after;
+  const byXY = (L) => [...L].sort((p, q) => p[0] - q[0] || p[1] - q[1]);   // 이전·이후 같은 정렬(X→Y 오름차순, 2026-12-24 기구 검토 7 — 이후만 거꾸로라 비교 어려웠음)
+  const a = r.layoutDiff?.before && byXY(r.layoutDiff.before), b = r.layoutDiff?.after && byXY(r.layoutDiff.after);
   if (!a || !b) return '';
   const xy = p => p ? p.map(v => v.toFixed(2)).join(' / ') : '–';
   const rows = Array.from({length:Math.max(a.length,b.length)}, (_,i) =>
@@ -679,7 +688,7 @@ export function resultViewHtml(r, { applied = null, effects = null, hist = null,
   if (!r) {   // 적용 뒤에도 판정·경고·다음 할 일 메모는 남김(2026-11-12 평가: 적용하면 메모가 사라짐)
     const va = verdictOf(applied), effDrop = effDropHtml(applied.cur, applied.best);
     const rv = '<button type="button" data-ad="revert" title="적용 전 값으로">↶ 되돌리기</button>', row = (x) => `<div class="rs-btn">${x}${toSetBtn}</div>`, ba = !!(applied.cur && applied.best);
-    return `<div class="rs"><div class="rs-vd ${applied.pending ? 'near' : va[0]}"><b>✓ 적용됨</b> <span class="mut">${esc(applied.at ?? '')} · 되돌리기 전까지 유지</span>${applied.pending ? '<b>재계산 대기 · 아래는 이전 값</b>' : va?.[0] ? ` <span class="rs-lim">· ${esc(va[1])}</span>` : ''}</div>${summaryLine(applied)}${ba ? baHtml(applied, true, { before: rv, rest: row('<span class="m3-ad-sp"></span>') }) + checksHtml(applied) : ''}${effDrop}${notesLines(applied)}
+    return `<div class="rs"><div class="rs-vd ${applied.pending ? 'near' : va[0]}"><b>✓ 적용됨</b> <span class="mut">${esc(applied.at ?? '')} · 되돌리기 전까지 유지</span>${applied.pending ? '<b>재계산 대기 · 아래는 이전 값</b>' : va?.[0] ? ` <span class="rs-lim">· ${esc(va[1])}</span>` : ''}</div>${summaryLine(applied)}${ba ? baHtml(applied, true, { before: rv, rest: row('<span class="m3-ad-sp"></span>') }) + checksHtml(applied) : ''}${effDrop}${notesLines(applied)}${exportRowHtml(applied)}
     ${ba ? '' : row(rv)}${histBox}</div>`;
   }
   const v = verdictOf(r), lim = limitText(r.reason), gp = v[0] === 'bad' ? gapLine(r) : '', mg = v[0] === 'ok' ? marginLine(r) : '', vis4 = !!(r.cur && r.best && Number.isFinite(r.best.Ulen));   // 시안 4 = 이전/이후 값이 있을 때

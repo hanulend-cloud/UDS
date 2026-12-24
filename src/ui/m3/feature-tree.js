@@ -5,6 +5,8 @@ import { PART_KINDS } from '../../engine/mech3d/materials.js';
 import { fmtMilky, edgeOf, judgeSize } from '../../engine/mech3d/tally.js';
 import { badgeStyle } from './part-look.js';
 import { isRemoved, removedParts } from '../../engine/mech3d/part-remove.js';
+// 상태 줄 부품 수(순수, 2026-12-24 기구 검토 8) — 왼쪽 목록과 같은 기준: LED 몸체·삭제한 부품 빼고, LED 는 따로
+export function partCountText(parts = []) { const n = parts.filter((p) => p?.role !== 'light' && !isRemoved(p)).length, l = parts.filter((p) => p?.role === 'light' && !isRemoved(p)).length; return `부품 ${n}개${l ? ` · LED ${l}개` : ''}`; }
 
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const LINE_KIND = { line: '직선', circle: '원', path: '곡선' };

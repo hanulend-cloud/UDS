@@ -87,7 +87,7 @@ export function mountCommandBar(el, h) {
       { const w = el.querySelector('[data-matw]'), m = matMissing(M), tx = m.n ? `소재 ${m.n}` : '';
         if (w.hidden !== !m.n) w.hidden = !m.n; if (w.textContent !== tx) w.textContent = tx; w.dataset.tab = m.tab;
         const tip = m.n ? `소재를 정하지 않은 부품 ${m.n}개(미지정 ${m.unset} · 확인 필요 ${m.auto}) — 결과가 실제와 다를 수 있음. 누르면 목록 열기` : ''; if (w.title !== tip) w.title = tip; }
-      const t = el.querySelector('[data-tgt]'); if (t.textContent !== st.tgt) t.textContent = st.tgt; { const tt = `목표 균일도(길이 / 폭) — ${st.tgt}`, bt = b('tgt'); if (bt.title !== tt) bt.title = tt; }
+      const t = el.querySelector('[data-tgt]'); if (t.textContent !== st.tgt) { const m = st.tgt.replace(/ \(기본값\)$/, ''); t.textContent = m; if (m !== st.tgt) { const d = document.createElement('small'); d.dataset.dflt = ''; d.textContent = ' (기본값)'; t.append(d); } }   // '(기본값)' 은 따로 — 좁은 화면에서 숨김(2026-12-24 기구 검토 5) { const tt = `목표 균일도(길이 / 폭) — ${st.tgt}`, bt = b('tgt'); if (bt.title !== tt) bt.title = tt; }
       // 4 광분포 시뮬레이션 · 5 기구 최적화 — 상태 문구(색 = 통과/미달/필요)와 끝난 단계 ✓
       const f = flowState(S.calc, lastStats, M, h.adFlow?.() ?? {});
       lastFlow = f;

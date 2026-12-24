@@ -31,6 +31,7 @@ import { matchesPending, restorePending, appendPartsSpec, sourcesOf, restoreStep
 import { bounds } from './engine/mech3d/mesh.js';
 import { migrateMech3d } from './engine/mech3d/defs.js';
 import * as m3app from './ui/m3/app.js';
+import { partCountText } from './ui/m3/feature-tree.js';
 import { installErrorLog, openErrorLog, reportError } from './ui/error-log.js';
 import { mountMenubar } from './ui/menubar.js';
 import { fileMenuItems } from './ui/file-menu.js';
@@ -505,7 +506,7 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
           if (applyPartMods(M.parts)) M.contacts = redetectContacts(M.contacts);
           tabLock.write('mech3dIDB', () => saveMech3dIDB().catch(() => {}));
           const nLed = m3app.meshRefined(); persist(); keep();
-          say(`정밀 메시로 바꿈: ${file.name} · 부품 ${m.data.parts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 계산을 시작합니다${after()}`);
+          say(`정밀 메시로 바꿈: ${file.name} · ${partCountText(M.parts)}${nLed ? ` · LED 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 계산을 시작합니다${after()}`);
         } catch (e) { m3app.setRefining(false); say(`정밀 메시로 바꾸기 실패: ${e.message ?? e}`); }
         return;
       }
@@ -571,8 +572,8 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
         if (!restored) for (let i = 0; i < 200 && !m3app.isMounted(); i++) await new Promise((r) => setTimeout(r, 50));   // mount 는 비동기
         const nLed = restored ? null : m3app.autoMechLight();   // 새 기구: 반복되는 작은 부품(LED)을 광원으로 자동 지정
         m3app.setStatus(restored
-          ? `설정 복원 · ${sceneName} · 부품 ${ms.parts.length}개${pend.name && pend.name !== sceneName ? ` (저장 이름 ${pend.name})` : ''}${after()}`
-          : `불러옴: ${file.name} · 부품 ${m.data.parts.length}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: ${nLed ? '' : 'LED 지정 → '}관측면 지정 → 소재 확인 → 기본 목표 유지 또는 변경${after()}`);
+          ? `설정 복원 · ${sceneName} · ${partCountText(ms.parts)}${pend.name && pend.name !== sceneName ? ` (저장 이름 ${pend.name})` : ''}${after()}`
+          : `불러옴: ${file.name} · 부품 ${m.data.parts.length - (nLed ?? 0)}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: ${nLed ? '' : 'LED 지정 → '}관측면 지정 → 소재 확인 → 기본 목표 유지 또는 변경${after()}`);
         ov?.close();
       } catch (e) { ov?.close(); say(`불러오기 실패: ${e.message ?? e}`); }
       doneReading();   // 복원 끝(성공이면 보관 설정이 없어 띠가 숨음)

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { partLook, lineLook, compareOpacity } from './m3/part-look.js';
 import { VIEW_DIR, LOOKS, compareBarHtml, oppositeView, baseView } from './m3/view-bar.js';
+import { installNav, isFitKey } from './m3/cam-nav.js';
 import { viewNavItems, showCtxMenu } from './m3/feature-tree.js';
 
 const BG = { light: 0xe6e9ee, dark: 0x0f1420 }, HOT = new THREE.Color(0xff7a1a), LED_C = 0xffcf3f, LED_LINE = 0x8e4fd0, EDGE_C = 0x39445a, GAP = 3;
@@ -83,19 +84,21 @@ export function openCompare3d(host, { A, B, C, onClose = null }) {
       dims[k].hidden = !vis; dims[k].textContent = `${m.sum.toFixed(C.fine ? 2 : 1)} mm`; dims[k].style.transform = `translate(${(x + 10).toFixed(1)}px, ${(y0 + y - 11).toFixed(1)}px)`;
     }); else for (const x of dims) x.hidden = true;
   }
-  const place = (c, h, dir, up) => { const tv = Math.tan((cam.fov * Math.PI) / 360); controls.target.copy(c); cam.up.copy(up).normalize(); cam.position.copy(c).addScaledVector(dir.clone().normalize(), h / tv); cam.lookAt(c); controls.update(); draw(); };
+  const place = (c, h, dir, up) => { const tv = Math.tan((cam.fov * Math.PI) / 360); controls.target.copy(c); cam.up.copy(up).normalize(); cam.position.copy(c).addScaledVector(dir.clone().normalize(), h / tv); cam.lookAt(c); dir0.copy(dir).normalize(); controls.maxDistance = (allS.radius * 20) / tv; controls.update(); noteTurn(); draw(); };
   // 평면 시점 = 주 3D 처럼 원근 없이(화각 1° 로 멀리서 봄 — 카메라를 바꾸지 않아도 정투영과 거의 같음). 이동 속도는 화각에 맞춤
+  let turned = false; const dir0 = new THREE.Vector3();   // 돌리면 방향 단추 켜짐 해제(주 3D 와 같음)
+  const noteTurn = () => { const t = cam.position.clone().sub(controls.target).normalize().dot(dir0) < 0.99999; if (t !== turned) { turned = t; sync(); } };
   const lens = (flat) => { cam.fov = flat ? 1 : 20; controls.panSpeed = 0.8 * Math.tan((cam.fov * Math.PI) / 360) / Math.tan(Math.PI / 18); cam.updateProjectionMatrix(); };
   const focus = () => { view = null; lens(false); sync(); place(V3(C.focus.center), C.focus.half, V3(C.focus.dir), V3(C.focus.up)); };
   const fitAll = () => { const up = V3(C.focus.up), d = V3(C.focus.dir); view = null; lens(false); sync(); fitDir(d.addScaledVector(up, 0.6 * (Math.sign(d.dot(up)) || 1)), up); };
-  const fitKeep = () => fitDir(cam.position.clone().sub(controls.target), cam.up.clone());   // 보는 방향은 그대로
+  const fitKeep = () => { if (turned) view = null; fitDir(cam.position.clone().sub(controls.target), cam.up.clone()); sync(); };   // 보는 방향은 그대로
   function setView(k) { const d = V3(VIEW_DIR[k]); view = k; lens(k !== 'iso'); sync(); fitDir(d, new THREE.Vector3(...(Math.abs(d.z) > 0.99 ? [0, 1, 0] : [0, 0, 1]))); }
   function setLook(k) { look = k; paint(); sync(); draw(); }
   function sync() {
     const on = (b, v) => { b.classList.toggle('on', v); b.setAttribute('aria-pressed', String(v)); };
-    bar.querySelectorAll('[data-view]').forEach((b) => on(b, b.dataset.view === baseView(view)));
+    bar.querySelectorAll('[data-view]').forEach((b) => on(b, !turned && b.dataset.view === baseView(view)));
     bar.querySelectorAll('[data-look]').forEach((b) => on(b, b.dataset.look === look));
-    const f = bar.querySelector('[data-flip]'); f.disabled = !oppositeView(view); on(f, !!view && baseView(view) !== view);
+    const f = bar.querySelector('[data-flip]'); f.disabled = !oppositeView(view); on(f, !turned && !!view && baseView(view) !== view);
   }
   function fitDir(dir, up) {   // 상자 여덟 꼭짓점이 화각 안에 드는 가장 가까운 거리
     dir = dir.clone().normalize(); const rt = up.clone().cross(dir).normalize(), v = dir.clone().cross(rt), c = all.getCenter(new THREE.Vector3()), tv = Math.tan((cam.fov * Math.PI) / 360) / 1.15, th = tv * ((W - pad) / half);
@@ -105,13 +108,18 @@ export function openCompare3d(host, { A, B, C, onClose = null }) {
   function resize() {
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h || dead) return;
     W = w; H = h; half = Math.floor((h - GAP) / 2); renderer.setSize(w, h, false); pad = Math.round(Math.min(bar.offsetWidth ? bar.offsetWidth + 18 : 0, w * 0.4));
-    cam.aspect = (w + pad) / half; cam.setViewOffset(w + pad, half, pad, 0, w, half); cam.updateProjectionMatrix();   // 가운데 = 오른쪽 보기 막대를 뺀 영역의 가운데 controls.handleResize(); draw();
+    cam.aspect = (w + pad) / half; cam.setViewOffset(w + pad, half, pad, 0, w, half); cam.updateProjectionMatrix();   // 가운데 = 오른쪽 보기 막대를 뺀 영역의 가운데
+    controls.handleResize(); draw();
   }
   const ro = new ResizeObserver(resize); ro.observe(el);
   const mo = new MutationObserver(() => { paint(); draw(); }); mo.observe(host, { attributes: true, attributeFilter: ['data-theme'] });   // 밝게/어둡게
-  controls.minDistance = 0.5; controls.addEventListener('change', draw);
+  controls.minDistance = 0.5; controls.addEventListener('change', () => { noteTurn(); draw(); });
   let until = 0; const tick = () => { controls.update(); raf = performance.now() < until ? requestAnimationFrame(tick) : 0; }, wake = (ms) => { until = ms === Infinity ? Infinity : performance.now() + ms; if (!raf) raf = requestAnimationFrame(tick); };
-  controls.addEventListener('start', () => wake(Infinity)); controls.addEventListener('end', () => wake(200)); cv.addEventListener('wheel', () => wake(200), { passive: true });
+  controls.addEventListener('start', () => wake(Infinity)); controls.addEventListener('end', () => wake(200));
+  installNav(controls, cv, {   // 주 3D 와 같은 이동·휠 확대 — 위·아래 두 화면은 각각의 칸 기준
+    frame: (e) => { const r = cv.getBoundingClientRect(), y = e.clientY - r.top; return { x: e.clientX - r.left, y: y > half ? y - (H - half) : y, w: W, h: half, pad }; },
+    onWheel: () => wake(200),
+  });
   function close() {
     if (dead) return; dead = true;
     cancelAnimationFrame(raf); ro.disconnect(); mo.disconnect(); controls.dispose(); window.removeEventListener('keydown', onKey, true);
@@ -120,7 +128,7 @@ export function openCompare3d(host, { A, B, C, onClose = null }) {
   const onKey = (e) => {
     if (document.querySelector('.m3-ctx')) return;   // 우클릭 메뉴가 열려 있으면 메뉴가 먼저
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
-    else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, select, [contenteditable]')) { e.stopPropagation(); fitKeep(); }
+    else if (isFitKey(e) && !e.target.closest?.('input, textarea, select, [contenteditable]')) { e.stopPropagation(); fitKeep(); }
   };
   window.addEventListener('keydown', onKey, true);
   bar.addEventListener('click', (e) => {
@@ -130,7 +138,7 @@ export function openCompare3d(host, { A, B, C, onClose = null }) {
   // 우클릭 메뉴(주 3D 와 같은 시점·투시·선) — 오른쪽 끌기(화면 이동) 뒤에는 열지 않음
   let dn = null; cv.addEventListener('pointerdown', (e) => { if (e.button === 2) dn = [e.clientX, e.clientY]; }, true);
   cv.addEventListener('contextmenu', (e) => {
-    e.preventDefault(); if (dn && Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 4) return;
+    e.preventDefault(); if (dn && Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 8) return;
     const menu = viewNavItems({ view: view ?? '' }).filter((x) => x.k !== 'xray' && x.k !== 'lines').concat(LOOKS.filter(([k]) => k !== look).map(([k, s], i) => ({ k: `look:${k}`, label: `보기: ${s}`, sep: !i })));
     showCtxMenu(document, e.clientX, e.clientY, menu, (k) => (k === 'fitAll' ? fitKeep() : k.startsWith('view:') ? setView(k.slice(5)) : setLook(k.slice(5))), host.closest('#mech3d-wrap') ?? document.body);
   });

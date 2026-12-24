@@ -372,7 +372,14 @@ export function fineLengthHint(st, tg) {
   const turn = Number.isFinite(tg) && st.Ulen >= tg && h.U < tg;
   return { text: '⚠ 고화질 확인', tip: `고화질(0.5 mm)에서는 길이 균일도가 약 ${Math.round(h.U * 100)}%로 더 낮을 수 있음(어림)${turn ? ' — 목표 미달이 될 수 있음' : ''}. LED 간격의 밝고 어두운 무늬가 지금 칸에서 평균에 묻힘 · 확정 전에 화질을 고화질로 바꿔 확인` };
 }
-const fineTag = (h) => (h ? ` <span class="m3-wfine" title="${h.tip}">${h.text}</span>` : '');
+// 계산 화질 표시(순수, 2026-12-24 기구 검토 1) — 저·중화질 값은 고화질에서 LED 무늬·가장자리가 덜 묻혀 낮게 나올 수 있음. 판정·숫자는 그대로, 표시만
+export function coarseHint(st, G) {
+  if (!st || st.preview || !Number.isFinite(st.Ulen)) return null;
+  const c = Math.max(G?.ds ?? 0, G?.cell ?? 0); if (!(c > 0.75)) return null;
+  const name = c >= 1.25 ? '저화질' : '중화질';
+  return { text: name, tip: `${name}(칸 ${c.toFixed(1)} mm)로 계산한 값 — 고화질(0.5 mm)에서는 LED 무늬·가장자리 어두움이 덜 묻혀 더 낮게 나올 수 있음 · 최적화의 정밀 검증도 고화질 기준 · 확정 전에 고화질로 재확인` };
+}
+const fineTag = (h) =>(h ? ` <span class="m3-wfine" title="${h.tip}">${h.text}</span>` : '');
 export function uniTagHtml(kind, st, tg, showFine = true) {
   const L = kind === '길이', v = L ? st?.Ulen : st?.Uwid, se = L ? st?.seLen : st?.seWid;
   if (!st || st.empty || !Number.isFinite(v) || !(st.relNoise <= 0.05)) return '';
@@ -1301,7 +1308,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     VIEW.prof = plotView([{ ys: Array.from(st.profile, (v) => v / pm), color: '#1f6fd1', name: '폭 평균', band: st.relNoise ?? 0 }, ...(pp ? [{ ys: Array.from(pp.along), color: PIN_COLOR, name: `지정 점 w=${pin.w.toFixed(1)}` }] : [])], observe.targetLen, { x0: 0, x1: G.L, xl: 's (mm)', leds: leds.map((p) => p.s), ledsOrig: (args.ledsOrig ?? []).map((p) => p.s), rev: rev.s });
     q('psub').title = `${pin ? `폭 평균 + 지정 점(주황, ${ring} 방향) · 같은 점 다시 클릭 또는 바깥 클릭 = 해제` : '폭 평균 · 2D 클릭 = 그 점 기준 곡선 추가'} · 옅은 띠 = 계산 노이즈 범위 · 빨간 점선 = 목표 하한 · 곡선은 노이즈만 살짝 다듬어 그림(LED 리플 높이 유지) · 최저점·마우스 값·CSV·판정 = 원자료`;
     paint('map', q('map')); paint('prof', q('prof'));
-    for (const [k, h] of [['ulf', fineLengthHint(st, observe.targetLen)], ['uwf', fineWidthHint(st, observe.targetWid)]]) { q(k).hidden = !h; q(k).textContent = h?.text ?? ''; q(k).title = h?.tip ?? ''; }
+    { const cq = coarseHint(st, G); for (const [k, h] of [['ulf', fineLengthHint(st, observe.targetLen) ?? cq], ['uwf', fineWidthHint(st, observe.targetWid) ?? (Number.isFinite(st.Uwid) ? cq : null)]]) { q(k).hidden = !h; q(k).textContent = h?.text ?? ''; q(k).title = h?.tip ?? ''; q(k).classList.toggle('q', h === cq); } }
     gauge('ul', st.Ulen, observe.targetLen, st.seLen, st.relNoise, !!st.preview);
     if (pp && (st.Uwid == null || !st.win)) {   // 폭 판정이 없어도 지정 점의 폭(원형 = 반경) 방향 곡선은 보여 줌
       VIEW.wprof = plotView([{ ys: Array.from(pp.across), color: PIN_COLOR, name: `지정 점 s=${pin.s.toFixed(1)}` }], null, { x0: G.w0, x1: G.w0 + G.nw * G.cell, xl: 'w (mm)', leds: [], rev: rev.w });

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { partOpacity } from './m3/part-look.js';
 import { VIEW_DIR } from './m3/view-bar.js';
+import { installNav } from './m3/cam-nav.js';
 import { srgbColorsToLinear } from './m3/colormap.js';
 import { coneDims } from './m3/cone-dims.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
@@ -24,10 +25,11 @@ const SEL_TINT = new THREE.Color(0xffb020), FACE_COLOR = new THREE.Color(0xff5a3
 // 보기 방향(카메라 쪽). 평면은 z 축과 아주 조금 어긋나게 — up(z) 을 바꾸지 않으려고(OrbitControls 회전축은 생성 때 up 으로 고정)
 const SECTION_N = { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, -1] };   // 단면: 좌표 ≤ pos 쪽만 남김
 
-export function createMech3dView(canvas, { onPick, onContext = null, gizmo = null, onLost = null, onInteract = null, rightInset = null }) {
+export function createMech3dView(canvas, { onPick, onContext = null, gizmo = null, onLost = null, onInteract = null, onTurn = null, onRestored = null, rightInset = null }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   // 그래픽 메모리 부족 등으로 3D 문맥이 끊기면 화면이 빈 채로 남음 — 알려서 원인을 보이게(2026-11-06)
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onLost?.(); });
+  canvas.addEventListener('webglcontextrestored', () => { render(); onRestored?.(); });   // 그래픽이 돌아오면 바로 다시 그림(2026-12-24) — 예전엔 화면을 건드릴 때까지 빈 채
   renderer.setPixelRatio(window.devicePixelRatio || 1);
   renderer.localClippingEnabled = true;
   const scene = new THREE.Scene();
@@ -125,7 +127,19 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   let dragging = false, moved = false;
   controls.addEventListener('start', () => { dragging = true; moved = false; spinUntil = Infinity; if (!spin) spin = requestAnimationFrame(tick); });
   controls.addEventListener('end', () => { dragging = false; spinUntil = 0; if (moved) { wake(300); interact(false); } });
-  canvas.addEventListener('wheel', () => { wake(300); interact(true); interact(false); }, { passive: true });
+  installNav(controls, canvas, {   // 이동 = 커서를 그대로 따라옴 · 휠 = 커서 쪽으로 확대(2026-12-24)
+    frame: (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, pad: inset() }; },
+    onWheel: () => { wake(300); interact(true); interact(false); },
+  });
+  // 확대·축소 한계 — 끝없이 멀어져 도면을 잃어버리지 않게(전체의 20배 ~ 0.5%). 정투영은 orthoHalf 가 맞춤마다 바뀌므로 그때마다 다시 계산
+  const setLimits = () => { const { r } = viewBounds(); controls.minDistance = r * 0.02; controls.maxDistance = r * 80; controls.minZoom = orthoHalf / (r * 22); controls.maxZoom = orthoHalf / (r * 0.005); };
+  // 방향 단추로 고른 시점에서 돌렸는지 — 돌리면 단추 켜짐을 끔(이동·확대는 그대로)
+  let isTurned = false; const dir0 = new THREE.Vector3(0, 0, 1), dirV = new THREE.Vector3();
+  const noteTurn = (reset = false) => {
+    dirV.copy(camera.position).sub(controls.target).normalize(); if (reset) dir0.copy(dirV);
+    const t = !reset && (isTurned || dirV.dot(dir0) < 0.99999);
+    if (t !== isTurned) { isTurned = t; onTurn?.(t); }
+  };
   // Shift/Ctrl + 왼쪽 드래그 = 화면 이동, Shift/Ctrl + 오른쪽 드래그 = 위로 확대·아래로 축소(2026-11-11)
   // Trackball 은 mouseButtons 값을 동작이 아니라 실제 event.button 번호로 비교하므로(LEFT → MIDDLE → RIGHT 순),
   // 수정키가 눌린 버튼이 원하는 분기로 가게 번호를 바꾼다. 오른쪽+수정키는 MIDDLE(휠 확대 분기)에 2번 버튼을 연결한다.
@@ -191,7 +205,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const near = Math.max(r / 1000, d - 1.5 * r), far = d + 1.5 * r;
     if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
   }
-  controls.addEventListener('change', () => { if (dragging && !moved) { moved = true; wake(Infinity); interact(true); } fitDepth(); renderNow(); });
+  controls.addEventListener('change', () => { if (dragging && !moved) { moved = true; wake(Infinity); interact(true); } noteTurn(); fitDepth(); renderNow(); });
 
   let xray = false, dim = null, lines = false, obsShow = true;   // obsShow = 관측면 보이기(테두리·채움·화살표·색지도)
   // 선 보기(2026-11-08): 면은 감추고(클릭 판정은 그대로) 부품마다 다른 색의 외곽 모서리선만 — 부품 구조 확인용
@@ -270,10 +284,10 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const flat = Math.abs(d.z) > 0.99;
     controls.object = camera; controls.target.copy(c); camera.up.set(...(flat ? [0, 1, 0] : [0, 0, 1])); camera.lookAt(c);   // 자유 회전으로 기울어진 위쪽을 Z 로 되돌림
 
-    controls.minDistance = r * 0.02;
+    setLimits();
     fitDepth(); camera.updateProjectionMatrix();   // resize() 가 숨김으로 건너뛰어도 near/far·zoom 반영
     if (canvas.clientWidth === 0) pendingFit = true;   // 가로세로비를 모름 → 첫 표시 때 다시 맞춤
-    resize(); controls.update(); render();
+    noteTurn(true); resize(); controls.update(); render();
   }
   const fit = () => setView(viewName);
   // 맞춤(2026-10-30): 지금 보이는(숨기지 않은) 부품 전체를 창에 꽉 차게 — 보는 방향(회전)은 그대로, 중심·거리·확대만.
@@ -294,7 +308,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       let ex = 0, ey = 0;
       for (let k = 0; k < 8; k++) { const p = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).sub(c); ex = Math.max(ex, Math.abs(p.dot(rt))); ey = Math.max(ey, Math.abs(p.dot(up))); }
       orthoHalf = Math.max(ey, ex / a, r * 0.02) * Math.min(1, a) * 1.12; camera.zoom = 1;
-      camera.position.copy(c).addScaledVector(d, r * 4); camera.near = Math.max(1e-3, r / 100); camera.far = r * 104;
+      camera.position.copy(c).addScaledVector(d, r * 4); camera.near = Math.max(1e-3, r / 100); camera.far = r * 104; setLimits();
       controls.target.copy(c); camera.updateProjectionMatrix(); resize(); controls.update(); render(); return;   // lookAt 다시 안 함(평면 보기 회전 유지)
     } else {
       // 원근: 상자 8꼭짓점이 화각 안에 들도록 하는 가장 가까운 거리(꼭짓점의 화면 가로·세로 / tan 반화각 + 앞뒤 깊이)
@@ -864,5 +878,5 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
 
   // 다 쓴 보기(불러오기 미리보기)의 그래픽 메모리를 돌려줌 — 큰 도면에서 3D 문맥 두 개가 메모리를 나눠 쓰지 않게
   function dispose() { if (rq) { cancelAnimationFrame(rq); rq = 0; } dropProxies(); for (const m of meshes) { scene.remove(m); m.geometry.dispose(); } meshes = []; for (const m of partMats.values()) m.dispose(); partMats.clear(); renderer.dispose(); renderer.forceContextLoss(); }
-  return { dispose, setTheme, theme: () => theme, setLightPaths, setXray, xray: () => xray, setLines, lines: () => lines, setObsShow, obsShow: () => obsShow, setDim, setParts, setKinds, setHidden, setSelection, setOverlay, setPickMode, render, setView, fit, fitAll, viewName: () => viewName, setSection, setObsSurface, setObsColors, setObsMin, setObsMax, setObsStart, setCheckMarkers };
+  return { dispose, setTheme, theme: () => theme, setLightPaths, setXray, xray: () => xray, setLines, lines: () => lines, setObsShow, obsShow: () => obsShow, setDim, setParts, setKinds, setHidden, setSelection, setOverlay, setPickMode, render, setView, fit, fitAll, viewName: () => viewName, turned: () => isTurned, setSection, setObsSurface, setObsColors, setObsMin, setObsMax, setObsStart, setCheckMarkers };
 }

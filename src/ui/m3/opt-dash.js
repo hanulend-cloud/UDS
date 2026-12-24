@@ -39,6 +39,22 @@ export function applyProgress(S, stage, frac, text, overall, now = typeof perfor
 // 긴 계산 한 번이 올리는 진행 비율 — 현재안은 거의 끝까지, 검증은 재확인이 여러 번일 수 있어 남은 구간의 60%(되돌지 않으니 자리는 남김).
 // 예전 10% 는 몇 분 걸리는 최종 판정 동안 '검증 91%' 에서 멈춰 보였음(2026-11-12 평가)
 export const traceFrac = (stage, frac, f) => frac + (1 - frac) * f * (stage === 'verify' ? 0.6 : 0.95);
+// 최종 검증 진행률(2026-12-24 기구 검토 2) — 재계산(N차)이 몇 번일지 미리 모름. 엔진이 알려준 단계 값은 70% 로 눌러 담고(뒤 재계산 자리),
+// 새 재계산마다 남은 몫의 30% 안에서 오르게 해 멈춰 보이지 않게(100% 전에서 멈춤). 표시만 — 판정·계산은 그대로
+export const VERIFY_SCALE = 0.7;
+export function verifyCreep() {
+  let base = 0, last = 0, lastRun = null;
+  return (frac, f, run) => {
+    if (run !== lastRun) { base = Math.max(base, last); lastRun = run; }
+    const g = Math.min(1, Math.max(0, Number.isFinite(f) ? f : 0));
+    last = Math.min(0.995, Math.max(last, traceFrac('verify', VERIFY_SCALE * frac, g), base + (1 - base) * 0.3 * g));
+    return last;
+  };
+}
+// 검증 중 진행 문구(순수, 2026-12-24 기구 검토 3) — 판정 전인데 '목표 미달'·'겨우 통과'가 번갈아 보여 결과가 흔들리는 것처럼 보였음. 하는 일만 남김(계산·판정 그대로)
+export const verifyText = (t) => String(t ?? '')
+  .replace(/^(목표 근처|겨우 통과|목표 미달|목표 통과|최종 화질 미달)\s*[—·]\s*/, '판정 전 재확인 · ')
+  .replace(/^개수별 후보\s*—\s*/, '보완 탐색 · ');
 export const tileOf = (stage) => (stage === 'milky' || stage === 'shape' || stage === 'housing' ? stage : stage === 'leds' || stage === 'height' ? 'position' : null);
 const f2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '–');
 
@@ -244,9 +260,9 @@ export function monitorParts(S, sec = 0, { chart = true } = {}) {
   let best = null; for (const e of S.seq ?? []) if (ok(e) && (!best || scoreOf(e, tl, tw) > scoreOf(best, tl, tw))) best = e;
   const busy = S.ended == null && !S.stopped, fin0 = S.final;
   // 첫 줄은 단계와 시간, 둘째 줄은 길이 / 폭 또는 계산 상태.
-  const step = (cls, name, phase, status, value) => {
+  const step = (cls, name, phase, status, value, note = null) => {   // note = stageTip(시작보다 낮은 ① 값 설명, 2026-12-24)
     const uv = Number.isFinite(value?.Ulen)
-      ? `${value.est ? '≈' : ''}${fmtJudge(value.Ulen)} / ${Number.isFinite(value.Uwid) ? fmtJudge(value.Uwid) : '–'}` : '';
+      ? `${value.est ? '≈' : ''}${fmtJudge(value.Ulen)} / ${Number.isFinite(value.Uwid) ? fmtJudge(value.Uwid) : '–'}${note?.low ? ' <small class="om-pre" title="' + esc(note.tip) + '">Milky 전</small>' : ''}` : '';
     const label = cls === 'done' ? '✓' : uv ? status : '';
     return `<div class="om-st om-${cls}"><div class="om-caption"><b>${name}</b><span>${label}${phase ? tm(phase) : ''}</span></div><span class="om-sv" title="${uv ? '길이 / 폭 균일도' : status}">${uv || status || '–'}</span></div>`;
   };
@@ -257,8 +273,8 @@ export function monitorParts(S, sec = 0, { chart = true } = {}) {
   for (const [k, name] of STAGES) {
     const t = S.tiles[k];
     if (S.locked?.[k] && t.status === 'off') steps.push(step('lock', name, null, '고정 ✓'));
-    else if (t.status === 'run') steps.push(step('run', name, k, fmtProg(t.frac * 100)+'%', stageBest(t, tl, tw)));
-    else if (t.status === 'done') steps.push(step('done', name, k, '완료', stageBest(t, tl, tw)));
+    else if (t.status === 'run') steps.push(step('run', name, k, fmtProg(t.frac * 100)+'%', stageBest(t, tl, tw), stageTip(k, stageBest(t, tl, tw), S.before, tl, tw)));
+    else if (t.status === 'done') steps.push(step('done', name, k, '완료', stageBest(t, tl, tw), stageTip(k, stageBest(t, tl, tw), S.before, tl, tw)));
     else if (t.status === 'wait') steps.push(step('wait', name, null, '대기'));
     else if (t.status === 'stop') steps.push(step('wait', name, k, S.failed ? '실패' : '중지됨'));
   }
@@ -380,7 +396,14 @@ export function histTableHtml(list, tl, tw, busy, { pick = 'h', max = 0 } = {}) 
   return `<div class="om-mx om-hist"><div class="om-lh" title="값 = 정밀 재계산(≈ = 빠른 검토 값) · 원하는 사양을 골라 [적용]"><b>지난 후보</b> <span class="mut">균일도 순 · ${list.length}개</span></div><div class="om-hist-sc"><table class="om-mx-t"><tr><th>#</th><th>사양</th><th>길이</th><th>폭</th><th class="lum-only">효율</th><th>시각</th><th></th></tr>${rows.join('')}</table></div></div>`;
 }
 // 후보의 점수(목표 대비 여유 — 둘 다 있으면 작은 쪽)
-const scoreOf = (e, tl, tw) => (e.ok === false || !Number.isFinite(e.Ulen) ? -Infinity : Math.min(e.Ulen - tl, Number.isFinite(e.Uwid) && Number.isFinite(tw) ? e.Uwid - tw : Infinity));
+// 단계 칸 설명(순수, 2026-12-24 기구 검토 4) — ① 위치/개수 값은 Milky 를 바꾸기 전이라 시작보다 낮게 나올 수 있음(LED 가 늘면 다음 단계에서 Milky 를 다시 맞춤). 값은 그대로, 표시·툴팁만
+export function stageTip(k, best, before, tl, tw) {
+  if (k !== 'position' || !best || !before || !Number.isFinite(best.Ulen) || !Number.isFinite(before.Ulen)) return { low: false, tip: '' };
+  const sum = (e) => e.Ulen + (Number.isFinite(e.Uwid) ? e.Uwid : 0), sb = scoreOf(best, tl, tw), s0 = scoreOf({ Ulen: before.Ulen, Uwid: before.Uwid }, tl, tw);
+  const low = sb < s0 - 1e-9 || (sb <= s0 + 1e-9 && sum(best) < sum(before) - 1e-9);   // 목표 대비 여유가 같으면 두 균일도 합으로
+  return { low, tip: low ? `이 단계 안${best.label ? ` ${best.label}` : ''} — Milky 를 바꾸기 전 값이라 시작보다 낮을 수 있음 · LED 배치는 다음 단계(Milky)와 함께 효과가 남 · 최종 결과는 검증 값` : '' };
+}
+const scoreOf = (e, tl, tw) =>(e.ok === false || !Number.isFinite(e.Ulen) ? -Infinity : Math.min(e.Ulen - tl, Number.isFinite(e.Uwid) && Number.isFinite(tw) ? e.Uwid - tw : Infinity));
 
 // 다시 그려도 펼친 상세(details[data-keep])는 펼친 채로
 export function keepOpen(node) {
