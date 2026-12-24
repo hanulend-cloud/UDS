@@ -5,6 +5,7 @@ import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { partLook, lineLook, compareOpacity } from './m3/part-look.js';
 import { VIEW_DIR, LOOKS, compareBarHtml, oppositeView, baseView } from './m3/view-bar.js';
 import { installNav, isFitKey } from './m3/cam-nav.js';
+import { hardEdges } from './m3/edge-lines.js';
 import { viewNavItems, showCtxMenu } from './m3/feature-tree.js';
 
 const BG = { light: 0xe6e9ee, dark: 0x0f1420 }, HOT = new THREE.Color(0xff7a1a), LED_C = 0xffcf3f, LED_LINE = 0x8e4fd0, EDGE_C = 0x39445a, GAP = 3;
@@ -24,7 +25,7 @@ export function openCompare3d(host, { A, B, C, onClose = null }) {
   renderer.setPixelRatio(window.devicePixelRatio || 1); renderer.autoClear = false;
   const cam = new THREE.PerspectiveCamera(20, 1, 0.1, 1e5), junk = [], keep = (x) => (junk.push(x), x), V3 = (a) => new THREE.Vector3(...a);
   const fp = C.focus.part ?? -1, value = C.focus.kind === 'value';
-  const items = [], edgesOf = (p) => { const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.BufferAttribute(p.positions, 3)); g0.setIndex(new THREE.BufferAttribute(p.triangles, 1)); const e = keep(new THREE.EdgesGeometry(g0, 25)); g0.dispose(); return e; };   // items = 모습(강조·실물·투시·선)을 바꿀 부품들
+  const items = [], edgesOf = (p) => { const e = keep(new THREE.BufferGeometry()); e.setAttribute('position', new THREE.BufferAttribute(hardEdges(p.positions, p.triangles, 25), 3)); return e; };   // items = 모습(강조·실물·투시·선)을 바꿀 부품들
   let look = 'mark', view = null;
 
   function edgeOf(it) { if (!it.edge) { it.edge = new THREE.LineSegments(edgesOf(it.p), keep(new THREE.LineBasicMaterial({ color: EDGE_C }))); it.sc.add(it.edge); } return it.edge; }   // 모서리 계산은 오래 걸릴 수 있어 쓸 때만

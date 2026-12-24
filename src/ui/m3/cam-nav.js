@@ -41,20 +41,34 @@ export function installNav(controls, canvas, { frame, onWheel }) {
     cam.position.copy(controls.target).add(eye);
     onWheel?.();
   }, { capture: true, passive: false });
-  // 이동 = 오른쪽 끌기 또는 Shift/Ctrl + 왼쪽 끌기. 손가락(터치)은 Trackball 처리 그대로
-  let pan = null, touch = false;
-  const orig = controls.panCamera;
+  // 이동 = 오른쪽 끌기 · Shift/Ctrl + 왼쪽 끌기 · 두 손가락 끌기(두 손가락의 가운데 기준, 2026-12-24). 두 손가락 확대·한 손가락 회전은 Trackball 처리 그대로
+  let pan = null; const fingers = new Map();
+  const begin = (x, y, e) => { pan = { x, y, dx: 0, dy: 0, h: frame(e).h, on: true }; };
+  const move = (x, y) => { if (!pan?.on) return; pan.dx += x - pan.x; pan.dy += y - pan.y; pan.x = x; pan.y = y; };
+  const mid = () => { const [a, b] = [...fingers.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
   canvas.addEventListener('pointerdown', (e) => {
-    touch = e.pointerType === 'touch';
+    if (e.pointerType === 'touch') {
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size >= 2) begin(...mid(), e); else pan = null;
+      return;
+    }
+    fingers.clear();
     const mod = e.shiftKey || e.ctrlKey;
-    pan = !touch && ((e.button === 2 && !mod) || (e.button === 0 && mod)) ? { x: e.clientX, y: e.clientY, dx: 0, dy: 0, h: frame(e).h } : null;
+    if ((e.button === 2 && !mod) || (e.button === 0 && mod)) begin(e.clientX, e.clientY, e); else pan = null;
   }, { capture: true });
-  const move = (e) => { if (!pan?.x && pan?.x !== 0) return; pan.dx += e.clientX - pan.x; pan.dy += e.clientY - pan.y; pan.x = e.clientX; pan.y = e.clientY; };
-  canvas.addEventListener('pointermove', move, { capture: true });
-  canvas.addEventListener('pointerup', (e) => { move(e); if (pan) pan.x = null; }, { capture: true });   // 남은 이동량은 다음 update 에서 마저 반영
-  canvas.addEventListener('pointercancel', () => { pan = null; }, { capture: true });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch') { move(e.clientX, e.clientY); return; }
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size >= 2) move(...mid());
+  }, { capture: true });
+  const lift = (e) => {   // 남은 이동량은 다음 update 에서 마저 반영
+    if (e.pointerType !== 'touch') { move(e.clientX, e.clientY); if (pan) pan.on = false; return; }
+    fingers.delete(e.pointerId);
+    if (fingers.size >= 2) [pan.x, pan.y] = mid(); else if (pan) pan.on = false;   // 셋 → 둘: 가운데가 바뀌어도 튀지 않게 다시 잡기
+  };
+  canvas.addEventListener('pointerup', lift, { capture: true });
+  canvas.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); pan = null; }, { capture: true });
   controls.panCamera = function () {
-    if (touch) return orig.call(this);
     if (!pan || (!pan.dx && !pan.dy)) return;
     const { cam, rt, up, eye } = axes(), [a, b] = panShift(pan.dx, pan.dy, worldPerPx(cam, eye.length(), pan.h));
     pan.dx = pan.dy = 0;

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { partOpacity } from './m3/part-look.js';
 import { VIEW_DIR } from './m3/view-bar.js';
 import { installNav } from './m3/cam-nav.js';
+import { hardEdges } from './m3/edge-lines.js';
 import { srgbColorsToLinear } from './m3/colormap.js';
 import { coneDims } from './m3/cone-dims.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
@@ -217,9 +218,16 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const l = hsl.l + (((i * 0.37) % 1) - 0.5) * 0.14 + (theme === 'dark' ? 0.18 : 0);
     return c.setHSL(hsl.h, hsl.s, Math.max(0.2, Math.min(0.8, l)));
   };
+  // 부품 모서리선 — 선 보기와 선택 외곽선이 같이 씀(부품마다 한 번만 계산)
+  const edgeCache = new WeakMap();
+  function edgeGeo(g) {
+    let e = edgeCache.get(g);
+    if (!e) { e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.BufferAttribute(hardEdges(g.getAttribute('position').array, g.index.array, 25), 3)); edgeCache.set(g, e); }
+    return e;
+  }
   function edgeOf(m) {
     let e = m.userData.edges;
-    if (!e) { e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), new THREE.LineBasicMaterial({ clippingPlanes: clip, transparent: true })); m.add(e); m.userData.edges = e; }
+    if (!e) { e = new THREE.LineSegments(edgeGeo(m.geometry), new THREE.LineBasicMaterial({ clippingPlanes: clip, transparent: true })); m.add(e); m.userData.edges = e; }
     return e;
   }
   const fatMats = new Set();   // 굵은 선 재질 — 창 크기가 바뀌면 resolution 갱신
@@ -600,8 +608,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   }
   // 선택 강조: 색 강조 + 밝은 외곽선(다른 부품에 가려도 보이게 깊이 검사 끔)
   let selOutline = null;
-  // 선택 외곽선(2026-11-11): 모서리 계산(EdgesGeometry)은 큰 부품에서 수 초 걸려서 — 부품별로 캐시하고, 하이라이트를 먼저 그린 뒤에 만든다
-  const edgeCache = new WeakMap();
+  // 선택 외곽선(2026-11-11): 하이라이트를 먼저 그린 뒤에 만든다(모서리는 edgeGeo 캐시)
   let outlineReq = 0;
   function updateOutline() {
     if (selOutline) { scene.remove(selOutline); selOutline.material.dispose(); selOutline = null; }   // 모서리 기하는 캐시가 가짐 — 여기서 버리지 않음
@@ -610,9 +617,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       if (id !== outlineReq || selOutline) return;
       const m = sel?.part != null ? meshes[sel.part] : null;
       if (!m || !m.visible) return;   // 숨긴 부품은 외곽선도 감춤
-      let eg = edgeCache.get(m.geometry);
-      if (!eg) { eg = new THREE.EdgesGeometry(m.geometry, 25); edgeCache.set(m.geometry, eg); }
-      selOutline = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false, transparent: true, opacity: 0.95 }));
+      selOutline = new THREE.LineSegments(edgeGeo(m.geometry), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false, transparent: true, opacity: 0.95 }));
       selOutline.renderOrder = 3;
       scene.add(selOutline); render();
     }, 0));
