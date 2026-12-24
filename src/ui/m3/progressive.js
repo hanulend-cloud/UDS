@@ -4,10 +4,18 @@
 // 적응형에서는 청크 c ≥ bins 를 보낸 광자가 가장 적은 배치에 넣는다(크기가 제각각이어도 배치 무게가 고르게).
 // 청크 크기: 기본은 적응형 — 포트마다 minChunk 로 시작해 잰 속도로 다음 청크를 ≈chunkMs 분량으로(minChunk~maxChunk).
 //   fixedChunk: true 면 chunkN 고정(runJob 과 비트 일치 시험용).
-import { judgeNoise, fineLength, LUM_CONE, JUDGE_MS, smoothAccs, gridTag, sameGrid } from '../../engine/mech3d/tally.js';
+import { judgeNoise, judgeStats, JUDGE_NOISE, uBand, fineLength, LUM_CONE, JUDGE_MS, smoothAccs, gridTag, sameGrid } from '../../engine/mech3d/tally.js';
 import { symStats, symMapAll, symFineWidth } from '../../engine/mech3d/symmetry.js';
 
 export const MAIN_TIGHT = 0.01;   // 메인 계산 목표 경계 조임 하한(2026-11-22 사용자)
+// 고화질 판정 보류(2026-12-24 사용자) — 고화질에서 '목표 근처'로 끝나게 되면 판정이 갈릴 때까지 더 계산(노이즈 0.5% · 5분 한도). 판정 기준(오차 2배)은 그대로.
+// 끝낼 때는 오차 2.5배까지 벌어져야 함 — 계산하며 계속 들여다보면 우연히 2배를 넘는 순간에 멈추기 쉽고, 끝난 직후 도착한 청크로 다시 보류가 될 수 있음. 저·중화질은 안내대로 고화질에서 가림
+const CLEAR_SE = 2.5, fineJudge = (obs) => obs?.quality === 'high';
+const held = (s, obs) => !!s && judgeStats(s, obs).all === 'near';
+const clearVerdict = (s, obs) => {
+  const far = (v, t, se) => !Number.isFinite(v) || !Number.isFinite(t) || Math.abs(v - t) >= (CLEAR_SE / 2) * uBand(v, se, s.relNoise);
+  return far(s.Ulen, obs.targetLen, s.seLen) && far(s.Uwid, obs.targetWid, s.seWid);
+};
 export const PROG_DEFAULTS = { chunkN: 25000, fixedChunk: false, minChunk: 1000, maxChunk: 50000, chunkMs: 500, bins: 10, targetNoise: 0.02, maxPhotons: 1e8, debounceMs: 500, tickMs: 1000, seedBase: 1, maxIgnored: 16, sceneTimeoutMs: 60000, chunkTimeoutMs: 30000, judgeMs: JUDGE_MS };
 export const chunkSeed = (seedBase, c) => seedBase * 7919 + c;
 const ledger0 = () => ({ lumEsc: 0, obsIn: 0, emitted: 0, escaped: 0, absSurf: 0, absVol: 0, lost: 0, rrLoss: 0, rrGain: 0 });
@@ -93,6 +101,7 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
   const cap = () => job?.maxPhotons ?? o.maxPhotons;   // 계산 한도 — 작업(화질)별, 없으면 기본
   let gen = 0, state = 'idle', reason = null, error = null, job = null, pendingJob = null, debounce = null, ticker = null;
   let paths = {}, bins, binIssued, ledger, leak, nextChunk, issued, retry, doneChunks, photons, ignored, snap, early, nMin, nMax, seeded = false;   // seeded = 최종 판정 값을 넘겨받음 → 대칭 합치기 안 함(판정은 전체 영역)
+  let deep = false;   // 고화질 판정 보류 → 더 계산하는 중
   let tightMs = 0, lastTick = null;   // 기본 노이즈에 닿은 뒤 조인 목표(목표 경계)로 더 계산한 시간 — 일시정지 시간은 안 셈
   const base = () => o.targetNoise;
   let pendingSeed = null, wantPaused = false, disposed = false;   // wantPaused: 대기·시작 중 일시정지 요청 → 시작될 때 적용
@@ -103,7 +112,7 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
   const now = () => (typeof timers.now === 'function' ? timers.now() : globalThis.performance?.now?.() ?? Date.now());
   resetAcc();
 
-  function resetAcc() { prog = null; bins = Array.from({ length: o.bins }, () => null); binIssued = new Float64Array(o.bins); ledger = ledger0(); leak = {}; paths = {}; nextChunk = 0; issued = 0; retry = []; nMin = Infinity; nMax = 0; doneChunks = 0; photons = 0; ignored = 0; snap = null; early = false; seeded = false; tightMs = 0; lastTick = null; }
+  function resetAcc() { prog = null; bins = Array.from({ length: o.bins }, () => null); binIssued = new Float64Array(o.bins); ledger = ledger0(); leak = {}; paths = {}; nextChunk = 0; issued = 0; retry = []; nMin = Infinity; nMax = 0; doneChunks = 0; photons = 0; ignored = 0; snap = null; early = false; seeded = false; deep = false; tightMs = 0; lastTick = null; }
   function stopTick() { if (ticker != null) { timers.clearInterval(ticker); ticker = null; } }
   function startTick() { stopTick(); ticker = timers.setInterval(onTick, o.tickMs); }
   const emit = () => { if (!disposed) onUpdate(snapshot()); };
@@ -279,7 +288,8 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
     return { stats, sum: job.obs?.smooth ? smoothAccs(job.G, [sum], job.obs)[0] : sum, photometry: photometry(job.G, sum, ledger, { fluxLm: job.fluxLm ?? 0, nLeds: job.nLeds ?? 0 }) };
   }
   // 메인 계산은 조여도 MAIN_TIGHT(1%)까지(2026-11-22 사용자 — 고화질에서 0.5% 는 몇 시간). 설정한 노이즈가 더 낮으면 그 값. 최적화 판정(JUDGE_NOISE 0.5%)은 그대로
-  const goal = () => (job?.preview ? PREVIEW.noise : job?.obs ? Math.min(base(), Math.max(MAIN_TIGHT, judgeNoise(snap?.stats, job.obs, base()))) : base());
+  const goal = () => (deep ? Math.min(base(), JUDGE_NOISE) : normalGoal());
+  const normalGoal = () => (job?.preview ? PREVIEW.noise : job?.obs ? Math.min(base(), Math.max(MAIN_TIGHT, judgeNoise(snap?.stats, job.obs, base()))) : base());
   // 표시 기준(진행률·남은 시간) = 실제로 멈추는 규칙: 기본 노이즈에 닿기 전에는 기본 노이즈, 닿은 뒤에는 조인 목표(최대 judgeMs) — 전에는 처음부터 조인 목표로 재서 5시간처럼 보였음
   const tightOn = () => goal() < base() && snap?.stats?.relNoise != null && snap.stats.relNoise <= base();
   const showGoal = () => (goal() < base() && !tightOn() ? base() : goal());   // 미리보기 = 2% 고정(판정용으로 조이지 않음)   // 목표 바로 아래면 더 낮은 노이즈까지
@@ -287,8 +297,9 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
     if (!job) return;
     snap = compute();
     const rn = snap.stats?.relNoise;
+    if (state === 'running' && !deep && !job.preview && doneChunks >= o.bins && rn != null && rn <= goal() && rn > JUDGE_NOISE && fineJudge(job.obs) && !clearVerdict(snap.stats, job.obs)) deep = true;
     if (state === 'running') { prog = nextProgress(prog, photons, rn, showGoal()); if (prog && tightOn()) prog = { ...prog, pct: Math.min(99.9, Math.max(prog.pct, prog.base + ((100 - prog.base) * tightMs) / o.judgeMs)) }; }   // 한도 시간 쪽으로도 오름
-    if (state === 'running' && doneChunks >= o.bins && rn != null && rn <= goal()) { finish('converged'); return; }
+    if (state === 'running' && doneChunks >= o.bins && rn != null && (rn <= goal() || (deep && rn <= normalGoal() && clearVerdict(snap.stats, job.obs)))) { finish('converged'); return; }
     // 목표 경계 한도(2026-11-22 사용자) — 노이즈 목표를 조인 뒤(목표 바로 아래·겨우 통과) 계산 중 시간이 judgeMs(5분, 최적화와 같음)를 넘으면 멈춤.
     // 고화질에서 80% 가 판정 오차 안이면 끝나지 않았음(8시간+). 일시정지 사이는 lastTick 을 지워 안 셈
     if (state === 'running') {
@@ -300,7 +311,7 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
     if (state === 'running') pumpAll(gen);   // 쉬던 포트가 깨어났으면(GPU 꺼짐 → CPU 포트) 그 포트도 돌림(2026-11-12)
     emit();
   }
-  function finish(r) { state = 'done'; reason = r; stopTick(); snap = compute(); emit(); }
+  function finish(r) { state = 'done'; deep = false; reason = r; stopTick(); snap = compute(); emit(); }
 
   function pause() {
     if (state === 'pending' || state === 'starting') { wantPaused = true; return; }
@@ -322,7 +333,7 @@ export function createProgressive({ ports, timers = globalThis, onUpdate = () =>
       job = { ...job, obs: obs ? { ...job.obs, targetLen: obs.targetLen, targetWid: obs.targetWid } : job.obs, fluxLm: fluxLm ?? job.fluxLm };
       snap = compute();
       const rn = snap.stats?.relNoise;
-      if (state === 'done' && reason === 'converged' && rn != null && rn > goal() && photons < cap()) {
+      if (state === 'done' && reason === 'converged' && rn != null && (rn > goal() || (rn > 1.15 * JUDGE_NOISE && fineJudge(job.obs) && held(snap.stats, job.obs))) && photons < cap()) {
         prog = null; state = 'running'; reason = null; startTick(); emit(); pumpAll(gen); return;   // 사용자가 목표를 바꿔 다시 계산 — 진행률도 새로
       }
     }

@@ -5,7 +5,7 @@ import { topPaths } from '../src/ui/m3/opt-dash.js';
 import { readFileSync } from 'node:fs';
 import { makeChunkHost } from '../src/engine/mech3d/chunk-host.js';
 import { lightData } from '../src/engine/mech3d/line.js';
-import { tallyStats } from '../src/engine/mech3d/tally.js';
+import { tallyStats, judgeStats, JUDGE_NOISE } from '../src/engine/mech3d/tally.js';
 import { loadTable } from './l2-util.mjs';
 import { plateFixture } from './m3-fixture.mjs';
 import { fakeTimers, settle } from './m3-timers.mjs';
@@ -391,6 +391,37 @@ const perPhoton = (s) => Array.from(s.sum, (v) => v / (s.photons / 25000));   //
   const s1 = Q.snapshot();
   ok(s1.state === 'done' && s1.targetNoise === 0.02 && s1.stats.relNoise > 0.005, `먼 미달: 설정한 노이즈에서 멈춤 (길이 ${s1.stats.Ulen.toFixed(2)})`);
   Q.cancel();
+}
+{ // 고화질에서 목표 근처(판정 보류)로 끝날 때 자동으로 더 계산(2026-12-24 사용자, 로고 예제 9회 중 4회 보류) — 판정이 확실해지거나 노이즈 0.5%·5분에 닿으면 멈춤. 판정 기준은 그대로
+  const fr = (x) => x - Math.floor(x), noisy = (msg) => ({ ...make(msg), acc: Float64Array.from({ length: 8 }, (_, k) => (k < 2 ? 0.85 : 1) * (1 + 0.3 * (fr(Math.sin(msg.seed * 12.9898 + k * 78.233) * 43758.5) - 0.5))) });
+  const port = (T, ms = 100) => ({ send: (msg) => (msg.type === 'scene' ? Promise.resolve({ sceneKey: msg.sceneKey, ready: true }) : new Promise((res) => T.setTimeout(() => res(noisy(msg)), ms))) });
+  const run = async (quality, targetLen, seedBase, { ms = 100, t = 100000 } = {}) => { const T = fakeTimers(), P = createProgressive({ ports: [port(T, ms)], timers: T, opts: { ...OPT, tickMs: 200, targetNoise: 0.02, seedBase } }); P.restart({ ...job(1), obs: { ...obs, targetLen, ...(quality ? { quality } : {}) } }); await T.advance(t); return { P, T, s: P.snapshot() }; };
+  const J = (s) => judgeStats(s.stats, s.obs).all;
+  // 1.15 = 끝난 직후 도착한 청크로 노이즈가 조금 바뀌는 몫
+  let held = 0, more = 0, open = 0, same = 0, n = 0;
+  for (let b = 1; b <= 8; b++) for (const tg of [0.5, 0.825, 0.835]) {
+    const lo = await run('low', tg, b), hi = await run('high', tg, b); n++;
+    if (J(lo.s) === 'near') { held++; if (hi.s.photons > lo.s.photons) more++; } else if (hi.s.photons === lo.s.photons) same++;
+    if (hi.s.state !== 'done' || (J(hi.s) === 'near' && hi.s.stats.relNoise > 1.15 * JUDGE_NOISE)) open++;
+    lo.P.cancel(); hi.P.cancel();
+  }
+  ok(held > 0 && more === held, `저화질이면 보류로 끝나는 ${held}/${n}회 → 고화질은 모두 더 계산(${more}회)`);
+  ok(open === 0, `고화질: 판정이 갈리거나 노이즈 0.5% 까지 계산한 뒤에만 끝남(덜 계산한 보류 ${open}회)`);
+  ok(same === n - held, `처음부터 확실하면 더 계산하지 않음(${same}/${n - held}회)`);
+  // 목표와 똑같은 설계 = 끝까지 갈리지 않음 → 5분 한도에서 멈춤, 표시 기준도 0.5% · 남은 한도
+  const x = await run('high', 0.85, 1, { ms: 4000, t: 1000 }); let sn = x.s, k = 0;
+  while (sn.state === 'running' && sn.targetNoise !== JUDGE_NOISE && k++ < 2000) { await x.T.advance(1000); sn = x.P.snapshot(); }
+  ok(sn.state === 'running' && sn.etaNoise === JUDGE_NOISE && sn.tightLeftMs > 0 && sn.tightLeftMs <= 300000, `더 계산하는 동안 표시 기준 0.5% · 남은 한도 ${Math.round((sn.tightLeftMs ?? 0) / 1000)}초`);
+  await x.T.advance(320000); sn = x.P.snapshot();
+  ok(sn.state === 'done' && sn.reason === 'judgeLimit' && J(sn) === 'near', `끝까지 갈리지 않으면 5분 뒤 멈춤: ${sn.state}/${sn.reason}`);
+  x.P.cancel();
+  // 끝난 뒤 목표를 바꿔 보류가 되면 이어서 계산
+  const y = await run('high', 0.7, 2), t2 = y.s.stats.Ulen - 0.002; y.P.setJudge({ obs: { ...obs, targetLen: t2 } });
+  ok(y.s.state === 'done' && y.P.snapshot().state === 'running', '끝난 뒤 목표를 바꿔 보류가 되면 이어서 계산');
+  const before = y.P.snapshot().photons; await y.T.advance(100000); sn = y.P.snapshot();
+  ok(sn.state === 'done' && sn.photons > before, '이어서 계산한 뒤 끝남');
+  const ph = sn.photons; y.P.setJudge({ fluxLm: 10 }); ok(y.P.snapshot().state === 'done' && y.P.snapshot().photons === ph, '광속만 바꾸면 다시 계산하지 않음');
+  y.P.cancel();
 }
 { // 기구 최적화 최종 판정 값 인계: 청크 없이 끝난 계산이 되고, 판정과 같은 균일도 · 격자가 다르면 무시
   const T = fakeTimers(), a = delayedPort(T), P = createProgressive({ ports: [a], timers: T, opts: OPT });
