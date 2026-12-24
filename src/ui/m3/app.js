@@ -28,6 +28,7 @@ import { createStore, PHYSICS, GEOM_CHECK, PERSIST_TAGS, physicsKey } from './st
 import { lumFor, createProgressive, photonCap, fmtProg, interactOverlap, slowPortText, previewWanted, seedToJson, seedFromJson } from './progressive.js';
 import { createPool } from './pool.js';
 import * as L from './leds.js';
+import { afterPaint, onlyParts } from '../after-paint.js';
 import { buildObsOverlay, cellColors, extractFaces, mapMinCell, mapMaxCell, obsPoint, startSection, paletteCss } from './colormap.js';
 import { mountCommandBar, obsCmd, stepState } from './command-bar.js';
 import { removeParts, restoreParts } from '../../engine/mech3d/part-remove.js';
@@ -328,6 +329,7 @@ export function unmount() {
 }
 
 // ---- 변경 처리 ----
+const paint = afterPaint();
 function onChange(tag) {
   if (!A) return;
   const M = A.store.mspec;
@@ -346,7 +348,7 @@ function onChange(tag) {
   if (tag === 'observe' || tag === 'material') refreshLine();   // material: 부품 크기·위치가 바뀌면 라인도 다시(키가 같으면 건너뜀)
   if (PHYSICS.has(tag)) restartCalc();
   if (tag === 'target') A.prog.setJudge({ obs: M.observe, targetNoise: M.observe.targetNoise ?? 0.01, fluxLm: M.light.spec.fluxLm ?? 0 });
-  if (GEOM_CHECK.has(tag)) rerunGeomChecks();
+  if (tag === 'observe') paint.later('geom', () => { if (A) rerunGeomChecks(); }); else if (GEOM_CHECK.has(tag)) { paint.cancel('geom'); rerunGeomChecks(); }   // 면 클릭 = 강조를 먼저 그린 뒤 점검(2026-12-24)
   renderAll(tag);
 }
 // ---- 되돌리기·다시 실행(2026-11-02) ----
@@ -415,7 +417,7 @@ async function refreshLine() {
   if (key === A.lineKey) return;
   A.lineKey = key; S.line = null; S.lineErr = '';
   if (!O.faces.length) return;
-  const parts = L.rawParts(getMech3d().parts);
+  const parts = onlyParts(L.rawParts(getMech3d().parts), O.faces);   // 관측면 부품만 복사(2026-12-24: 큰 도면 전체 복사 50 ms)
   try {
     const dir = O.dir ?? obsDirection(parts, O.faces);
     let axis = null; try { axis = ledRowAxis(L.currentEmitters(st.mspec, null).map((e) => e.pos)); } catch { axis = null; }   // 넓은 판 관측면 = LED 배열 방향이 길이(2026-11-30)
@@ -428,7 +430,7 @@ async function refreshLine() {
 function afterLine() {
   const held = A.adSeedLine; A.adSeedLine = null;
   if (held && A.store.session.line && seedFits(held, geometry(tallyObs(A.store.mspec.observe, A.store.mspec.observe.dir ?? A.store.session.line.frame.d, A.store.session.line)))) { A.adSeed = held; A.adSeedSealed = false; }
-  restartCalc(); rerunGeomChecks(); A.store.update('session');
+  paint.cancel('geom'); restartCalc(); rerunGeomChecks(); A.store.update('session');
 }
 
 // ---- 점진 계산 ----

@@ -40,10 +40,10 @@ const base = { count: 5, pitch: 0, shape: null };
 { // 형상으로 통과한 뒤 Milky 를 다시 낮춤(2026-12-18 사용자: 사양을 만족하면 확산도 최소) — 일반 경로
   const shapeCands = [{ dt: 0, h: 0, R: 3, e: 0, c: 0 }, { dt: 0, h: 0.5, R: 3, e: 0, c: 0 }];
   // 형상 없으면 최고 여유 Milky 에서도 미달, 형상이 있으면 정밀 값 = 0.7 + 0.03·Milky(목표 80% + 1%p = 3.67). 빠른 값은 정밀보다 shift 만큼 다름
-  const run = async ({ shift = 0, P = (m) => 0.7 + 0.03 * m, flat = 0.6, late = null, se = 0, full = null, stages = { milky: true, shape: true } } = {}) => {
+  const run = async ({ shift = 0, P = (m) => 0.7 + 0.03 * m, flat = 0.6, late = null, se = 0, full = null, mark = true, stages = { milky: true, shape: true } } = {}) => {
     const judged = [], U = (d, m) => (d.shape ? P(m) + shift : flat + 0.01 * m);
     const io = { milkyRows: async (d, ms) => rows(ms, (m) => U(d, m)), evalShapes: async (d, cs) => cs.map((cand) => ({ cand, ok: true, stats: st(cand.h ? 0.9 : 0.6), eff: 0.5 })),
-      verify: async (d, o = {}) => { if (d.shape) judged.push(d.milky); if (d.shape && o.screen) full?.push(d.milky); return { stats: { ...st(d.shape ? (late ?? P)(d.milky) : flat), seLen: se }, eff: 1 - d.milky / 20 }; }, progress() {}, cancelled: () => false };
+      verify: async (d, o = {}) => { if (d.shape) judged.push(d.milky); if (d.shape && o.screen) full?.push(d.milky); return { stats: { ...st(d.shape ? (late ?? P)(d.milky) : flat), seLen: se }, eff: 1 - d.milky / 20, screen: mark && !!o.screen }; }, progress() {}, cancelled: () => false };
     const r = await runAutoDesign({ stages, obs, current: { ...base, milky: 2 }, shapePart: 0, curve: false, schedule: [[3, 1, 1]], shapeCands, screenGrid: !!full }, io);
     return { r, judged };
   };
@@ -65,6 +65,7 @@ const base = { count: 5, pitch: 0, shape: null };
   // 2026-12-20 라이트바 실측: 여유 3.2%p · 오차 ±1.9%p(3분 더 재도 안 줄어듦)인 안을 '오차 2배' 조건으로 버리고 더 높은 Milky 를 골랐음
   { const q = await run({ se: 0.0187, late: (m) => (m < 3 ? 0.832 : 0.87) }); ok(q.r.feasible && q.r.best.milky < 3, `여유가 오차보다 크면 받아들임: ${q.judged.map((m) => m.toFixed(2)).join(' → ')} → ${q.r.best.milky}`); }
   { const full = [], q = await run({ full, late: (m) => (m < 3 ? 0.7 : 0.87), P: (m) => 0.86 }); ok(q.r.feasible && q.judged.some((m) => m < 3) && full.length && full.every((m) => m >= 3), `짧은 추정에서 크게 미달인 값은 정밀 계산 안 함: 정밀 ${[...new Set(full)].map((m) => m.toFixed(2))}`); }
+  { const q = await run({ full: [], mark: false, P: () => 0.86 }); ok(!q.r.feasible, '고화질 계산으로 확인되지 않은 값은 목표를 넘어도 통과로 안 봄'); }
   const e = await run({ P: () => 0.815 });
   ok(e.judged.length === 1, '여유가 작은 통과안은 더 낮추지 않음');
   const f = await run({ stages: { shape: true } });

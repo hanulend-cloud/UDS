@@ -24,11 +24,13 @@ export function widthDirection(line, s, axis = null) {
 
 // 선택 면들의 면적 가중 평균 바깥 법선
 export function obsDirection(parts, faces) {
-  const n = [0, 0, 0], want = new Set(faces.map((f) => `${f.part}|${f.face}`));
+  const n = [0, 0, 0], want = new Map();   // 관측면이 있는 부품만 훑음(2026-12-24: 큰 도면에서 클릭마다 전 부품 100 ms+ × 2)
+  for (const f of faces) want.set(f.part, (want.get(f.part) ?? new Set()).add(f.face));
   parts.forEach((m, pi) => {
+    const set = want.get(pi); if (!set) return;
     const P = m.positions, T = m.triangles;
     for (let t = 0; t < T.length / 3; t++) {
-      if (!want.has(`${pi}|${m.faceIds[t]}`)) continue;
+      if (!set.has(m.faceIds[t])) continue;
       const a = T[t * 3] * 3, b = T[t * 3 + 1] * 3, c = T[t * 3 + 2] * 3;
       const c3 = cross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]);
       n[0] += c3[0]; n[1] += c3[1]; n[2] += c3[2];

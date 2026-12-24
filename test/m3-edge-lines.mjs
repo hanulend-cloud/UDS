@@ -1,6 +1,6 @@
 // 부품 외곽 모서리(선 보기·선택 외곽선, 2026-12-24) — three.js EdgesGeometry 와 같은 선을 빠르게. 큰 도면에서 [선] 첫 클릭이 8초 멈췄음
 import { readFileSync } from 'node:fs';
-import { hardEdges } from '../src/ui/m3/edge-lines.js';
+import { hardEdges, faceEdges } from '../src/ui/m3/edge-lines.js';
 let fail = 0; const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) fail++; };
 // 대조용 = three r160 EdgesGeometry 의 규칙을 그대로 옮긴 느린 판(문자열 열쇠)
 function slow(P, T, deg) {
@@ -29,6 +29,23 @@ ok(hardEdges(new Float32Array(0), new Uint32Array(0), 25).length === 0, '빈 부
 { // 큰 판(삼각형 40만) — 문자열 방식은 수 초
   const n = 447, P = new Float32Array(n * n * 3), T = new Uint32Array((n - 1) ** 2 * 6); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) P.set([i * 0.3, j * 0.3, Math.sin(i / 9)], 3 * (i * n + j)); let o = 0; for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j; T.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], o); o += 6; }
   const t = performance.now(); hardEdges(P, T, 25); const ms = performance.now() - t; ok(ms < 1500, `삼각형 ${(T.length / 3 / 1e4).toFixed(0)}만 개 ${ms.toFixed(0)} ms`); }
+// 면 경계 안내선(관측면 고르기, 2026-12-24) — 예전 문자열 열쇠 판과 같은 선·같은 순서. 큰 도면에서 [선택한 면 변경] 첫 클릭이 1.3~2.4초 멈췄음
+function slowFace(P, T, F) {
+  const nv = P.length / 3, canon = [], rep = [], by = new Map();
+  for (let v = 0; v < nv; v++) { const k = [0, 1, 2].map((j) => Math.round(P[3 * v + j] * 1e3) + 0).join(); let c = by.get(k); if (c === undefined) { c = rep.length; by.set(k, c); rep.push(v); } canon[v] = c; }
+  const edge = new Map(), out = [];
+  for (let t = 0; t < T.length / 3; t++) for (let e = 0; e < 3; e++) {
+    const a = canon[T[3 * t + e]], b = canon[T[3 * t + ((e + 1) % 3)]]; if (a === b) continue;
+    const k = `${Math.min(a, b)}_${Math.max(a, b)}`, g = edge.get(k);
+    if (g === undefined) edge.set(k, F[t]); else { if (g !== -1 && g !== F[t]) for (const v of [rep[a], rep[b]]) out.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); edge.set(k, -1); }
+  }
+  return Float32Array.from(out);
+}
+{ const { P, T } = box(100, 40, 3), F = Int32Array.from({ length: 12 }, (_, t) => t >> 1), e = faceEdges(P, T, F); ok(e.length === 12 * 6 && same(e, slowFace(P, T, F)), `상자 면 6개 = 경계 12개(${e.length / 6})`); }
+{ let bad = 0, s = 7; const rnd = () => ((s = (s * 48271) % 2147483647) / 2147483647);
+  for (let k = 0; k < 40; k++) { const nv = 30 + k, P = Float32Array.from({ length: nv * 3 }, () => Math.round((rnd() - 0.5) * 4)), T = Uint32Array.from({ length: 180 }, () => Math.floor(rnd() * nv)), F = Int32Array.from({ length: 60 }, () => Math.floor(rnd() * 4)); if (!same(faceEdges(P, T, F), slowFace(P, T, F))) bad++; }
+  ok(bad === 0, `무작위 40개 면 경계 = 예전 결과와 같음(${bad})`); }
+ok(faceEdges(new Float32Array(0), new Uint32Array(0), new Int32Array(0)).length === 0, '빈 부품 면 경계');
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
 ok(!/EdgesGeometry\(/.test(src('../src/ui/mech3d-view.js')) && !/EdgesGeometry\(/.test(src('../src/ui/compare3d.js')), '주 3D·전후 비교 모두 빠른 계산 사용');
 console.log(fail ? `${fail} FAIL` : 'all PASS'); process.exit(fail ? 1 : 0);

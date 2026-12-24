@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { partOpacity } from './m3/part-look.js';
 import { VIEW_DIR } from './m3/view-bar.js';
 import { installNav } from './m3/cam-nav.js';
-import { hardEdges } from './m3/edge-lines.js';
+import { hardEdges, faceEdges } from './m3/edge-lines.js';
 import { srgbColorsToLinear } from './m3/colormap.js';
 import { coneDims } from './m3/cone-dims.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
@@ -612,15 +612,16 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   let outlineReq = 0;
   function updateOutline() {
     if (selOutline) { scene.remove(selOutline); selOutline.material.dispose(); selOutline = null; }   // 모서리 기하는 캐시가 가짐 — 여기서 버리지 않음
-    const id = ++outlineReq;
-    requestAnimationFrame(() => setTimeout(() => {
+    const id = ++outlineReq, draw = () => {
       if (id !== outlineReq || selOutline) return;
       const m = sel?.part != null ? meshes[sel.part] : null;
       if (!m || !m.visible) return;   // 숨긴 부품은 외곽선도 감춤
       selOutline = new THREE.LineSegments(edgeGeo(m.geometry), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false, transparent: true, opacity: 0.95 }));
       selOutline.renderOrder = 3;
       scene.add(selOutline); render();
-    }, 0));
+    }, g = meshes[sel?.part]?.geometry;
+    // 작은 부품·이미 만든 모서리 = 강조와 같은 화면에. 큰 부품 첫 번째만 강조를 먼저 그린 뒤(2026-12-24)
+    if (g && !edgeCache.has(g) && g.index.count > 60000) requestAnimationFrame(() => setTimeout(draw, 0)); else draw();
   }
   let multiSel = new Set();   // 함께 고른 부품(Shift+클릭) — 같은 색으로 강조
   function setSelection(s, multi = []) {
@@ -635,9 +636,11 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   // 선택 모드별 클릭 대상·투시: pickable(i) = 클릭 가능한 부품, ghostOf(i) = 반투명으로 비출 부품(둘 다 null = 전체/없음)
   let pickable = null, ghost = null, hiddenFn = null;
   // 보기 켜기/끄기: hiddenOf(i) = true 이면 그리지 않고 클릭도 안 됨(null = 모두 보임)
+  // 바뀐 것이 없으면 그대로 — 갱신마다 안내선·외곽선을 새로 만들지 않게(2026-12-24)
   function setHidden(hiddenOf) {
-    hiddenFn = hiddenOf;
-    meshes.forEach((m, i) => { m.visible = !hiddenFn?.(i); });
+    hiddenFn = hiddenOf; let ch = false;
+    meshes.forEach((m, i) => { const v = !hiddenFn?.(i); if (m.visible !== v) { m.visible = v; ch = true; } });
+    if (!ch) return;
     proxyDirty = true; rebuildGuides();
     updateOutline(); render();
   }
@@ -780,34 +783,25 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   function faceBoundarySegs(p) {
     let s = segCache.get(p);
     if (s) return s;
-    const T = p.triangles, P = p.positions, F = p.faceIds, nv = P.length / 3, nt = T.length / 3;
-    // 위치가 같은 꼭짓점은 하나로 본다(면마다 따로 잡힌 경계 꼭짓점도 이어져야 면 번호 차이를 찾을 수 있음)
-    const canon = new Int32Array(nv), rep = [], byPos = new Map();
-    for (let v = 0; v < nv; v++) {
-      const k = `${Math.round(P[3 * v] * 1e3)},${Math.round(P[3 * v + 1] * 1e3)},${Math.round(P[3 * v + 2] * 1e3)}`;
-      let c = byPos.get(k);
-      if (c === undefined) { c = rep.length; byPos.set(k, c); rep.push(v); }
-      canon[v] = c;
-    }
-    const nc = rep.length, edge = new Map(), pairs = [];
-    for (let t = 0; t < nt; t++) {
-      const f = F[t];
-      for (let e = 0; e < 3; e++) {
-        const a = canon[T[3 * t + e]], b = canon[T[3 * t + ((e + 1) % 3)]];
-        if (a === b) continue;
-        const k = a < b ? a * nc + b : b * nc + a, g = edge.get(k);
-        if (g === undefined) edge.set(k, f);   // 첫 번째 면
-        else { if (g !== -1 && g !== f) pairs.push(a, b); edge.set(k, -1); }   // 두 번째 면이 다르면 경계
-      }
-    }
-    s = new Float32Array(pairs.length * 3);
-    for (let i = 0; i < pairs.length; i++) { const v = rep[pairs[i]]; s[3 * i] = P[3 * v]; s[3 * i + 1] = P[3 * v + 1]; s[3 * i + 2] = P[3 * v + 2]; }
+    s = faceEdges(p.positions, p.triangles, p.faceIds);   // 숫자 표(2026-12-24) — 예전 문자열 열쇠는 큰 도면에서 1.3~2.4초
     segCache.set(p, s);
     return s;
   }
+  let guideReq = 0;
   function rebuildGuides() {
+    const id = ++guideReq;
     if (guide) { scene.remove(guide); guide.geometry.dispose(); guide = null; }
     if (!showGuides) return;
+    // 아직 안 만든 큰 부품은 화면을 먼저 그리고 한 부품씩(2026-12-24: 큰 도면에서 [선택한 면 변경] 첫 클릭이 0.6초 멈춤) — 다 되면 안내선 표시
+    const todo = meshes.filter((m) => m.visible && !segCache.has(partsRef[m.userData.part])).map((m) => partsRef[m.userData.part]);
+    if (todo.reduce((a, p) => a + p.triangles.length, 0) > 150000) {
+      const step = () => {
+        if (id !== guideReq) return;
+        const t = performance.now(); while (todo.length && performance.now() - t < 12) faceBoundarySegs(todo.pop());
+        if (todo.length) setTimeout(step, 0); else { rebuildGuides(); render(); }
+      };
+      requestAnimationFrame(() => setTimeout(step, 0)); return;
+    }
     const list = meshes.filter((m) => m.visible).map((m) => faceBoundarySegs(partsRef[m.userData.part]));
     const n = list.reduce((a, s) => a + s.length, 0);
     if (!n) return;
