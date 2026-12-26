@@ -1654,10 +1654,10 @@ async function adRun(opt = {}) {
       const scr = screen || !!(estimate && d.rowCounts && !quick), gridK = scr && !from?.screen ? Math.max(G.ds / Gs.ds, G.cell / Gs.cell) : 1, capN = photonCap(scr ? obsS.quality : 'low'), sig = JSON.stringify(d), resume = noise ? resumable(from, sig, scr) : null;   // 같은 설계·격자를 더 정밀하게 잴 때는 앞 계산에 이어서(N = 전체 광자 수)
       // 같은 배치 통계로 목표 오차를 연속 두 번 확인. 임계값 부근의 추가 검증은 엔진이 그대로 수행한다.
       let stable = 0;
-      const missed = stopMiss ? missWatch(obs) : null;   // 중간 후보: 미달이 분명해지면 멈춤(2026-12-26)
+      let gaveUp = false; const missed = stopMiss ? missWatch(obs) : null;   // 중간 후보: 미달이 분명해지면 멈춤(2026-12-26)
       const converged = bs => {
         const s = tallyStats(scr ? Gs : G, bs, scr ? obsS : obs);
-        if (missed?.(s)) return true;
+        if (missed?.(s)) return gaveUp = true;
         const valid = !s.empty && Number.isFinite(s.relNoise) && s.relNoise <= noise * .95 &&
           Number.isFinite(s.Ulen) && (!(obs.targetWid > 0) || Number.isFinite(s.Uwid));
         stable = valid ? stable + 1 : 0;
@@ -1673,7 +1673,7 @@ async function adRun(opt = {}) {
         effLum: ledger.lumEsc / ledger.emitted, area: (scr ? Gs : G).area.reduce((a, b) => a + b, 0),
         nLeds: L.currentEmitters(Md, line).length,
       }, Md.light.spec?.fluxLm) : null;
-      return { stats: stt, lum, eff: adEff(r), photons: r.photons, screen: scr, sig, raw: scr ? r.kept : null, ...(qk ? { quick: true } : {}) };
+      return { stats: stt, lum, eff: adEff(r), photons: r.photons, screen: scr, sig, raw: scr ? r.kept : null, ...(qk ? { quick: true } : {}), ...(gaveUp ? { missed: true } : {}) };
     },
     skip(keys) {
       for (const k of keys) stages[k] = false;

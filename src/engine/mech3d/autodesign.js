@@ -327,7 +327,7 @@ export function lowestEnough(rows) {
 // 새로 시작하는 정밀 판정은 LOWER_TRIES 번 · LOWER_MS 안에서만
 // 목표에 닿는 최소값(2026-12-19 사용자) — 정밀 여유 LOWER_AIM(1.5%p)을 겨누고 1%p(또는 오차) 이상이면 받아들임. 여유가 LOWER_STOP(2%p) 이하면 다 낮춘 것
 // 한 번 빗나가면 빠른 값은 더 안 쓰고 정밀 값 두 개(미달·통과) 사이를 좁힘(2026-12-20 라이트바: 빠른 값이 어긋나 여유 5.8%p 를 남기고 멈췄음)
-const LOWER_TRIES = 5, LOWER_MS = 600000, LOWER_MIN = 0.5, LOWER_GAP = 0.1, LOWER_AIM = 0.015, LOWER_STOP = 0.02, LOWER_FAR = 0.03, FEWER_MIN = 0.015;   // FAR = 짧은 추정(큰 칸 = 더 좋게 나옴)이 이만큼 미달이면 정밀 계산 생략
+const LOWER_TRIES = 5, LOWER_MS = 600000, LOWER_MIN = 0.5, LOWER_GAP = 0.1, LOWER_AIM = 0.015, LOWER_STOP = 0.02, LOWER_FAR = 0.03, FEWER_MIN = 0.015, WIDTH_SKIP = 0.02;   // FAR = 짧은 추정(큰 칸 = 더 좋게 나옴)이 이만큼 미달이면 정밀 계산 생략
 // 낮출 자리(순수) — (lo, hi) 안에서 빠른 여유 + off(정밀 − 빠른) 가 LOWER_AIM 이상으로 이어지는 가장 낮은 Milky. 없으면 null. rowsAt(m) = m 둘레 창의 행
 export async function lowerPick(rowsAt, lo, hi, off) {
   const good = (r) => r.margin + off >= LOWER_AIM - 1e-9;
@@ -748,7 +748,7 @@ export async function runAutoDesign(cfg, io) {
       io.progress?.('verify', 0.5, pass ? `겨우 통과 — 판정 오차 ${fmtSe(PASS_SE)} 까지 다시 계산(최대 3분)` : `목표 근처 — 노이즈 ${fmtNoise(t)} 까지 다시 계산(최대 5분)`);
       // 더 정밀하게 다시 재다 실패하면(Worker 응답 없음 등) 최적화 전체를 버리지 않고 앞 값으로 판정 + 이유(2026-11-17 — 30분 결과가 사라졌음). 중지는 그대로 멈춤
       try { r = await run({ noise: t, from: r, ...extra, ...(early ? { stopMiss: true } : {}), maxMs: pass ? PASS_MS : JUDGE_MS }); } catch (e) { if (stop() || /중지/.test(e?.message ?? '')) throw e; return { ...r, sharpErr: `노이즈 ${fmtNoise(t)} 재계산 실패(${e?.message ?? e}) — 노이즈 ${fmtNoise(r.stats.relNoise)} 값으로 판정` }; }
-      if (early && r.stats.relNoise > t * 1.1 && clearMiss(r.stats, obs)) return { ...r, cut: true };
+      if (early && (r.missed || (r.stats.relNoise > t * 1.1 && clearMiss(r.stats, obs)))) return { ...r, cut: true };
       if (pass) {
         passDone = true;
         if (r.stats.relNoise > t * 1.1 && sharpNoise(r.stats, obs) != null && !nearTarget(r.stats, obs)) return { ...r, sharpErr: `3분 안에 판정 오차 ${fmtSe(PASS_SE)} 에 못 닿음 — 오차 ${fmtSe(seNow(r.stats))} 값으로 판정(목표 근처)` };
@@ -757,7 +757,9 @@ export async function runAutoDesign(cfg, io) {
     return r;
   };
   // 최종 판정 = 화면 화질 격자(2026-11-03) — 최적화 격자(저화질)에서 통과해도 화면에서 미달로 나오지 않게, 화면과 같은 규칙(목표 노이즈, 목표 근처면 0.5%)으로 잼
-  // skip(첫 고화질 값) → true 면 재계산 없이 그 값으로 둠(LED 를 늘려도 폭이 안 오른 후보)
+  // skip(첫 고화질 값) → 재계산 없이 그 값으로 둠: 'stall' = LED 를 늘려도 폭이 안 오른 후보 · 'short' = 폭만 많이 모자라 바로 Milky 를 올릴 후보. 최종안이 되면 finish 로 끝까지 계산
+  // 폭만 2%p 이상 모자람(2026-12-26 사용자) — 스크린바 실측 77.6 → 77.6 · 77.1 → 79.4 · 76.4 → 79.1 · 78.0 → 79.9%: 0.5% 까지 재도 통과한 적이 없음
+  const widthShort = (s) => !ring && stages.milky && obs.targetWid > 0 && s.Ulen >= obs.targetLen && Number.isFinite(s.Uwid) && s.Uwid <= obs.targetWid - WIDTH_SKIP + 1e-9;
   const judge = async (e, v, { early = false, skip = null } = {}) => {
     if (!cfg.screenGrid) return sharpen(e, v, early);
     if (v.sharp || stop()) return v;
@@ -768,12 +770,13 @@ export async function runAutoDesign(cfg, io) {
     // 광자 수를 짧은 추정으로 정했으면 목표 노이즈에 못 닿을 수 있음 — 같은 계산에 이어서 목표까지(판정 규칙 그대로, 2026-11-12)
     if (!far && r.stats.relNoise > tn * 1.1 && !stop()) r = await io.verify(e, { noise: tn, from: r, screen: true });
     const first = r.stats;   // 재계산 전 값 — 후보끼리 같은 노이즈로 비교
-    if (!stop() && skip?.(first)) return { ...r, first, sharp: true, cut: true, stalled: true };
+    const why = stop() ? null : skip?.(first);
+    if (why) return { ...r, first, sharp: true, cut: true, stalled: why === 'stall', short: why === 'short' };
     r = await sharpTo(r, (o) => io.verify(e, o), { screen: true }, early);
     return { ...r, first, sharp: true };
   };
   // 도중에 멈춘 후보가 최종안이 되면 남은 계산을 이어서 끝냄 — 최종 판정 기준은 그대로
-  const finish = async (e, v) => (!v.cut || stop() ? v : { ...await sharpTo({ ...v, cut: false }, (o) => io.verify(e, o), cfg.screenGrid ? { screen: true } : {}), sharp: true, stalled: false });
+  const finish = async (e, v) => (!v.cut || stop() ? v : { ...await sharpTo({ ...v, cut: false }, (o) => io.verify(e, o), cfg.screenGrid ? { screen: true } : {}), sharp: true, stalled: false, short: false });
   if(useCavity){
     const cavityJudge=async e=>{
       const initial=await io.verify(e,{estimate:true});
@@ -1407,11 +1410,11 @@ export async function runAutoDesign(cfg, io) {
         io.progress?.('verify', 0.5, `최종 화질 미달 — LED ${n}개로 늘려 재확인(몇 분 걸림)`);
         const t = known ?? { design: { ...d, ...L }, verified: await qv({ ...d, ...L }) };
         if (!known) { tried.push(t); more = true; }
-        t.verified = await judge(t.design, t.verified, { early: !ring, skip: flatWidth });
+        t.verified = await judge(t.design, t.verified, { early: !ring, skip: (s) => (flatWidth(s) ? 'stall' : left === 1 && canRaise && widthShort(s) ? 'short' : null) });   // left 1 = 마지막으로 늘려 보는 개수 → 다음은 Milky
         left--;
         return t;
       };
-      const mgQ = (t) => quickMargin(t.verified.stats, obs), capN = cfg.nMax * ledRows;
+      const mgQ = (t) => quickMargin(t.verified.stats, obs), better = (t, p) => (t.verified.short && p.verified.first ? quickMargin(t.verified.first, obs) > quickMargin(p.verified.first, obs) + SCORE_EPS : mgQ(t) > mgQ(p) + SCORE_EPS), capN = cfg.nMax * ledRows;
       // 빠른 검토(저화질 격자)는 통과(근처)인데 최종 화질에서 JUDGE_BAND 넘게 미달(2026-12-20 사용자, 스크린바 44개 71%) — 모자란 비율만큼 한 번에 늘려 재고,
       // 통과하면 그 사이 개수도 재서 적은 쪽으로. 모두 미달이면 잰 것 중 가장 나은 안. 폭이 개수로 안 오르고 길이는 통과(ledLimit)면 늘리지 않음
       if (mgQ(pick) < -JUDGE_BAND && (quickMg.get(pick) ?? -1) >= -JUDGE_BAND && !(ledLimit && mgOf(pick) >= 0)) {
@@ -1425,7 +1428,7 @@ export async function runAutoDesign(cfg, io) {
           }
           if (!t) break;
           if (stop()) return halt();
-          if (mgQ(t) >= 0 || mgQ(t) > mgQ(pick) + SCORE_EPS) pick = t;
+          if (mgQ(t) >= 0 || better(t, pick)) pick = t;   // 재계산을 건너뛴 값은 낮게 나온 채라 첫 값끼리 비교
           if (t.verified.stalled) break;
           if (mgQ(t) >= 0) {
             for (let hi = totalLeds(t.design); left > 0 && hi - lo > ledRows;) {
@@ -1445,7 +1448,7 @@ export async function runAutoDesign(cfg, io) {
         if (stop()) return halt();
         const t = await judgeN(n);
         if (!t) continue;
-        if (quickMargin(t.verified.stats, obs) >= 0 || quickMargin(t.verified.stats, obs) > quickMargin(pick.verified.stats, obs) + SCORE_EPS) pick = t;
+        if (mgQ(t) >= 0 || better(t, pick)) pick = t;
         if (t.verified.stalled) break;
       }
       if (stop()) return halt();
@@ -1473,7 +1476,7 @@ export async function runAutoDesign(cfg, io) {
     if (tried3.length) steps.push({ stage: 'ledsCount', tried: tried3 });
   }
   if (ledLimit && quickMargin(verified.stats, obs) < 0 && mgFix(verified.stats) >= 0) reason =`길이 목표는 LED ${totalLeds(d)}개로 통과, 폭은 미달 — ${uText(verified.stats)} · 한계: 폭 방향 확산 부족(LED 개수로는 안 오름) — Milky·형상으로 보완`;
-  verified = await judge(d, verified, { early: !ring && !!stages.milky });
+  verified = await judge(d, verified, { early: !ring && !!stages.milky, skip: (s) => ((milkyFound || d.shape) && (d.milky ?? 0) < sCap - 1e-9 && widthShort(s) ? 'short' : null) });
   if (stop()) return halt();
   if (ringBaseline && (quickMargin(verified.stats,obs) < 0 || verified.sharpErr ||
       (cfg.screenGrid && (!verified.screen || verified.stats.quick || judgeStats(verified.stats,obs).all !== 'ok')))) {
@@ -1621,7 +1624,7 @@ export async function runAutoDesign(cfg, io) {
       if (stop()) return halt();
       io.progress?.('verify', 0.83, 'LED ' + totalLeds(e) + '개로 줄여 고화질 검증');
       // 앞에서 정밀 판정이 끝난 같은 설계는 그 값을 씀(2026-12-26 — 같은 개수를 처음부터 다시 재는 데 몇 분) · 분명한 미달이면 재계산을 멈춤
-      const known = steps.flatMap((x) => (x.stage === 'ledsVerify' ? x.tried : [])).find((x) => x.verified.sharp && !x.verified.stalled && sameDesign(x.design, e));
+      const known = steps.flatMap((x) => (x.stage === 'ledsVerify' ? x.tried : [])).find((x) => x.verified.sharp && !x.verified.stalled && !x.verified.short && sameDesign(x.design, e));
       const test = known?.verified ?? await judge(e, await io.verify(e, { estimate: true }), { early: !ring });
       if (stop()) return halt();
       steps.push({ stage:'countCheck', count:totalLeds(e), milky:e.milky, stats:test.stats, ok:passes(test) });

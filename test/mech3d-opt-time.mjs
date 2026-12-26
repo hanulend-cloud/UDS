@@ -39,6 +39,18 @@ const milkyRun = async (U, extra = {}) => { const calls = [], r = await runAutoD
   const { r } = await milkyRun((m, o) => (m === 1 ? 0.5 : m > 3 ? 0.7 : o.noise === 0.005 && !o.stopMiss ? 0.83 : 0.771));
   ok(r.verified.stats.Uwid === 0.83 || r.feasible === false, '끝까지 잰 값으로 판정');
 }
+{ // 도중에 멈춘 뒤 다시 집계한 값이 '분명한 미달' 바로 밖이어도(77.6% · 0.72%) 최종안이면 끝까지 계산 · '5분 안에' 라고 하지 않음(2026-12-26, 스크린바 54개)
+  const calls = [], r = await runAutoDesign({ stages: { milky: true }, obs: T, current: { milky: 1, count: 5, pitch: 0, shape: null }, milkyMax: 2.75, screenGrid: true }, { milkyRows: async (d, ms) => rowsOf(ms), progress() {}, cancelled: () => false,
+    verify: async (d, o = {}) => { calls.push(o); const n = o.stopMiss ? 0.0072 : o.noise ?? 0.02; return { screen: !!o.screen, stats: { ...s(0.93, d.milky === 1 ? 0.5 : o.stopMiss ? 0.7762 : o.noise === 0.005 ? 0.82 : 0.79, n), seWid: n * 1.3 }, eff: 0.3, photons: 1e7, ...(o.stopMiss ? { missed: true } : {}) }; } });
+  ok(r.feasible && r.verified.stats.Uwid === 0.82 && !r.verified.cut && !r.verified.sharpErr, `멈춘 후보가 최종안 → 끝까지(${r.verified.stats.Uwid}) ${r.verified.sharpErr ?? ''}`);
+}
+{ // 폭만 2%p 이상 모자라고 바로 Milky 를 올릴 수 있으면 0.5% 재계산 없이 Milky 로(2026-12-26 사용자)
+  const go = async (w0, len = 0.9, extra = {}) => { let m0 = null; const { r, calls } = await milkyRun((m, o) => { if (m === 1) return 0.5; m0 ??= m; return m < m0 ? 0.7 : m === m0 ? w0 : 0.86; }, extra); return { r, m0, again: calls.filter((c) => c.m === m0 && c.noise === 0.005).length }; };
+  const a = await go(0.779), b = await go(0.781), c = await go(0.779, 0.9, { milkyMax: 2.75 });
+  ok(a.r.feasible && a.r.best.milky > a.m0 && a.again === 0, `폭 77.9% → 재계산 ${a.again}회 · Milky ${a.m0} → ${a.r.best.milky}`);
+  ok(b.again === 1, `폭 78.1% 는 지금처럼 재계산(${b.again}회)`);
+  ok(!c.r.feasible && c.again === 1 && c.r.verified.stats.relNoise === 0.005, `Milky 를 더 못 올리면 끝까지 계산(${c.again}회)`);
+}
 { // 두 값 모두 목표 이상인데 오차 안 = '목표 근처' (전에는 '목표 미달')
   const { r } = await milkyRun((m) => (m === 1 ? 0.5 : 0.804));
   ok(!r.feasible && /^목표 근처 — /.test(r.reason) && !/미달 —|올려도 목표 미달/.test(r.reason) && /폭 균일도 80\.4%/.test(r.reason) && /확정/.test(r.reason), `근처 문구: ${r.reason}`);
@@ -54,6 +66,13 @@ const milkyRun = async (U, extra = {}) => { const calls = [], r = await runAutoD
   ok(a.r.feasible && a.r.best.milky > mm && a.r.best.count === n0 && counts.length === 2 && !at.some((c) => c.n !== n0 && c.noise === 0.005), `LED ${counts.join(' → ')} 폭 그대로 → 재계산 없이 Milky ${mm} → ${a.r.best.milky}`);
   n0 = mm = null; const up = await run((d) => { n0 ??= d.count; mm ??= d.milky; return d.milky < mm ? 0.7 : d.count > n0 ? 0.86 : 0.79; });
   ok(up.r.feasible && up.r.best.count > n0 && up.r.best.milky === mm, `폭이 오르면 지금처럼 LED 우선(${n0} → ${up.r.best.count}개 · Milky 그대로)`);
+  { // LED: 마지막으로 늘려 본 개수가 폭만 2%p 이상 모자라면 재계산 없이 Milky 로 · 그 전 개수는 지금처럼 확인(2026-12-26 사용자)
+    const go = async (W) => { let c0 = null, mz = null; const q = await run((d) => { c0 ??= d.count; mz ??= d.milky; return d.milky > mz ? 0.86 : d.milky < mz ? 0.7 : W[d.count - c0] ?? W[2]; });
+      return { r: q.r, c0, mz, re: [0, 1, 2].map((i) => q.calls.filter((c) => c.screen && c.m === mz && c.n === c0 + i && c.noise === 0.005).length).join() }; };
+    const a = await go([0.7705, 0.775, 0.7795]), b = await go([0.73, 0.755, 0.779]);
+    ok(a.r.feasible && a.r.best.milky > a.mz && a.re === '1,1,0', `조금 미달: LED ${a.c0}~${a.c0 + 2}개 재계산 ${a.re}회 → ${a.r.best.count}개 · Milky ${a.r.best.milky}`);
+    ok(b.r.feasible && b.r.best.count === b.c0 + 2 && b.r.best.milky > b.mz && b.re === '0,0,0', `많이 미달(스크린바): LED ${b.c0} → ${b.r.best.count}개(폭 오른 안 유지) · 재계산 ${b.re}회 · Milky ${b.r.best.milky}`);
+  }
   { // 개수 줄이기 확인이 이미 정밀 판정이 끝난 개수를 다시 재지 않음(2026-12-26, 스크린바 34개를 두 번 — 3분 넘게)
     const q = await run((d) => (d.count >= 11 ? 0.86 : d.count === 10 ? 0.79 : 0.7), { leds: true }, (d) => (d.count >= 10 ? 0.85 : 0.5), { minimizeLeds: true });
     const c10 = q.calls.filter((c) => c.n === 10 && c.screen && c.noise === 0.005), cc = q.r.steps.filter((x) => x.stage === 'countCheck');
