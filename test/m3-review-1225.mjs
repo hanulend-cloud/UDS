@@ -53,6 +53,8 @@ const J = JSON.stringify;
   ok(!/빠른 계산/.test(h.match(/data-side="before"[\s\S]*?<\/section>/)[0]) && /최적화 시작 시점 · 고화질/.test(h), '이전 = 고화질');
   ok(/시작 전 화면 59\.0% \/ 58\.9% · 저화질/.test(h), '시작 전 화면 값과 화질');
   ok(!/시작 전 화면/.test(resultViewHtml({ ...r, cur: { ...r.cur, shown: null } })), '화질이 같으면 덧붙이지 않음');
+  const sk = { ...r, layoutDiff: { before: [[0, 0, 0]], after: [[0, 0, 0], [5, 0, 0]] }, countSkip: { count: 54, margin: 0.0109 } };
+  ok(/54개에서 통과 여유 1\.0%p — 1\.5%p 보다 작아/.test(resultViewHtml(sk)) && !/더 줄여 보지 않음/.test(resultViewHtml({ ...sk, countSkip: undefined })), 'LED 줄이기를 생략한 까닭 표시(2026-12-26)');
   const f = adFromFile(JSON.parse(J(adToFile({ result: r }, null))));
   ok(f.result.cur.shown?.q === '저화질', '파일에 저장해도 남음');
 }

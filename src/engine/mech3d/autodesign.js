@@ -327,7 +327,7 @@ export function lowestEnough(rows) {
 // 새로 시작하는 정밀 판정은 LOWER_TRIES 번 · LOWER_MS 안에서만
 // 목표에 닿는 최소값(2026-12-19 사용자) — 정밀 여유 LOWER_AIM(1.5%p)을 겨누고 1%p(또는 오차) 이상이면 받아들임. 여유가 LOWER_STOP(2%p) 이하면 다 낮춘 것
 // 한 번 빗나가면 빠른 값은 더 안 쓰고 정밀 값 두 개(미달·통과) 사이를 좁힘(2026-12-20 라이트바: 빠른 값이 어긋나 여유 5.8%p 를 남기고 멈췄음)
-const LOWER_TRIES = 5, LOWER_MS = 600000, LOWER_MIN = 0.5, LOWER_GAP = 0.1, LOWER_AIM = 0.015, LOWER_STOP = 0.02, LOWER_FAR = 0.03;   // FAR = 짧은 추정(큰 칸 = 더 좋게 나옴)이 이만큼 미달이면 정밀 계산 생략
+const LOWER_TRIES = 5, LOWER_MS = 600000, LOWER_MIN = 0.5, LOWER_GAP = 0.1, LOWER_AIM = 0.015, LOWER_STOP = 0.02, LOWER_FAR = 0.03, FEWER_MIN = 0.015;   // FAR = 짧은 추정(큰 칸 = 더 좋게 나옴)이 이만큼 미달이면 정밀 계산 생략
 // 낮출 자리(순수) — (lo, hi) 안에서 빠른 여유 + off(정밀 − 빠른) 가 LOWER_AIM 이상으로 이어지는 가장 낮은 Milky. 없으면 null. rowsAt(m) = m 둘레 창의 행
 export async function lowerPick(rowsAt, lo, hi, off) {
   const good = (r) => r.margin + off >= LOWER_AIM - 1e-9;
@@ -1610,6 +1610,9 @@ export async function runAutoDesign(cfg, io) {
     let hi = totalLeds(d) / stride, lo = Math.max(reduceRing ? 2 : 0, Math.floor(hi * 0.8));
     for (let i = 0; hi - lo > 1 && i < 7; i++) {
       if (stop()) return halt();
+      // 통과 여유가 1.5%p 보다 작으면 더 줄여 보지 않음(2026-12-26 사용자: 스크린바에서 폭 +1.0%p 통과 뒤 48·50·52개 확인에 9분, 모두 통과 못 함)
+      const spare = quickMargin(verified.stats, obs);
+      if (spare < FEWER_MIN - 1e-9) { steps.push({ stage: 'countSkip', count: totalLeds(d), margin: spare }); break; }
       const n = Math.floor((hi + lo) / 2);
       const layout = reduceRing ? ring.stagger(n) : ledMore(n * stride);
       if (!layout) { lo = n; continue; }

@@ -684,8 +684,9 @@ function layoutTable(r) {
   const xy = p => p ? p.map(v => v.toFixed(2)).join(' / ') : '–';
   const rows = Array.from({length:Math.max(a.length,b.length)}, (_,i) =>
     '<tr><td>'+(i+1)+'</td><td>'+xy(a[i])+'</td><td>'+xy(b[i])+'</td></tr>').join('');
-  const checks = r.countChecks?.length ? '<details data-keep="counts"><summary>LED 수량별 고화질 검증</summary>' +
-    r.countChecks.map(t => '<div>' + t.count + '개' + (t.layout ? ' · '+esc(t.layout) : '') + (Number.isFinite(t.milky) ? ' · Milky ' + fmtMilky(t.milky) : '') + ' · 길이 ' + fmtJudge(t.len) + ' · 폭 ' + fmtJudge(t.wid) + (t.ok ? ' · 통과' : ' · '+esc(t.why || '통과 미확인')) + '</div>').join('') + '</details>' : '';
+  const checks = r.countChecks?.length || r.countSkip ? '<details data-keep="counts"><summary>LED 수량별 고화질 검증</summary>' +
+    (r.countChecks ?? []).map(t => '<div>' + t.count + '개' + (t.layout ? ' · '+esc(t.layout) : '') + (Number.isFinite(t.milky) ? ' · Milky ' + fmtMilky(t.milky) : '') + ' · 길이 ' + fmtJudge(t.len) + ' · 폭 ' + fmtJudge(t.wid) + (t.ok ? ' · 통과' : ' · '+esc(t.why || '통과 미확인')) + '</div>').join('') +
+    (r.countSkip ? '<div class="mut">' + r.countSkip.count + '개에서 통과 여유 ' + (Math.floor(r.countSkip.margin * 1000 + 1e-9) / 10).toFixed(1) + '%p — 1.5%p 보다 작아 LED 를 더 줄여 보지 않음</div>' : '') + '</details>' : '';
   return checks + '<details data-keep="coordinates"><summary>LED 중심 좌표 · '+a.length+' → '+b.length+'개 (mm)</summary>'+
     '<div class="mut">도면 기준 발광점입니다. 두 목록은 각 배치 순서이며 같은 부품 번호를 뜻하지 않습니다.</div>'+
     '<div style="max-height:180px;overflow:auto"><table style="width:100%;text-align:center;font-variant-numeric:tabular-nums"><thead><tr><th>순번</th><th>이전 X / Y</th><th>이후 X / Y</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';

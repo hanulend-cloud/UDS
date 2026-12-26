@@ -46,9 +46,9 @@ const milkyRun = async (U, extra = {}) => { const calls = [], r = await runAutoD
 { // LED: 폭만 모자라고 늘린 후보의 첫 고화질 폭이 안 오르면 재계산 없이 Milky 로
   const G = { ns: 100, nw: 1, ds: 1, cell: 1, w0: -0.5, L: 100, closed: false, winS: 10, area: new Float64Array(100).fill(1), valid: new Uint8Array(100).fill(1) }, line = { length: 100, closed: false };
   const cand = candidateGrid(line, { sStep: 2 }), maps = cand.map(({ s: p }) => Float32Array.from({ length: 100 }, (_, i) => Math.exp(-((i + 0.5 - p) ** 2) / 20))), B = { cand, maps, emitted: 1, gaps: [], sMargin: 0 };
-  const run = async (wid, stages = { leds: true, milky: true }, quick = () => 0.85, more = {}, len = () => 0.9) => { const calls = []; const r = await runAutoDesign({ stages, obs: T, current: { milky: 1, count: 3, pitch: 0, rows: 1 }, milkyMax: 5, G, line, nMax: 30, rowsOptions: [1], ladderMs: 1e9, screenGrid: true, ...more }, {
+  const run = async (wid, stages = { leds: true, milky: true }, quick = () => 0.85, more = {}, len = () => 0.9, k = 1) => { const calls = []; const r = await runAutoDesign({ stages, obs: T, current: { milky: 1, count: 3, pitch: 0, rows: 1 }, milkyMax: 5, G, line, nMax: 30, rowsOptions: [1], ladderMs: 1e9, screenGrid: true, ...more }, {
     progress() {}, cancelled: () => false, basis: async () => B, milkyRows: async (d, ms) => rowsOf(ms),
-    verify: async (d, o = {}) => { calls.push({ n: d.count, m: d.milky, ...o }); return { screen: !!o.screen, stats: s(len(d, o), d.count === 3 ? 0.4 : o.screen ? wid(d) : quick(d), o.noise ?? 0.02), eff: 0.3, photons: 1e7 }; } }); return { r, calls }; };
+    verify: async (d, o = {}) => { calls.push({ n: d.count, m: d.milky, ...o }); return { screen: !!o.screen, stats: s(len(d, o), d.count === 3 ? 0.4 : o.screen ? wid(d) : quick(d), o.noise ?? 0.02, k), eff: 0.3, photons: 1e7 }; } }); return { r, calls }; };
   let n0 = null, mm = null; const flat = (d) => { n0 ??= d.count; mm ??= d.milky; return d.milky > mm ? 0.86 : d.milky < mm ? 0.7 : 0.79 - 0.002 * (d.count - n0); };
   const a = await run(flat), at = a.calls.filter((c) => c.screen && c.m === mm && c.n !== 3), counts = [...new Set(at.map((c) => c.n))];
   ok(a.r.feasible && a.r.best.milky > mm && a.r.best.count === n0 && counts.length === 2 && !at.some((c) => c.n !== n0 && c.noise === 0.005), `LED ${counts.join(' → ')} 폭 그대로 → 재계산 없이 Milky ${mm} → ${a.r.best.milky}`);
@@ -63,6 +63,13 @@ const milkyRun = async (U, extra = {}) => { const calls = [], r = await runAutoD
     let m1 = null; const len = (d, o) => { if (o.screen) m1 ??= d.milky; return m1 != null && d.milky > m1 + 0.3 ? 0.9 : d.count >= 10 ? 0.86 : o.screen ? 0.77 : 0.7; };
     const q = await run(() => 0.9, undefined, () => 0.9, { minimizeLeds: true }, len), cc = q.r.steps.filter((x) => x.stage === 'countCheck');
     ok(q.r.feasible && q.r.best.count === 10 && q.r.best.milky <= m1 && cc.some((x) => !x.ok) && cc.every((x) => x.milky === m1), `Milky ${m1} 그대로 ${q.r.best.count}개 · 확인 ${cc.map((x) => `${x.count}개/${x.milky}`).join(', ')}`);
+  }
+  { // 통과 여유가 1.5%p 보다 작으면 LED 줄이기 확인을 건너뜀(2026-12-26 사용자, 스크린바: 폭 +1.0%p 통과 뒤 48·50·52개 확인에 9분, 모두 미달)
+    const thin = await run((d) => (d.count >= 10 ? 0.811 : 0.7), { leds: true }, (d) => (d.count >= 11 ? 0.85 : 0.5), { minimizeLeds: true }, () => 0.9, 0.2);
+    const sk = thin.r.steps.find((x) => x.stage === 'countSkip');
+    ok(thin.r.feasible && !thin.r.steps.some((x) => x.stage === 'countCheck') && Math.abs(sk?.margin - 0.011) < 1e-9 && sk.count === thin.r.best.count, `여유 1.1%p → 줄이기 생략 · ${thin.r.best.count}개 유지`);
+    const wide = await run((d) => (d.count >= 10 ? 0.816 : 0.7), { leds: true }, (d) => (d.count >= 11 ? 0.85 : 0.5), { minimizeLeds: true }, () => 0.9, 0.2);
+    ok(wide.r.feasible && wide.r.steps.some((x) => x.stage === 'countCheck'), '여유 1.6%p → 지금처럼 줄여 봄');
   }
   n0 = mm = null; const no = await run((d) => { n0 ??= d.count; mm ??= d.milky; return 0.79 - 0.002 * (d.count - n0); }, { leds: true });
   const nc = no.calls.filter((c) => c.screen && c.n !== 3 && c.n !== n0 && c.noise === 0.005);
