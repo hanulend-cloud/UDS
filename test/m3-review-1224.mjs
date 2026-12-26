@@ -11,13 +11,13 @@ import { ok, done } from './mech3d-util.mjs';
   ok(coarseHint({ ...st, preview: true }, { ds: 1.5, cell: 1.5 }) === null, 'Quick = 표시 없음');
   ok(coarseHint({}, { ds: 1.5, cell: 1.5 }) === null, '값 없음 = 표시 없음');
 }
-{ // 1) 최적화 결과 이전·이후 칸 — 계산 기준을 밝힘(이전 = 빠른 계산 대략값, 이후 = 고화질 정밀 검증)
+{ // 1) 최적화 결과 이전·이후 칸 — 계산 기준을 밝힘(이전·이후 모두 고화질 · 2026-12-25 고침)
   const { resultViewHtml } = await import('../src/ui/m3/autodesign-panel.js');
   const r = { feasible: true, fineGrid: true, cur: { Ulen: 0.66, Uwid: 0.594, milky: 3 }, best: { Ulen: 0.931, Uwid: 0.806, milky: 3.75 }, targets: { len: 0.8, wid: 0.8 } };
   const h = resultViewHtml(r);
-  ok(/최적화 시작 시점 · 빠른 계산/.test(h) && /고화질에서 다시 계산하면/.test(h), '이전 = 빠른 계산(툴팁에 고화질 차이 설명)');
+  ok(/최적화 시작 시점 · 고화질/.test(h) && /저·중화질 화면 값보다/.test(h), '이전 = 고화질로 다시 계산(툴팁에 화면 값과의 차이 설명)');
   ok(/정밀 검증 · 고화질/.test(h), '이후 = 정밀 검증 · 고화질');
-  ok(!/빠른 계산/.test(resultViewHtml({ ...r, fineGrid: false })), '정밀 검증을 안 했으면 기준이 같아 표시 없음');
+  ok(!/시작 시점 · 고화질/.test(resultViewHtml({ ...r, fineGrid: false })), '정밀 검증을 안 했으면 기준이 같아 표시 없음');
 }
 { // 2) 최종 검증의 재계산이 여러 번이어도 진행률이 멈추지 않음 · 남은 시간은 검증 단계에서 안 보임(재계산 횟수를 미리 알 수 없음)
   const { verifyCreep } = await import('../src/ui/m3/opt-dash.js');

@@ -11,7 +11,7 @@ export function physicsKey(M) {
   if (!M) return '';
   const { name, viewState, groups, parts, ...rest } = M;
   if (rest.observe) { const { targetLumOn: _o, targetLumKeep: _l, ...obs } = rest.observe; rest.observe = obs; }   // 밝기 확인 켜짐 = 보기 선택
-  return JSON.stringify({ ...rest, parts: (parts ?? []).map(({ name: _n, matFirst: _f, matAuto: _a, matKeep: _k, ...p }) => p) });   // 소재 기록(처음 값·자동·유지 표시, 2026-12-14)은 계산과 무관
+  return JSON.stringify({ ...rest, parts: (parts ?? []).map(({ name: _n, matFirst: _f, matAuto: _a, matKeep: _k, matOrig: _r, ...p }) => p) });   // 소재 기록(처음 값·자동·유지 표시·원래 값, 2026-12-14)은 계산과 무관
 }
 export function initialSession() {
   return {

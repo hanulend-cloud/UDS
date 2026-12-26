@@ -39,6 +39,14 @@ export function judgeStats(s, obs) {
   const len = uVerdict(s.Ulen, obs.targetLen, s.seLen, s.relNoise), wid = s.Uwid == null ? '' : uVerdict(s.Uwid, obs.targetWid, s.seWid, s.relNoise);
   return { len, wid, all: len === 'bad' || wid === 'bad' ? 'bad' : len === 'near' || wid === 'near' ? 'near' : 'ok' };
 }
+// 분명한 미달(2026-12-26 사용자: 미달이 분명한 후보에 몇 분씩 쓰지 않음) — 한 방향이라도 오차 2배에 노이즈로 낮게 나오는 몫(노이즈 1배)까지 더해도 목표 아래.
+// 묶음 10개로 잰 오차는 우연히 작을 수 있어 노이즈 × 값보다 작게는 안 봄. 판정이 아니라 중간 후보의 재계산을 멈추는 데만 씀(최종안은 끝까지 계산)
+export function clearMiss(s, obs) {
+  if (!s || s.empty || !(s.relNoise > 0)) return false;
+  const one = (v, t, se) => Number.isFinite(v) && t > 0 && v + NEAR_SE * Math.max(Number.isFinite(se) ? se : 0, s.relNoise * v) + s.relNoise < t;
+  return one(s.Ulen, obs.targetLen, s.seLen) || one(s.Uwid, obs.targetWid, s.seWid);
+}
+export const missWatch = (obs) => { let n = 0; return (s) => (n = clearMiss(s, obs) ? n + 1 : 0) >= 2; };   // 계산 도중 확인: 연속 두 번 분명할 때만
 // 균일도 표시 — 미달인데 반올림하면 목표와 같아 보일 때만 세 자리(0.795 ✕)
 // 균일도 표시 = 내림(판정과 엇갈리지 않게, results-panel.fmtU 와 같음) — 카드는 반올림, 화면은 내림이라 같은 0.7886 이 0.79 와 0.78 로 달랐음(2026-11-05)
 // 균일도 표시(2026-11-08) = % 소수 한 자리, 0.1% 단위 내림(판정과 같은 쪽으로) — 어디서나 이 셋만 씀

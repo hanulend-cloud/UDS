@@ -4,6 +4,7 @@
 import { intersectRay, queryBox } from './bvh.js';
 import { defaultChecks } from './defs.js';
 import { isUntraced } from './scene3d.js';
+import { restoreAutoPart } from './materials.js';
 
 const PARITY_DIR = [0.48, 0.6, 0.64];   // 단위 벡터, 축·대각과 어긋나게(모서리 스침 줄임)
 const unitV = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); }, PARITY_DIR2 = unitV([-0.5377, 0.2891, 0.7923]), PARITY_DIR3 = unitV([0.3119, -0.8253, 0.4708]);   // 무리수에 가까운 방향 — 격자 좌표에서 모서리를 동시에 지나지 않게
@@ -209,6 +210,13 @@ export function opaqueOnPath({ rt, mspec, emitters = [], obsParts, half = 30, nR
   }
   for (const q of obsParts) if (cand(q)) out.add(q);
   return [...out].sort((a, b) => a - b);
+}
+// 자동 Milky 계획(2026-12-25) — set = 새로 Milky 로 바꿀 부품, back = 전에 자동으로 바꿨지만 지금 관측면으로 가는 길에 없어 원래 소재로 되돌릴 부품
+export function autoMilkyPlan({ rt, mspec, emitters = [], obsParts }) {
+  if (!emitters.length || !obsParts?.size) return { set: [], back: [] };
+  const orig = mspec.parts.map((p) => (p.role === 'pcb' || p.role === 'light' || isUntraced(p) ? null : restoreAutoPart(p)));
+  const on = opaqueOnPath({ rt, mspec: { ...mspec, parts: mspec.parts.map((p, i) => orig[i] ?? p) }, emitters, obsParts });
+  return { set: on.filter((i) => !orig[i]), back: orig.flatMap((p, i) => (p && !on.includes(i) ? [i] : [])) };
 }
 // 기하 점검 ①②③ 묶음 — 기준값은 mspec.checks(없으면 기본)
 export function runGeomChecks({ rt, mspec, emitters = [], bodies = [], obsParts = new Set(), beam = 120, exclude = [] }) {

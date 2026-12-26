@@ -15,7 +15,7 @@ import { translationOf, stepHowNote } from '../../export/brep-match.js';
 import { mountSplit, mountColSplit } from './pane-split.js';
 import { findLeds, supportPart, emitterFaceAway, autoLedGroup, autoStepLeds, findPcbParts } from '../../engine/mech3d/led-detect.js';
 import { loadClear, saveClear, clearExportJson, clearImport, parseMaterialFile } from '../../model/material-io.js';
-import { partName, partNames, matchSurface, surfaceKinds, setPartMaterial, setPartMaterialParam, autoMilkyPart, userMaterialPart, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
+import { partName, partNames, matchSurface, surfaceKinds, setPartMaterial, setPartMaterialParam, autoMilkyPart, restoreAutoPart, userMaterialPart, syncPcb, setPcbOff, pcbAllOff, setPcbR, pcbPickPlan, pcbNames, clampPcbPct, CLEAR_BASE, applyClearEntry, clearEntryFromForm, editClearEntry, syncClearParts } from '../../engine/mech3d/materials.js';
 import { userMilkyEntry, isUserMilky, beadText, usedUserMilky, restoreUserMilky } from '../../model/user-milky.js';
 import { beadMaterial } from '../../engine/l2/mie-preset.js';
 import { MILKY_UI_MAX } from '../../engine/l2/material.js';
@@ -23,7 +23,7 @@ import { lineFromData, lightData, obsDirection, widthDirection, ledRowAxis } fro
 import { tallyGeometry, tallyStats, fineGain, autoCells, autoWidthCell, edgeOf, quickErr, QUICK_SE, obsDist } from '../../engine/mech3d/tally.js';
 import { isUntraced, tracedParts } from '../../engine/mech3d/scene3d.js';
 import { bounds } from '../../engine/mech3d/mesh.js';
-import { runGeomChecks, checkInterference, offSupport, boxTravel, checkLeak, opaqueOnPath } from '../../engine/mech3d/checks.js';
+import { runGeomChecks, checkInterference, offSupport, boxTravel, checkLeak, autoMilkyPlan } from '../../engine/mech3d/checks.js';
 import { createStore, PHYSICS, GEOM_CHECK, PERSIST_TAGS, physicsKey } from './store.js';
 import { lumFor, createProgressive, photonCap, fmtProg, interactOverlap, slowPortText, previewWanted, seedToJson, seedFromJson } from './progressive.js';
 import { createPool } from './pool.js';
@@ -39,18 +39,18 @@ import { createOptDash, createSimDash, simPct, traceFrac, verifyCreep, VERIFY_SC
 import { geomQuery, geomLimit, geomClash } from './geom-client.js';
 import { renderPropertyPanel } from './property-panel.js';
 import { optCtl, rerunAsk } from './run-ctl.js';
-import { judgeStats, fmtJudge, fmtMilky } from '../../engine/mech3d/tally.js';
+import { judgeStats, missWatch, fmtJudge, fmtMilky } from '../../engine/mech3d/tally.js';
 import { watchNumInputs } from './num-fit.js';
 import { meshInfo, clearDbHtml, clearAddFormHtml, reflAddFormHtml, wireMaterialDb, dbFormState, setPartTab } from '../mech3d-panel.js';
 import { isAdmin } from '../../model/admin.js';
 import { renderAdvanced } from '../l2-advanced.js';
 import { defaultRowGap, renderReflDb, setLpTab, refreshObsNow, refreshLedLum, judgeSize } from '../mech3d-light-panel.js';
 import { positionsFromLayout, addPosition, alignPositions } from '../../engine/mech3d/led-edit.js';
-import { createResultsPanel } from './results-panel.js';
+import { createResultsPanel, coarseHint } from './results-panel.js';
 const SHOW_TREND = false;   // 결과판 계산 추이 그래프(2026-11-23 사용자 — 일단 숨김)
 import { renderStatusBar, leakText } from './status-bar.js';
 import { createAdRunner, resumable } from './autodesign-run.js';
-import { renderAutoPanel, scopePresets, seedFits, milkyTable, stageAvailability, clampCap, overallFrac, etaText, reusableCurrent, defaultHousingPart, applyDz, applyFinish, capDefault, nextFinish, finishText, shapeText, tileConfigHtml, AD_ITEMS, resultStageFlags, histFromRun, mergeHist, stageEffects, factorResult, adToFile, adFromFile, thumbMap, reviewFlow } from './autodesign-panel.js';
+import { renderAutoPanel, scopePresets, seedFits, milkyTable, stageAvailability, clampCap, overallFrac, etaText, reusableCurrent, defaultHousingPart, applyDz, applyFinish, capDefault, nextFinish, finishText, shapeText, tileConfigHtml, AD_ITEMS, resultStageFlags, histFromRun, mergeHist, stageEffects, factorResult, adToFile, adFromFile, gridUndo, restoreGrid, thumbMap, reviewFlow } from './autodesign-panel.js';
 import { ledHeightRange, heightCandidates, catalogOf, finishCandidatesFor, setReflMaterial, partFinishEdit } from '../../engine/mech3d/housing-led.js';
 import { migrateFinishCatalog, reflectPatch, copyAsUser, entryFromForm, addSamples, parsePercents, uniqueReflId } from '../../model/reflect-db.js';
 import { detectCavity, ringMesh, ringInputs } from '../../engine/mech3d/ring-cavity.js';
@@ -550,10 +550,10 @@ function guidance(snap) {
   const M = A.store.mspec, S = A.store.session;
   if (snap.state === 'error') return `계산 실패: ${snap.error}`;
   if (!M.parts.length) return '도면을 추가하세요 — 파일 › 가져오기';   // 하단 안내와 같은 순서(2026-12-15)
-  if (!S.ledLoading && !stepState(M).led) return '광원을 지정하세요 — 명령 막대의 ① 광원(LED) 지정';
-  if (!M.observe.faces.length) return '관측면을 지정하세요 — 명령 막대의 👁 관측면';
+  if (!S.ledLoading && !stepState(M).led) return '광원을 지정하세요 — 진행 단계 ① 광원(LED) 지정';
+  if (!M.observe.faces.length) return '관측면을 지정하세요 — 진행 단계 ② 관측면 지정';
   if (!S.line) return S.lineErr || '관측 라인 인식 중…';
-  if (snap.state === 'idle' && snap.reason === 'notReady') return S.ledLoading ? 'LED STEP 불러오는 중…' : '광원을 지정하세요 — 명령 막대의 ① 광원(LED) 지정';   // 읽는 중엔 지정 안내 대신(2026-11-30)
+  if (snap.state === 'idle' && snap.reason === 'notReady') return S.ledLoading ? 'LED STEP 불러오는 중…' : '광원을 지정하세요 — 진행 단계 ① 광원(LED) 지정';   // 읽는 중엔 지정 안내 대신(2026-11-30)
   if (!snap.stats) return snap.state === 'pending' ? '' : '계산 시작 중…';
   if (snap.stats.empty) return '판정할 유효 셀이 없음 — 관측면이 너무 좁거나 가장자리 제외가 큼';
   return '';
@@ -675,16 +675,22 @@ function rerunGeomChecks() {
 // 광경로 위 불투명 부품 = Milky 3.0 자동(2026-12-14 사용자 — 도면을 처음 불러오면 모두 불투명이라 빛이 관측면에 못 가고, 어느 부품을 바꿀지 모름).
 // LED·관측면이 있을 때 LED→관측 부품 직선이 지나는 불투명 부품만(투명으로 정해진 부품·PCB·사용자가 불투명으로 고른 부품은 그대로). 몰래 바꾸지 않게 상단 알림 + Ctrl+Z
 function autoMilkyOnPath(rt, M, emitters) {
-  const tg = opaqueOnPath({ rt, mspec: M, emitters, obsParts: new Set(M.observe.faces.map((f) => f.part)) });
-  const key = `${tg.join()}|${M.observe.faces.map((f) => `${f.part}:${f.face}`).join()}`;
-  if (!tg.length || key === A.autoMilkyKey) return;   // 같은 대상을 이미 바꿨음 = 되돌리기(Ctrl+Z)로 돌아온 것 — 다시 바꾸지 않음
+  if (!emitters.length || !M.observe.faces.length) return;
+  const { set: tg, back: off } = autoMilkyPlan({ rt, mspec: M, emitters, obsParts: new Set(M.observe.faces.map((f) => f.part)) });
+  // 관측면이 바뀌었을 때만 되돌림(2026-12-25 — 잘못 누른 부품이 Milky 로 남던 것). LED 이동·최적화 적용으로는 소재를 되돌리지 않음
+  const fk = M.observe.faces.map((f) => `${f.part}:${f.face}`).join(), back = A.autoMilkyFaces != null && A.autoMilkyFaces !== fk ? off : [];
+  A.autoMilkyFaces = fk;
+  const key = `${tg.join()}|${fk}`;
+  if (!back.length && (!tg.length || key === A.autoMilkyKey)) return;   // 같은 대상을 이미 바꿨음 = 되돌리기(Ctrl+Z)로 돌아온 것 — 다시 바꾸지 않음
   setTimeout(() => {   // 점검 도중(갱신 처리 안)에 다시 갱신하지 않게
     if (!A) return;
     A.autoMilkyKey = key; A.hist?.cut();   // 되돌리기 한 칸 = 자동 변경만(바로 앞 관측면 지정 등은 그대로)
     A.store.update('material', (m, x) => {
-      const done = tg.filter((i) => m.parts[i]?.material?.kind === 'opaque' && !m.parts[i].matKeep), names = done.map((i) => partName(m.parts, i)).join(', ');   // 이름 = 바꾸기 전
+      const done = tg.filter((i) => m.parts[i]?.material?.kind === 'opaque' && !m.parts[i].matKeep), nm = (a) => a.map((i) => partName(m.parts, i)).join(', '), names = nm(done);   // 이름 = 바꾸기 전
+      const undone = back.filter((i) => restoreAutoPart(m.parts[i])), backTxt = undone.length ? `원래 소재로 되돌림: ${nm(undone)} (지금 관측면의 광경로가 아님)` : '';
+      for (const i of undone) m.parts[i] = restoreAutoPart(m.parts[i]);
       for (const i of done) m.parts[i] = autoMilkyPart(m.parts[i]);
-      if (done.length) x.status = `자동 Milky 3.0: ${names} (광경로 위 불투명) · 되돌리기 Ctrl+Z · 실제 소재는 부품 속성에서`;   // 화면 아래 알림 줄(2026-12-14 사용자: 결과 칸이 아니라 하단에)
+      if (done.length || undone.length) x.status = [done.length ? `자동 Milky 3.0: ${names} (광경로 위 불투명)` : '', backTxt, '되돌리기 Ctrl+Z · 실제 소재는 부품 속성에서'].filter(Boolean).join(' · ');   // 화면 아래 알림 줄(2026-12-14 사용자: 결과 칸이 아니라 하단에)
     });
   }, 0);
 }
@@ -1395,6 +1401,11 @@ async function adRunBoost() {
 // 상단 ④·⑤ 칩 = 떠 있는 창이 열려 있음(같은 색 밑줄 + ▾, 2026-11-16 사용자)
 function winOpenChip(k, on) { const b = document.querySelector(`#m3-cmd [data-c="${k}"]`); if (!b) return; b.classList.toggle('win-open', !!on); b.setAttribute('aria-pressed', String(!!on)); }
 const progress0 = (t) => { const st = A?.ad; if (st?.running) { st.running = { ...st.running, text: t }; renderAuto(); } };
+// 지금 화면의 균일도가 저·중화질 값이면 { Ulen, Uwid, q } — 고화질·미리보기·계산 중이면 null
+function shownNow() {
+  const s = A.prog.snapshot(), q = s.state === 'done' && !s.stats?.empty ? coarseHint(s.stats, s.G) : null;
+  return q ? { Ulen: s.stats.Ulen, Uwid: s.stats.Uwid ?? null, q: q.text } : null;
+}
 async function adRun(opt = {}) {
   closeCompare();
   const a = A, st = adState(), S = A.store.session;
@@ -1407,6 +1418,7 @@ async function adRun(opt = {}) {
   // 탐색은 기존 격자, 최종안과 기준안은 0.5 mm 이하에서 동일 조건으로 검증.
   const fineGrid = { quality: 'high', cellS: M0.observe.cellS > 0 ? Math.min(0.5, M0.observe.cellS) : null,
     cellW: M0.observe.cellW > 0 ? Math.min(0.5, M0.observe.cellW) : null };
+  const shown0 = shownNow();   // 시작 전 화면 값(저·중화질) — 결과 '이전' 칸에 함께
   Object.assign(M0.observe, fineGrid);
   const avail = adAvail(M0), stages = opt.stages ? { ...opt.stages } : { milky: st.sel.milky && avail.milky.ok, leds: st.sel.leds && avail.leds.ok, shape: st.sel.shape && avail.shape.ok && avail.shape.parts.includes(st.sel.shapePart),
     height: false, housing: st.sel.housing && avail.housing.ok && avail.housing.parts.includes(st.sel.housingPart) };
@@ -1633,7 +1645,7 @@ async function adRun(opt = {}) {
       return out;
     },
     heightRange: (d) => adHeightRangeAt(designScene(d, ctx).M, line, rt, hInfo?.range ?? [0, 0]),   // ⑤ 후보 범위 = ② 로 옮긴 자리 기준
-    async verify(d, { noise = null, from = null, screen = false, maxMs = 600000, rough = false, estimate = false, quick = false } = {}) {   // quick = 빠른 검토(2026-11-15 사용자): 오차 ±2.5%p 에 닿을 때까지(후보당 최대 60 초) · 최소 광자 수 없음 — Milky 가 높아도 시간이 일정, 오차(seLen·seWid)로 목표 달성 가능성을 봄. 최종안·현재안은 정밀 재계산   // estimate = 화면 격자 판정의 광자 수를 정하는 짧은 추정(8 초)   // screen = 화면 화질 격자로(칸이 작을수록 칸마다 광자가 적음 → 칸 비만큼 광자를 더). noise = 그 노이즈까지(잰 값에서 필요한 광자 수를 노이즈, 10 분 한도). 정밀 재판정(현재안·최종안): 250만 광자(최소 150만, 20초까지) — 광자가 적으면 균일도(최저÷최고)가 노이즈 때문에 낮게 나옴(6초 제한 때 0.69 vs 실제 0.78)
+    async verify(d, { noise = null, from = null, screen = false, maxMs = 600000, rough = false, estimate = false, quick = false, stopMiss = false } = {}) {   // quick = 빠른 검토(2026-11-15 사용자): 오차 ±2.5%p 에 닿을 때까지(후보당 최대 60 초) · 최소 광자 수 없음 — Milky 가 높아도 시간이 일정, 오차(seLen·seWid)로 목표 달성 가능성을 봄. 최종안·현재안은 정밀 재계산   // estimate = 화면 격자 판정의 광자 수를 정하는 짧은 추정(8 초)   // screen = 화면 화질 격자로(칸이 작을수록 칸마다 광자가 적음 → 칸 비만큼 광자를 더). noise = 그 노이즈까지(잰 값에서 필요한 광자 수를 노이즈, 10 분 한도). 정밀 재판정(현재안·최종안): 250만 광자(최소 150만, 20초까지) — 광자가 적으면 균일도(최저÷최고)가 노이즈 때문에 낮게 나옴(6초 제한 때 0.69 vs 실제 0.78)
       const { M: Md, parts } = designScene(d, ctx);
       const count = L.currentEmitters(Md, line).length;
       const run = lastP?.stage === 'verify' ? ++verifyRun : 0;
@@ -1642,8 +1654,10 @@ async function adRun(opt = {}) {
       const scr = screen || !!(estimate && d.rowCounts && !quick), gridK = scr && !from?.screen ? Math.max(G.ds / Gs.ds, G.cell / Gs.cell) : 1, capN = photonCap(scr ? obsS.quality : 'low'), sig = JSON.stringify(d), resume = noise ? resumable(from, sig, scr) : null;   // 같은 설계·격자를 더 정밀하게 잴 때는 앞 계산에 이어서(N = 전체 광자 수)
       // 같은 배치 통계로 목표 오차를 연속 두 번 확인. 임계값 부근의 추가 검증은 엔진이 그대로 수행한다.
       let stable = 0;
+      const missed = stopMiss ? missWatch(obs) : null;   // 중간 후보: 미달이 분명해지면 멈춤(2026-12-26)
       const converged = bs => {
         const s = tallyStats(scr ? Gs : G, bs, scr ? obsS : obs);
+        if (missed?.(s)) return true;
         const valid = !s.empty && Number.isFinite(s.relNoise) && s.relNoise <= noise * .95 &&
           Number.isFinite(s.Ulen) && (!(obs.targetWid > 0) || Number.isFinite(s.Uwid));
         stable = valid ? stable + 1 : 0;
@@ -1749,7 +1763,7 @@ async function adRun(opt = {}) {
     st.result = { layoutDiff, edgeLow:res.steps?.find(s=>s.stage==='ringFit')?.edgeLow, retryCount:res.steps?.find(s=>s.stage==='ringFit')?.count, countChecks: res.steps?.filter(s => s.stage === 'countCheck').map(s => ({ count:s.count, layout:s.layout, milky:s.milky, len:s.stats.Ulen, wid:s.stats.Uwid, ok:s.ok, why:s.why })), fineGrid, lockRotation: ctx.lockRotation, wall, section, endFed: endFed(M0, line), keptLayout: res.steps?.some((x) => x.stage === 'ledsRejected'), skipped: res.steps?.find((x) => x.stage === 'targetMet')?.skipped, seed: res.verified?.raw ?? null, shapeLimited: !!res.steps?.find((x) => x.stage === 'shapeField')?.limited, milkyRows: stages.milky && !res.best.shape ? milkyTable(res.steps ?? []) : null, targets: { len: obs.targetLen, wid: obs.targetWid, judge: judgeStats(res.verified?.stats, A.store.mspec.observe) }, design: xyDesign(res.best, ctx), feasible: res.feasible, reason: res.reason, shapeSwing: stages.shape && quickShape && !opt.shapeDeep && !opt.caseCheck, caseCheck: !!opt.caseCheck, shapeNote: res.shapeNote ?? null, sharpErr: res.verified?.sharpErr ?? null, hint: res.hint ?? null, peek: res.peek ?? null, lowered: res.milkyLowered ?? null, shape: res.best.shape ?? null, screen: res.steps?.find((x) => x.stage === 'shapeScreen')?.gains ?? null, stepLeds: nStep, unchanged: !!res.unchanged, ctx, stages: resultStageFlags(stages),
       added: opt.added ?? [], base: opt.base ?? null, inspection, clash: clashN, oneRow: !!st.sel.oneRow, twoRow,
       finish: stages.housing ? (() => { const c = { ...M0.parts[hp].finish, ...(M0.parts[hp].coating ? { coating: M0.parts[hp].coating } : {}) }; return { cur: c, best: res.best.finish ?? c }; })() : null, height: stages.height && hInfo ? { dz: res.best.dz ?? 0, gap: hInfo.gap } : null,
-      cur: { ...cur, shape: sm ? { dt: sm.dt, h: sm.h, R: sm.R, e: sm.e ?? 0, c: sm.c ?? 0, kF: sm.kF ?? null } : null, Ulen: C?.stats?.Ulen, Uwid: C?.stats?.Uwid, lum: C?.lum, eff: C?.eff ?? NaN, profile: C?.stats?.profile ?? null, thumb: thumbMap(C?.stats?.map, C?.stats?.profile?.length ?? 0) },
+      cur: { ...cur, shape: sm ? { dt: sm.dt, h: sm.h, R: sm.R, e: sm.e ?? 0, c: sm.c ?? 0, kF: sm.kF ?? null } : null, Ulen: C?.stats?.Ulen, Uwid: C?.stats?.Uwid, shown: shown0, lum: C?.lum, eff: C?.eff ?? NaN, profile: C?.stats?.profile ?? null, thumb: thumbMap(C?.stats?.map, C?.stats?.profile?.length ?? 0) },
       best: { ...res.best, ...(stp ? { stepOrig: !res.best.stepVirt } : {}), Ulen: res.verified.stats.Ulen, Uwid: res.verified.stats.Uwid, lum: res.verified.lum, eff: res.verified.eff, profile: res.verified.stats.profile ?? null, thumb: thumbMap(res.verified.stats.map, res.verified.stats.profile?.length ?? 0) },
       review: reviewFlow(res.steps ?? [], { cur, nMax: nMaxL, stages: resultStageFlags(stages) }), run: A.optDash?.summary?.() ?? null, lum0: M0.light.spec?.fluxLm > 0 ? A.prog?.snapshot?.()?.photometry?.lum ?? null : null };   // 결과 화면 시안 4(2026-11-25): 빛 분포 그림 · 검토 흐름 · 후보 수/시간
     const gd = alt;
@@ -1888,6 +1902,7 @@ function adApply() {
   st.locked ??= {}; for (const k of lockK) st.locked[k] = { at: tm.getTime() };
   st.lastLock = lockK;
   for (const k of lockK) { if (k === 'position') { st.sel.positionChosen = true; st.sel.leds = false; st.sel.height = false; } else st.sel[k] = false; }
+  const grid = gridUndo(M.observe, r.fineGrid); if (grid) undo.grid = { prev: grid, fine: { ...r.fineGrid } };   // 화질도 되돌리기에(2026-12-25)
   if (undo.milky || undo.manual || undo.stepVirt || undo.shape || undo.shapeMilky || undo.finish || undo.dz) st.undo = undo;
   // 후보 전체를 한 번에 반영해 중간 상태로 광선 계산·기하 검사·화면 갱신을 반복하지 않는다.
   A.store.update('material', (m, x) => {
@@ -2013,6 +2028,7 @@ function adRevert() {
   st.undo = null; st.result = null; st.view = 'set'; A.meshShown = null;
   for (const k of st.lastLock ?? []) { delete st.locked?.[k]; adSel(k, true); }   // 되돌리면 그 항목 고정도 풀고 다시 체크
   st.lastLock = null;
+  if (u.grid) A.store.update('observe', (m) => { restoreGrid(m.observe, u.grid.prev, u.grid.fine); });
   if(u.cavity) A.store.update('material',m=>{
     for(const [i,part] of u.cavity)m.parts[i]=adClone(part);
     applyPartMods(m.parts); m.contacts=redetectContacts(m.contacts);

@@ -255,7 +255,7 @@ export const secRow = (t, n = 3) => `<tr class="m3-sec"><td colspan="${n}">${t}<
 function cmpRows(r) { const { metric, design } = cmpParts(r); return `${secRow('목표 지표')}${metric.join('')}${secRow('설계 최적화 항목')}${design.join('')}`; }
 export function compareHtml(r) {
   const { cur, best, feasible, reason, shape, canRevert = false, unchanged = false, screen = null } = r;
-  const bs = r.base, boost = r.added?.length ? `<div class="m3-boost">체크한 항목만으로는 목표 미달${bs ? ` (길이 균일도 ${fmtJudge(bs.Ulen)} · 폭 균일도 ${fmtJudge(bs.Uwid)}${bs.reason ? ` — ${esc(bs.reason)}` : ''})` : ''} → 보완 자동 추가: <b>${r.added.map(esc).join(' · ')}</b></div>` : '';
+  const bs = r.base, boost = r.added?.length ? `<div class="m3-boost">체크한 항목만으로는 ${/^목표 근처/.test(bs?.reason ?? '') ? '목표 근처(확정 못 함)' : '목표 미달'}${bs ? ` (길이 균일도 ${fmtJudge(bs.Ulen)} · 폭 균일도 ${fmtJudge(bs.Uwid)}${bs.reason ? ` — ${esc(bs.reason)}` : ''})` : ''} → 보완 자동 추가: <b>${r.added.map(esc).join(' · ')}</b></div>` : '';
   const twoRow = best.rows >= 2 && (cur.rows ?? 1) < best.rows ? `<div class="m3-warn">${best.rows}열 배치 = LED PCB 를 새로 설계해야 함</div>` : '';
   const effDrop = Number.isFinite(cur.eff) && Number.isFinite(best.eff) && best.eff - cur.eff <= -0.02 ? `${darkerHtml(cur, best)}<div class="m3-warn lum-only">광 효율 ${((cur.eff - best.eff) * 100).toFixed(1)}%p 감소 — 같은 LED 광속이면 그만큼 어두워짐</div>` : '';
   const clash = r.clash > 0 ? `<div class="m3-clash" role="alert">이 안은 LED ${r.clash}개가 부품과 겹치거나 PCB 밖 — 조립 불가라 적용하지 않음</div>` : '';
@@ -330,7 +330,7 @@ export function shapeMissText(r) {
   const s = r.stages;
   if (!s?.shape || r.feasible) return '';
   const rest = [!s.leds && '① 위치/개수', !s.milky && '② 확산도(Milky)'].filter(Boolean);
-  return rest.length === 2 ? `형상만으로는 목표 미달 — ${rest.join(' · ')} 를 설정에서 선택해 다시 실행하세요` : '';
+  return rest.length === 2 ? `형상만으로는 ${r.targets?.judge?.all === 'near' ? '목표 근처(확정 못 함)' : '목표 미달'} — ${rest.join(' · ')} 를 설정에서 선택해 다시 실행하세요` : '';
 }
 // 스윙 결과 → 정밀 탐색(2026-11-05) — 형상만 돌렸을 때. 효과가 보이면 권함, 없어도 원하면 돌릴 수 있음
 export function shapeDeepBtn(r) {
@@ -374,6 +374,14 @@ export function caseHintText(r) {
 // 최적화 최종 결과를 .uds 에(2026-11-22 사용자) — 적용 전 = 결과 카드(최종 판정 seed 포함), 적용 뒤 = 적용 요약 + 되돌리기 + 고정. 실행 중·되돌린 뒤 = 없음
 // 실행 환경(ctx: 도면 메쉬·라인 함수)·미리보기 메쉬는 빼고 저장 — 열 때 지금 설계로 다시 만들어 붙임(app.js). enc/dec = seed 글 바꾸기(progressive seedToJson/seedFromJson)
 const plain = ({ ctx, preview, ...x }) => x;
+// 적용이 바꾼 화질·칸 크기(2026-12-25) — 되돌리면 적용 전 화질로(안 그러면 같은 설계의 숫자가 달라 보임). 적용 뒤 사용자가 화질을 바꿨으면 그대로
+const GRID = ['quality', 'cellS', 'cellW'], gridOf = (o) => Object.fromEntries(GRID.map((k) => [k, o?.[k] ?? (k === 'quality' ? 'low' : null)]));
+const sameGrid = (a, b) => GRID.every((k) => gridOf(a)[k] === gridOf(b)[k]);
+export const gridUndo = (observe, fine) => (!fine || sameGrid(observe, fine) ? null : gridOf(observe));
+export function restoreGrid(observe, prev, fine) {
+  if (!prev || !fine || !sameGrid(observe, fine)) return false;
+  Object.assign(observe, prev); return true;
+}
 export function adToFile(st, enc) {
   if (!st || st.running) return null;
   if (st.result) return { kind: 'result', data: { ...plain(st.result), seed: st.result.seed ? enc(st.result.seed) : null } };
@@ -637,15 +645,16 @@ function baHtml(r, applied = false, act = {}) {   // act = { before, after } 카
   const bt = brightText(c, b), [ta, tb] = sameScaleThumbs(c, b), same = ta !== c.thumb;
   const column = (x, thumb, after) => {
     const title = after ? '이후' : '이전';
-    // 계산 기준 표시(2026-12-24 기구 검토 1) — 이전 = 후보와 같은 빠른 계산 격자, 이후 = 고화질 정밀 검증. 숫자는 그대로
-    const status = after ? (applied ? '적용됨' : r.unchanged ? '현재안 유지' : r.fineGrid ? '정밀 검증 · 고화질' : '정밀 검증') : r.fineGrid ? '최적화 시작 시점 · 빠른 계산' : '최적화 시작 시점';
-    const stTip = !after && r.fineGrid ? ' title="후보 탐색과 같은 빠른 계산 격자 값(대략값) — 고화질에서 다시 계산하면 다르게 나올 수 있음 · 이후 값은 고화질 정밀 검증"' : '';
+    // 계산 기준 표시(2026-12-24 기구 검토 1) — 이전·이후 모두 고화질로 다시 계산한 값(엔진 judgeCurrent · 2026-12-25 고침: 전에는 이전을 '빠른 계산'이라고 잘못 적음)
+    const status = after ? (applied ? '적용됨' : r.unchanged ? '현재안 유지' : r.fineGrid ? '정밀 검증 · 고화질' : '정밀 검증') : r.fineGrid ? '최적화 시작 시점 · 고화질' : '최적화 시작 시점';
+    const stTip = !after && r.fineGrid ? ' title="이후와 같은 기준(고화질)으로 시작 설계를 다시 계산한 값 — 저·중화질 화면 값보다 낮게 나올 수 있음"' : '';
     const u = (v, k) => after ? val(v, tg[k], tg.judge?.[k]) : fmtJudge(v);
     const shape = x.cavity ? 'PCB 폭 '+x.cavity.pcbWidth.toFixed(2)+' mm · 거리 '+x.cavity.gap.toFixed(2)+' mm' : x.shape ? shapeText(x.shape) : '';
     return `<section class="rs-side" data-side="${after ? 'after' : 'before'}" aria-label="${title} 설계">
       <div class="rs-side-title"><b>${title}</b> <span class="mut"${stTip}>${status}</span></div>
       ${mapThumbSvg(thumb) || '<div class="rs-map mut">저장된 분포 없음</div>'}
       <div class="rs-bav"><span>길이 ${u(x.Ulen, 'len')}</span><span>폭 ${u(x.Uwid, 'wid')}</span><span class="lum-only">효율 ${pc(x.eff)}</span></div>
+      ${!after && Number.isFinite(x.shown?.Ulen) ? `<div class="mut" title="같은 설계 — 계산 화질이 달라 숫자가 다름. 이전·이후 비교는 고화질끼리">시작 전 화면 ${fmtJudge(x.shown.Ulen)}${Number.isFinite(x.shown.Uwid) ? ` / ${fmtJudge(x.shown.Uwid)}` : ''} · ${esc(x.shown.q)}</div>` : ''}
       ${r.section ? sectionDrawing(r.section, after, x) : `<div class="rs-section"><span class="mut">기구 단면 개념도</span>
         <svg class="rs-sec" viewBox="0 16 200 74" role="img" aria-label="${title} 기구 단면">${sectionBody(x, 45, after)}</svg>
       </div>`}
