@@ -42,6 +42,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1e5);
   persp.up.set(0, 0, 1); ortho.up.set(0, 0, 1);
   // orthoHalf = 모델 외곽 구가 들어가는 정투영 반높이(가로가 좁으면 resize 에서 ÷ 가로세로비로 키움 — 시안의 aspect 맞춤)
+  let displayed = null;
   let camera = persp, viewName = 'iso', model = { c: new THREE.Vector3(), r: 10 }, orthoHalf = 10;
   // 숨은 캔버스(폭 0)에서는 1 — 이때 맞춤은 pendingFit 으로 미뤘다가 첫 표시(resize) 때 다시 한다
   // 오른쪽을 덮는 보기 단추 막대 폭(px, 2026-11-30 사용자: 맞춤을 해도 도면 오른쪽이 가려짐) — 화면 중심·맞춤은 남은 왼쪽 영역 기준(setViewOffset)
@@ -190,6 +191,8 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     for (const d of [obsMinDot, obsMaxDot]) if (d?.visible) d.scale.setScalar(OBS_MIN_PX * worldPerPx(d.position));
     obsStart?.children.forEach((o) => { if (o.isSprite && obsStart.visible) o.scale.setScalar(o.userData.px * worldPerPx(o.position)); });   // '0' 글자 = 화면 크기 고정   // 화면 크기 고정(최저·최고 같은 크기)
     renderer.render(scene, camera);
+    if (displayed?.type !== camera.type) displayed = camera.clone(false);
+    else displayed.copy(camera, false);
     if (gz) { gz.c.position.copy(camera.position).sub(controls.target).normalize().multiplyScalar(5.6); gz.c.up.copy(camera.up); gz.c.lookAt(0, 0, 0); gz.r.render(gz.s, gz.c); }
   };
   // 원근 near/far 를 모델 둘레로 좁힌다(r≈700mm 같은 큰 모델에서 깊이 정밀도) — 카메라 ~ 모델 중심 거리 기준.
@@ -574,12 +577,12 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       ln.renderOrder = 2; overlay.add(ln);
     }
     // 관측면 강조: 고른 면들의 바깥 테두리(밝은 하늘색, 가려도 보이게) + 빛 방향 화살표(over.obsArrow = { pos, axis, len, incoming })
-    // 관측 거리(over.screen)면 관측면이 옮겨 간 것처럼 — 실제 면의 테두리·채움은 그리지 않음(채움은 클릭 판정용으로 투명하게 남김)
+    // 가상 관측면은 이동한 위치에서만 표시하고 선택한다.
     const moved = !!(obsShow && over.screen);
     const ob = moved ? null : obsOutline(oFaces);
     if (ob) overlay.add(ob);
     // 색지도가 있으면 하늘색 채움을 투명하게 두어 2D 와 같은 원색·대비를 유지한다(메쉬는 클릭 판정용으로 남김).
-    const of = obsFill(oFaces, obsMesh || moved ? 0 : xray ? 0.4 : 0.3);
+    const of = moved ? null : obsFill(oFaces, obsMesh ? 0 : xray ? 0.4 : 0.3);
     obsFillMesh = of;   // 클릭 판정용(앞 부품에 가려도 관측면을 선택)
     if (of) { overlay.add(of); obsMarks.push((L) => of.material.color.set(L.color)); }   // 색지도가 있으면 투명이라 색지도 색은 그대로
     // 가상 관측면(관측 거리, 2026-11-30) — over.screen = screen-plane.js 결과: 옅은 채움 + 점선 테두리(스크린) + 실선(판정 범위)
@@ -589,8 +592,10 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       extraBox = new THREE.Box3(); for (let k = 0; k < sp.fill.length; k += 3) extraBox.expandByPoint(new THREE.Vector3(sp.fill[k], sp.fill[k + 1], sp.fill[k + 2]));
       fitDepth();
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(sp.fill, 3));
-      const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: OBS_HI, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
-      fm.renderOrder = 1; if (!obsMesh) overlay.add(fm); else fg.dispose();   // 색지도가 있으면 채움 대신 색지도
+      const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: OBS_HI, clippingPlanes: clip, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+      fm.renderOrder = 1;
+      if (!obsMesh) { overlay.add(fm); obsFillMesh = fm; }
+      else { fg.dispose(); fm.material.dispose(); }   // 색지도가 있으면 채움 대신 색지도
       const lines = (arrs, mat) => { obsMarks.push((L) => mat.color.set(L.color)); for (const a of arrs) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const l = new THREE.Line(g, mat); l.computeLineDistances(); l.renderOrder = 3; overlay.add(l); } };
       lines(sp.edges, new THREE.LineDashedMaterial({ color: OBS_HI, dashSize: 2, gapSize: 1.2, depthTest: false }));
       lines(sp.judge, new THREE.LineBasicMaterial({ color: OBS_HI, depthTest: false }));
@@ -672,7 +677,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       if (id !== outlineReq || selOutline) return;
       const m = sel?.part != null ? meshes[sel.part] : null;
       if (!m || !m.visible) return;   // 숨긴 부품은 외곽선도 감춤
-      selOutline = new THREE.LineSegments(edgeGeo(m.geometry), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false, transparent: true, opacity: 0.95 }));
+      selOutline = new THREE.LineSegments(edgeGeo(m.geometry), new THREE.LineBasicMaterial({ color: 0xffb020, clippingPlanes: clip, depthTest: false, transparent: true, opacity: 0.95 }));
       selOutline.renderOrder = 3;
       scene.add(selOutline); render();
     }, g = meshes[sel?.part]?.geometry;
@@ -682,6 +687,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   let multiSel = new Set();   // 함께 고른 부품(Shift+클릭) — 같은 색으로 강조
   function setSelection(s, multi = []) {
     const prevPart = sel?.part, prevMulti = multiSel;
+    if (prevPart === s?.part && sel?.face === s?.face && multi.length === prevMulti.size && multi.every(i => prevMulti.has(i))) return;
     sel = s; multiSel = new Set(multi);
     // 선택이 바뀐 부품만 다시 칠한다(2026-11-11) — 예전엔 화면을 다시 그릴 때마다 전체 부품(삼각형 수백만 개)을 훑어 클릭·갱신이 느렸음
     const touched = new Set([prevPart, sel?.part, ...prevMulti, ...multiSel]);
@@ -866,67 +872,105 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(all, 3));
     guide = new THREE.LineSegments(g, guideMat); guide.renderOrder = 2; scene.add(guide);
   }
-  // 부품 맞힘 판정 — 부품마다 BVH 로 가장 가까운 면을 찾는다(삼각형 전수 검사보다 빠름). 단면을 쓰거나 BVH 가 없으면 three 광선 검사로 대신
+  // 화면에 그린 카메라로 누른 순간의 광선을 보존한다. 휠·맞춤 직후에는 다음 프레임의 투영이 이미 바뀌었을 수 있다.
+  const ray = new THREE.Raycaster();
+  ray.layers.enableAll();
+  const front = new THREE.Vector3();
+  function aim(x, y) {
+    const r = canvas.getBoundingClientRect(), cam = displayed ?? camera;
+    if (!r.width || !r.height) return false;
+    ray.setFromCamera(new THREE.Vector2(2 * (x - r.left) / r.width - 1, 1 - 2 * (y - r.top) / r.height), cam);
+    const depth = -front.setFromMatrixColumn(cam.matrixWorld, 2).dot(ray.ray.direction);
+    // 원근 카메라의 near/far는 카메라 축 방향 거리다.
+    ray.near = cam.near / depth;
+    ray.far = cam.far / depth;
+    return true;
+  }
   function pickPart(filter) {
-    if (clip.length || !meshes.every((m) => partsRef[m.userData.part]?.bvh)) {
-      const hits = ray.intersectObjects(meshes.filter((m) => m.visible && (!filter || filter(m.userData.part))), false);
-      const h = clip.length ? hits.find((x) => clip[0].distanceToPoint(x.point) >= 0) : hits[0];
-      return h ? { part: h.object.userData.part, tri: h.faceIndex, t: h.distance } : null;
-    }
     const o = ray.ray.origin, d = ray.ray.direction;
+    let near = ray.near, far = ray.far;
+    // 단면 안에 남은 광선 구간만 검사한다. 잘려 나간 첫 면 뒤의 교차도 BVH로 찾는다.
+    if (clip.length) {
+      const a = clip[0].distanceToPoint(o), b = clip[0].normal.dot(d);
+      if (b > 0) near = Math.max(near, -a / b);
+      else if (b < 0) far = Math.min(far, -a / b + 1e-9);
+      else if (a < 0) return null;
+      if (near > far) return null;
+    }
     let best = null;
     for (const m of meshes) {
-      if (!m.visible || (filter && !filter(m.userData.part))) continue;
-      const hit = intersectRay(partsRef[m.userData.part].bvh, o.x, o.y, o.z, d.x, d.y, d.z);
-      if (hit && (!best || hit.t < best.t)) best = { part: m.userData.part, tri: hit.tri, t: hit.t };
+      const part = m.userData.part, p = partsRef[part];
+      if (!m.visible || !p.triangles.length || (filter && !filter(part))) continue;
+      const bvh = p.bvh;
+      if (bvh && bvh.positions === p.positions && bvh.triangles === p.triangles) {
+        const h = intersectRay(bvh, o.x, o.y, o.z, d.x, d.y, d.z, near, far);
+        if (h) { far = h.t; best = { part, tri: h.tri, t: far }; }
+      } else {
+        // 가상 LED 등 원본과 좌표가 다르거나 BVH가 없는 부품만 직접 검사한다.
+        const h = ray.intersectObject(m, false).find(x => x.distance >= near && x.distance < far);
+        if (h) { far = h.distance; best = { part, tri: h.faceIndex, t: far }; }
+      }
     }
     return best;
   }
-  const ray = new THREE.Raycaster();
-  ray.layers.enableAll();   // 조작 중 부품 메쉬는 그리기 전용 레이어(1)로 옮겨 두므로, 클릭 판정은 모든 레이어를 본다
-  let down = null;
-  canvas.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.isPrimary) down = [e.clientX, e.clientY]; });
-  canvas.addEventListener('pointercancel', () => { down = null; });
-  // 관측면 채움(양면, 가상 관측면 포함)과 광선 교차(단면에 잘린 쪽 제외). 관측면으로 잡을지는 obsPickWins — 가장 가까운 면이 관측면일 때만(2026-11-30)
-  const ppFace = (pp) => (pp ? { part: pp.part, face: partsRef[pp.part]?.faceIds?.[pp.tri], t: pp.t } : null);
-  const obsHitOf = () => {
-    if (!obsShow || !obsFillMesh) return null;
-    return ray.intersectObject(obsFillMesh, false).find((x) => !clip.length || clip[0].distanceToPoint(x.point) >= 0) ?? null;
-  };
-  // 우클릭(끌지 않음) → onContext({ part, led, x, y }) — 우클릭 끌기는 화면 이동(OrbitControls)이라 메뉴 없음
-  let rdown = null;
-  canvas.addEventListener('pointerdown', (e) => { if (e.button === 2) rdown = [e.clientX, e.clientY]; });
+  const ppFace = pp => pp ? { part: pp.part, face: partsRef[pp.part].faceIds[pp.tri], t: pp.t } : null;
+  function obsWins(pp) {
+    if (!obsShow) return false;
+    // 실제 면은 이미 검사했다. 거리를 띄운 가상 관측면만 표시 위치에서 따로 검사한다.
+    if (!lastOver?.screen) return obsPickWins(ppFace(pp), obsSet, null);
+    const screen = obsMesh ?? obsFillMesh;
+    const hit = screen && ray.intersectObject(screen, false).find(h => !clip.length || clip[0].distanceToPoint(h.point) >= 0);
+    return !!hit && (!pp || hit.distance < pp.t);
+  }
+  const coneHit = () => ray.intersectObjects([...coneMeshes].reverse(), false).find(h => !clip.length || clip[0].distanceToPoint(h.point) >= 0);
+  let down = null, rdown = null;
+  const movedPast = (p, e, limit) => Math.hypot(e.clientX - p.x, e.clientY - p.y) > limit;
+  canvas.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) { down = null; return; }
+    const p = { id: e.pointerId, x: e.clientX, y: e.clientY, parts: partsRef };
+    if (e.button === 0) {
+      if (!aim(p.x, p.y)) { down = null; return; }
+      const cam = displayed ?? camera, h = canvas.getBoundingClientRect().height;
+      const size = 2 / (cam.projectionMatrix.elements[5] * h);
+      down = { ...p, ray: ray.ray.clone(), near: ray.near, far: ray.far,
+        pixel: size, depth: cam.isOrthographicCamera ? 0 : -front.dot(ray.ray.direction) };
+    } else if (e.button === 2) rdown = p;
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (rdown?.id === e.pointerId && movedPast(rdown, e, 8)) rdown.dragged = true;
+    if (down?.id !== e.pointerId) return;
+    if (movedPast(down, e, 4)) down = null;
+    else if (e.pointerType === 'mouse' && e.buttons === 1) e.stopImmediatePropagation();
+  }, { capture: true });
+  canvas.addEventListener('pointercancel', () => { down = rdown = null; });
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (!onContext || (rdown && Math.hypot(e.clientX - rdown[0], e.clientY - rdown[1]) > 8)) { rdown = null; return; }   // 8px 까지는 손떨림(2026-12-01: 4px 는 우클릭이 자주 무시됨)
-    rdown = null;
-    const r = canvas.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    const p = rdown; rdown = null;
+    if (!onContext || p?.dragged || (p && movedPast(p, e, 8)) || !aim(p?.x ?? e.clientX, p?.y ?? e.clientY)) return;
     // 원뿔과 부품 중 더 가까운 쪽 — 왼쪽 클릭 판정과 같은 규칙(2026-11-11)
-    const pp = pickPart(null), cone = ray.intersectObjects([...coneMeshes].reverse(), false)[0], ch = coneWins(pp, cone, isPcb) ? cone : null;
+    const pp = pickPart(null), cone = coneHit(), ch = coneWins(pp, cone, isPcb) ? cone : null;
     const led = ch ? ch.object.userData.nums[Math.floor(ch.faceIndex / CONE_SEG)] : null;
-    const hp = pp ? pp.part : null;
-    onContext({ obs: !ch && obsPickWins(ppFace(pp), obsSet, obsHitOf()), part: hp, face: hp != null ? partsRef[hp]?.faceIds?.[pp.tri] ?? null : null, led, x: e.clientX, y: e.clientY });
+    const obs = !ch && obsWins(pp);
+    const hp = obs && lastOver?.screen ? null : pp?.part ?? null;
+    onContext({ obs, part: hp, face: hp != null ? partsRef[hp]?.faceIds?.[pp.tri] ?? null : null, led, x: e.clientX, y: e.clientY });
   });
   canvas.addEventListener('pointerup', (e) => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) { down = null; return; }
-    down = null;
-    const r = canvas.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    // 단면 중이면 잘려 안 보이는 쪽(평면 거리 < 0)의 교차는 건너뛰고 다음 교차를 쓴다(Raycaster 는 clipping 을 모름)
+    const p = down; down = null;
+    if (!p || p.id !== e.pointerId || e.button !== 0 || movedPast(p, e, 4) || p.parts !== partsRef) return;
+    ray.ray.copy(p.ray); ray.near = p.near; ray.far = p.far;
+    if (lowRes) { spinUntil = 0; setLowRes(false); render(); }
     // 빛 원뿔(위에 그려짐)이 먼저 — 선택 모드가 아닐 때만. 선택 원뿔을 앞에 둔다
     // 원뿔과 부품 중 더 가까운 쪽을 고른다(2026-11-11) — 원뿔이 부품 뒤에 있으면 앞 부품이 잡힌다(예전엔 원뿔이 무조건 먼저라 LED 가 자주 잡혔음)
     const pp = pickPart(pickable ? (i) => pickable(i) : null);
-    const ch = pickable ? null : ray.intersectObjects([...coneMeshes].reverse(), false)[0];
+    const ch = pickable ? null : coneHit();
     if (coneWins(pp, ch, isPcb)) { onPick({ part: null, face: null, led: ch.object.userData.nums[Math.floor(ch.faceIndex / CONE_SEG)] }); return; }
     const add = e.shiftKey || e.ctrlKey || e.metaKey;   // Shift(Ctrl)+클릭 = 여러 개 고르기(끌면 화면 이동) — 2026-11-06
-    if (!pickable && !add && obsPickWins(ppFace(pp), obsSet, obsHitOf())) { onPick({ obs: true, ...ppFace(pp) }); return; }   // 관측면을 눌렀을 때만 관측면(2026-11-30 사용자) — 같은 부품의 다른 면·앞 부품은 부품 선택
+    if (!pickable && !add && obsWins(pp)) { onPick({ obs: true, ...(lastOver?.screen ? { part: null, face: null } : ppFace(pp)) }); return; }   // 관측면을 눌렀을 때만 관측면(2026-11-30 사용자) — 같은 부품의 다른 면·앞 부품은 부품 선택
     // 선택 모드(pickable 지정)에서는 클릭 광선도 넘긴다 — 빈 곳 클릭이어도 { part: null, face: null, ray } (가까운 LED 맞춤용)
     const rr = { o: ray.ray.origin.toArray(), d: ray.ray.direction.toArray() };
     // 클릭 깊이의 화소당 mm(LED 맞춤 반경용) — 정투영은 깊이와 무관
-    const H = canvas.clientHeight || 400;
-    const wpp = camera.isOrthographicCamera ? (ortho.top - ortho.bottom) / ortho.zoom / H
-      : (2 * (pp ? pp.t : Math.max(camera.near, controls.target.clone().sub(ray.ray.origin).dot(ray.ray.direction))) * Math.tan((camera.fov * Math.PI) / 360)) / H;
+    const distance = pp?.t ?? Math.max(ray.near, controls.target.clone().sub(ray.ray.origin).dot(ray.ray.direction));
+    const wpp = p.depth ? p.pixel * p.depth * distance : p.pixel;
     if (!pp) { onPick(pickable ? { part: null, face: null, ray: rr, worldPerPixel: wpp, add } : null); return; }
     onPick({ part: pp.part, face: partsRef[pp.part].faceIds[pp.tri], ray: rr, worldPerPixel: wpp, add });
   });

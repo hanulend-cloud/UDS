@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>3D 선택 회귀 시험</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<canvas style="width:800px;height:500px"></canvas>
+<pre id="out"></pre>
+<script type="module">
+import { createMech3dView } from '../src/ui/mech3d-view.js';
+import { buildBvh } from '../src/engine/mech3d/bvh.js';
+
+const canvas = document.querySelector('canvas'), lines = [], hits = [];
+// 합성 이벤트는 운영체제 포인터가 없어 캡처만 생략한다.
+canvas.setPointerCapture = canvas.releasePointerCapture = () => {};
+function plate(x,z,id,n) {
+  const positions = new Float32Array(3*(n+1)**2), triangles = new Uint32Array(6*n*n);
+  for(let j=0;j<=n;j++) for(let i=0;i<=n;i++) {
+    const a=j*(n+1)+i, b=a+n+1;
+    positions.set([x+i*50/n,-30+j*60/n,z],3*a);
+    if(i<n && j<n) triangles.set([a,a+1,b,b,a+1,b+1],6*(j*n+i));
+  }
+  return {positions,triangles,faceIds:new Int32Array(2*n*n).fill(id),bvh:n>1?buildBvh(positions,triangles):null};
+}
+const frame = () => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+function fire(type,x) {
+  const rect=canvas.getBoundingClientRect();
+  canvas.dispatchEvent(new PointerEvent(type,{clientX:rect.left+x,clientY:rect.top+250,
+    isPrimary:true,pointerId:1,pointerType:'mouse',button:0,buttons:type==='pointerup'?0:1,bubbles:true}));
+}
+function click(x,end=x) {
+  fire('pointerdown',x);
+  if(end!==x)fire('pointermove',end);
+  fire('pointerup',end);
+}
+function check(label,condition) {
+  if(!condition)throw Error(label+' '+JSON.stringify(hits));
+  lines.push('PASS '+label);
+  hits.length=0;
+}
+try {
+  const v=createMech3dView(canvas,{rightInset:()=>80,onPick:h=>hits.push(h),onContext:h=>hits.push(h)});
+  const parts=[plate(-50,0,7,270),plate(0,0,9,270),plate(-25,-5,15,1)];
+  v.setParts(parts,parts.map(()=>'opaque'));
+  v.setView('top'); await frame();
+  function context(dx) {
+    const r=canvas.getBoundingClientRect();
+    const at=(type,x)=>canvas.dispatchEvent(new PointerEvent(type,{clientX:r.left+x,clientY:r.top+250,
+      isPrimary:true,pointerId:1,pointerType:'mouse',button:2,buttons:type==='pointerdown'?2:0,bubbles:true,cancelable:true}));
+    at('pointerdown',330);at('pointerup',330+dx);at('contextmenu',330+dx);
+  }
+  context(8);check('우클릭 8px 허용',hits.length===1 && hits[0]?.face===7);
+  context(9);check('우클릭 9px 이동은 메뉴 열지 않음',!hits.length);
+  click(359,362);
+  check('경계에서 누른 부품 유지',hits[0]?.face===7);
+  fire('pointerdown',300);fire('pointermove',490);fire('pointermove',300);fire('pointerup',300);
+  check('원점 복귀 드래그 무시',!hits.length);
+  v.setView('top');v.setSection({axis:'z',pos:-1});await frame();click(360);
+  check('절단면 뒤의 BVH 없는 부품',hits[0]?.face===15);
+  v.setSection(null);v.setHidden(i=>i===0);await frame();click(345);
+  check('숨은 부품 제외',hits[0]?.part===2);
+  v.setHidden(null);v.setPickMode(i=>i===2,null);click(345);
+  check('선택 모드 필터',hits[0]?.part===2);
+  v.setPickMode(null,null);
+  canvas.dispatchEvent(new WheelEvent('wheel',{clientX:canvas.getBoundingClientRect().left+300,
+    clientY:canvas.getBoundingClientRect().top+250,deltaY:-260,cancelable:true}));
+  await frame();click(300);
+  check('확대 후 클릭',hits[0]?.face===7);
+  v.setView('iso');await frame();click(312);click(408);
+  check('원근 좌우 좌표',hits[0]?.face===7 && hits[1]?.face===9);
+  v.setView('top');v.setOverlay({obsFaces:[],screen:{fill:new Float32Array([-30,-20,5,30,-20,5,0,20,5]),edges:[],judge:[]}});
+  await frame();click(350);
+  check('가상 관측면 선택',hits[0]?.obs && hits[0].part===null);
+  v.setObsShow(false);await frame();click(350);
+  check('관측면 숨김 후 뒤쪽 부품 선택',hits[0]?.face===7);
+  lines.push('all PASS');
+} catch(e) { lines.push('ERROR '+e.stack); }
+window.__result=document.querySelector('#out').textContent=lines.join('\n');
+</script>

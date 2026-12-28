@@ -2147,7 +2147,7 @@ done();
   const { readFileSync } = await import('node:fs'), rd = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
   const app = rd('../src/ui/m3/app.js'), vw = rd('../src/ui/mech3d-view.js'), css = rd('../styles.css');
   okQ(!/if \(st\.session\.pick\) return;/.test(app), '고르기 중에도 우클릭 메뉴가 뜸');
-  okQ(/rdown\[1\]\) > 8/.test(vw), '우클릭 손떨림 허용 8px');
+  okQ(/movedPast\(p, e, 8\)/.test(vw), '우클릭 손떨림 허용 8px');
   okQ(/\.m3-node\.hid \.m3-lbl[^{]*\{[^}]*opacity/.test(css), '숨긴 부품 글자 = 흐리게');
 }
 
