@@ -34,7 +34,7 @@ struct Prm {
 // 이어 돌리기(2026-11-12) — 한 번의 실행(dispatch)에서 광자마다 사건 budget 개까지만 따라가고 상태를 ST 에 남김. 다음 실행(round>0)이 이어 감.
 // 갇혀 오래 도는 광자 하나가 dispatch 를 수 초 붙잡아 Windows GPU 감시(약 2초)에 걸려 장치가 멈추던 것을 막음. 난수 상태까지 저장 → 결과는 한 번에 돈 것과 비트 일치
 @group(0) @binding(5) var<storage, read_write> ST: array<u32>;
-@group(0) @binding(6) var<storage, read_write> CNT: array<atomic<u32>>;   // [0] = 이번 실행 뒤에도 남은 광자 수
+@group(0) @binding(6) var<storage, read_write> CNT: array<atomic<u32>>;   // [0], [1]은 두 목록의 광자 수
 const SW: u32 = ${SW}u;
 fn stF(k: u32, v: f32) { ST[k] = bitcast<u32>(v); }
 fn stV(k: u32, v: vec3f) { stF(k, v.x); stF(k + 1u, v.y); stF(k + 2u, v.z); }
@@ -272,6 +272,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   // 두 목록을 번갈아 사용한다. 원래 번호로 난수 상태와 출력 슬롯에 접근한다.
   var i = gid.x;
   if (prm.round > 0u) {
+    if (gid.x >= atomicLoad(&CNT[(prm.round - 1u) & 1u])) { return; }
     i = atomicLoad(&CNT[4u + ((prm.round - 1u) & 1u) * prm.pad1 + gid.x]);
   }
   let p = prm.base + i;
@@ -311,7 +312,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       stI(b + 44u, exitPart); stI(b + 45u, exitFace); stV(b + 46u, exitX);
       stF(b + 49u, absS); stF(b + 50u, absV); stF(b + 51u, lost); stF(b + 52u, rrL); stF(b + 53u, rrG);
       ST[b + 54u] = e; ST[b + 55u] = 0u; ST[b + 56u] = nX;
-      let slot = atomicAdd(&CNT[0], 1u);
+      let slot = atomicAdd(&CNT[prm.round & 1u], 1u);
       atomicStore(&CNT[4u + (prm.round & 1u) * prm.pad1 + slot], i);
       return;
     }
@@ -566,14 +567,20 @@ export async function createGpuTracer() {
         pu.set([O.oP, O.oNM, O.oBOX, O.oPH, O.oOPT, O.oFIN, O.oT, O.oTI, O.oMETA, O.oORD, O.oCON, sc.nOrd], 8);
         // 실행마다 광자당 사건 evBudget 개까지 — 남은 광자가 없을 때까지 이어 실행(한 번의 실행이 GPU 감시 시간을 넘지 않게)
         let ms = 0, active = n;
-        for (let round = 0; ; round++) {
-          pu[0] = active; pu[20] = round; pu[21] = evBudget; pu[22] = first; pu[23] = nS;
-          device.queue.writeBuffer(ub, 0, pb); device.queue.writeBuffer(cnt, 0, zero);
-          const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
-          pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(active / WG)); pass.end();
-          enc.copyBufferToBuffer(cnt, 0, cntRb, 0, 16);
+        for (let round = 0; ;) {
+          // 소수의 긴 경로는 최대 4회 연속 제출하고 한 번만 읽는다.
+          // 매 회 직전 목록 길이까지만 진행하므로 끝난 광자는 재실행하지 않는다.
+          const group = !calm && round > 0 && active <= 1024 && evBudget <= EV_BUDGET ? 4 : 1;
           const ts = performance.now();
-          device.queue.submit([enc.finish()]);
+          for (let j = 0; j < group; j++) {
+            pu[0] = active; pu[20] = round+j; pu[21] = evBudget; pu[22] = first; pu[23] = nS;
+            device.queue.writeBuffer(ub, 0, pb);
+            device.queue.writeBuffer(cnt, ((round+j) & 1)*4, zero, 0, 1);
+            const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+            pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(active / WG)); pass.end();
+            if (j === group-1) enc.copyBufferToBuffer(cnt, 0, cntRb, 0, 16);
+            device.queue.submit([enc.finish()]);
+          }
           // mapAsync는 바로 앞의 복사가 끝날 때까지 기다린다. 전체 큐를 다시 기다리지 않는다.
           // 조작 중에는 GPU 실행 시간만 재서 기존 슬라이스 제어를 유지한다.
           if (calm) await guarded(device.queue.onSubmittedWorkDone());
@@ -581,10 +588,11 @@ export async function createGpuTracer() {
           if (dead) throw new Error(lostWhy ?? 'GPU 장치를 잃음');
           const dt = performance.now() - ts; maxMs = Math.max(maxMs, dt);
           if (round === 0) ms = dt;   // 슬라이스 크기는 첫 실행(대부분의 광자) 시간으로 잼
-          rounds++;
+          rounds += group;
+          round += group;
           if (calm) await new Promise((r) => setTimeout(r, INTERACTIVE_GAP_MS));   // 화면이 한 장 그릴 틈
           if (calm) await guarded(cntRb.mapAsync(GPUMapMode.READ));
-          const left = new Uint32Array(cntRb.getMappedRange())[0];
+          const left = new Uint32Array(cntRb.getMappedRange())[(round-1) & 1];
           cntRb.unmap();
           if (left === 0) break;
           active = left;

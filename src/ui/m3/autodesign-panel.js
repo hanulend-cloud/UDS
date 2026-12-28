@@ -174,7 +174,7 @@ function cavityOptions(s) {
   const field=(k,label,def,min,max,step=.1)=>`<label class="od-opt">${label} <input type="number" data-ad="${k}" value="${Number.isFinite(s[k])?s[k]:def}" min="${min}" max="${max}" step="${step}" style="width:5em"></label>`;
   return `<div class="rs-note">
     <label class="od-opt"><input type="checkbox" data-ad="ringFast"${s.ringFast?' checked':''}> 빠른 목표 확인</label>
-    <span class="mut">첫 정밀 검증 통과안에서 종료 · 최소 수량 탐색 생략</span>
+    <span class="mut">첫 통과안에서 멈춤 · 결과에서 수량 탐색 이어가기</span>
     <details data-keep="ring-constraints"><summary>반사율 · 금형과 조립 조건</summary>
       <div>반사율 (%) · 직접 입력하면 반사 사양을 고정합니다. 실측 대조 전에는 가정값입니다.</div>
       ${field('wallR','벽 정반사',95,1,99)} ${field('edgeR','측면 정반사',95,1,99)} ${field('boardR','PCB 확산',90,1,99)}
@@ -502,6 +502,7 @@ const tipNote = (t, cls = '') => `<div class="rs-note${cls ? ` ${cls}` : ''}" ti
 // 밝기 확인이 꺼져 있을 때의 어두워짐 한 줄(2026-12-20) — 효율이 2%p 이상 떨어지고(예전 알림 기준) 전체 빛(효율 × LED 수)도 줄었을 때만
 const darkerHtml = (cur, best) => { const k = observationRatio(cur, best), d = Math.round((1 - k) * 100); return d >= 1 ? `<div class="rs-note warn lum-off" title="관측면에 닿는 전체 빛(같은 LED 기준) — 밝기가 중요하면 ③ 목표 설정에서 [밝기도 확인]을 켜세요">⚠ 이전보다 빛 약 ${d}% 줄어듦</div>` : ''; };
 const effDropHtml = (cur, best) => (Number.isFinite(cur?.eff) && Number.isFinite(best?.eff) && best.eff - cur.eff <= -0.02 ? `${darkerHtml(cur, best)}<div class="rs-note warn lum-only" title="광 효율 ${((cur.eff - best.eff) * 100).toFixed(1)}%p 감소 — 같은 광속이면 그만큼 어두워짐">⚠ 광 효율 −${((cur.eff - best.eff) * 100).toFixed(1)}%p</div>` : '');
+const reduceBtn=r=>r.canReduceRing ? '<button type="button" data-ad="reduceRing" title="통과한 설계를 유지하면서 더 적은 수량을 고화질로 검증합니다">LED 수량 더 줄이기</button>' : '';
 const toSetBtn = '<button type="button" data-ad="toSet" title="항목을 다시 고르고 새로 최적화">⚙ 설정 바꾸기</button>';
 // 참고 한 줄씩(최대 3) — 화면엔 짧게, 전체는 마우스. 다음 할 일(nextTryText)이 맨 앞
 function notesLines(r) {
@@ -685,7 +686,7 @@ function layoutTable(r) {
   const rows = Array.from({length:Math.max(a.length,b.length)}, (_,i) =>
     '<tr><td>'+(i+1)+'</td><td>'+xy(a[i])+'</td><td>'+xy(b[i])+'</td></tr>').join('');
   const checks = r.countChecks?.length || r.countSkip ? '<details data-keep="counts"><summary>LED 수량별 고화질 검증</summary>' +
-    (r.countChecks ?? []).map(t => '<div>' + t.count + '개' + (t.layout ? ' · '+esc(t.layout) : '') + (Number.isFinite(t.milky) ? ' · Milky ' + fmtMilky(t.milky) : '') + ' · 길이 ' + fmtJudge(t.len) + ' · 폭 ' + fmtJudge(t.wid) + (t.ok ? ' · 통과' : ' · '+esc(t.why || '통과 미확인')) + '</div>').join('') +
+    (r.countChecks ?? []).map(t => '<div>' + t.count + '개' + (t.layout ? ' · '+esc(t.layout) : '') + (Number.isFinite(t.milky) ? ' · Milky ' + fmtMilky(t.milky) : '') + ' · 길이 ' + fmtJudge(t.len) + ' · 폭 ' + fmtJudge(t.wid) + (t.ok ? ' · 통과' : ' · '+esc(t.why || '통과 미확인')) + (t.reuse?' · 이전 검증 재사용':Number.isFinite(t.elapsed)?' · 누적 '+t.elapsed+'초':'') + '</div>').join('') +
     (r.countSkip ? '<div class="mut">' + r.countSkip.count + '개에서 통과 여유 ' + (Math.floor(r.countSkip.margin * 1000 + 1e-9) / 10).toFixed(1) + '%p — 1.5%p 보다 작아 LED 를 더 줄여 보지 않음</div>' : '') + '</details>' : '';
   return checks + '<details data-keep="coordinates"><summary>LED 중심 좌표 · '+a.length+' → '+b.length+'개 (mm)</summary>'+
     '<div class="mut">도면 기준 발광점입니다. 두 목록은 각 배치 순서이며 같은 부품 번호를 뜻하지 않습니다.</div>'+
@@ -725,7 +726,7 @@ export function resultViewHtml(r, { applied = null, effects = null, hist = null,
     !vis4 && r.best?.rows >= 2 && (r.cur?.rows ?? 1) < r.best.rows ? `<div class="rs-note warn">⚠ ${r.best.rows}열 배치 = LED PCB 새로 설계</div>` : '',
     effDropHtml(r.cur, r.best)].join('');
   const alt = r.unchanged && r.alt ? `<div class="rs-note">찾은 후보 ${fmtJudge(r.alt.Ulen)}/${fmtJudge(r.alt.Uwid)} — 지금보다 뚜렷이 낫지 않음</div>` : '';
-  const yes = viewOnly ? '' : applyBtn(r, 'LED 가 부품과 겹치거나 PCB 밖'), no = viewOnly ? '' : '<button type="button" data-ad="cancel" title="이 결과를 설계에 적용하지 않고 닫기 — 지난 후보 표에는 남음">적용 안 함</button>';
+  const yes = viewOnly ? '' : applyBtn(r, 'LED 가 부품과 겹치거나 PCB 밖')+' '+reduceBtn(r), no = viewOnly ? '' : '<button type="button" data-ad="cancel" title="이 결과를 설계에 적용하지 않고 닫기 — 지난 후보 표에는 남음">적용 안 함</button>';
   const row = (x) => viewOnly ? `<div class="rs-btn"><span class="rs-note mut" title="[적용 안 함] 을 고른 결과 — 쓰려면 아래 지난 후보에서 골라 [적용]">적용 안 함 — 보기만</span><span class="m3-ad-sp"></span>${toSetBtn}</div>` : `<div class="rs-btn">${x}<span class="m3-ad-sp"></span><details class="rs-more" data-keep="rs-more"><summary title="3D 미리보기 전환 · 추가 최적화 · 설정 및 내보내기">더 보기</summary><div class="rs-more-in">${r.unchanged ? '' : `<button type="button" data-ad="pvSwap" title="설계를 적용하지 않고 한 화면에서 번갈아 봅니다">${r.pvBefore ? '3D에서 후보 보기' : '3D에서 원래 설계 보기'}</button>`}${altBtn(r)}${shapeDeepBtn(r)}${twoRowBtn(r)}${r.clash > 0 ? '' : `<button type="button" data-ad="continue" title="${r.unchanged ? '지금 설계 그대로' : '이 안을 적용한 뒤'}, 체크했지만 이번에 돌리지 않은 항목을 이어서 최적화">적용 후 남은 항목 최적화</button>`}${toSetBtn}${r.shape ? '<button type="button" data-ad="step">STEP 내보내기</button>' : ''}<button type="button" data-ad="view" title="프로파일 비교 · Milky 표 · 전체 비교표">프로파일·표</button></div></details></div>`;
   return `<div class="rs"><div class="rs-vd ${v[0]}"><b>${r.unchanged ? '현재안' : v[0] === 'ok' ? '추천안' : '검토안'} · ${v[1]}${gp ? ` · ${gp}` : ''}${mg ? ` · 여유 ${mg}` : ''}</b>${gp || mg ? '' : ` <span class="mut">${v[2]}</span>`}${lim ? ` <span class="rs-lim" title="한계: ${esc(lim)}">· 한계: ${esc(lim.split(' — ')[0])}</span>` : ''}${vis4 ? `<span class="m3-ad-sp"></span><span class="rs-run" title="찾은 안을 노이즈 2%로 다시 계산해 판정 · 후보 = 이번에 시뮬레이션한 설계 수">${esc(runText(r.run))}</span>` : ''}</div>
     ${r.retryCount && v[0]!=='ok' ? '<div class="rs-note warn">보정 단면 '+r.retryCount+'개를 더 비교했으나 목표 달성을 확인하지 못했습니다. '+(r.edgeLow?'폭 가장자리가 어둡습니다. LED 열을 더 바깥쪽에 놓을 수 있도록 지지면 확장을 검토하세요.':'LED와 확산판 사이 거리 또는 허용 두께를 검토하세요.')+'</div>' : ''}
@@ -759,7 +760,7 @@ export function resultLineHtml(r) {
     ${rows ? `<table class="m3-cmp m3-cmp-s"><tr><th></th><th>현재</th><th>최적화 후</th></tr>${rows}</table>` : ''}${clash}
     ${lim ? `<div class="m3-rlim">💡 한계: ${esc(lim)}</div>` : ''}
     ${notesHtml(r)}
-    ${altNote(r)}<div class="m3-rbtn">${applyBtn(r, 'LED 가 부품과 겹치거나 PCB 밖')}${altBtn(r)}${shapeDeepBtn(r)}${twoRowBtn(r)}<button type="button" data-ad="cancel">취소</button>${r.clash > 0 ? '' : `<button type="button" data-ad="continue" title="${r.unchanged ? '지금 설계 그대로' : '이 안을 적용한 뒤'}, 체크했지만 이번에 돌리지 않은 항목(예: 위치·Milky)을 그 위에서 이어서 최적화">이 안에서 이어서 ▸</button>`}<span class="m3-ad-sp"></span><button type="button" data-ad="view" title="프로파일 비교·사유 전문">자세히 ▸</button></div></div>`;
+    ${altNote(r)}<div class="m3-rbtn">${reduceBtn(r)}${applyBtn(r, 'LED 가 부품과 겹치거나 PCB 밖')}${altBtn(r)}${shapeDeepBtn(r)}${twoRowBtn(r)}<button type="button" data-ad="cancel">취소</button>${r.clash > 0 ? '' : `<button type="button" data-ad="continue" title="${r.unchanged ? '지금 설계 그대로' : '이 안을 적용한 뒤'}, 체크했지만 이번에 돌리지 않은 항목(예: 위치·Milky)을 그 위에서 이어서 최적화">이 안에서 이어서 ▸</button>`}<span class="m3-ad-sp"></span><button type="button" data-ad="view" title="프로파일 비교·사유 전문">자세히 ▸</button></div></div>`;
 }
 // el 에 그리고 이벤트를 h 로 넘김. state = { avail, sel, running, result, resultOpen, … } — 결과가 있으면 한 줄 + (열림) 결과 창
 export function renderAutoPanel(el, state, h) {

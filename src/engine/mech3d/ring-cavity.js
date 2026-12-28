@@ -115,6 +115,26 @@ export function cavityLayout(C,{n,rows,arm,dz,wall,flare,kind,R,milky,coated,lip
 }
 
 // 가운데 열과 두 외곽 열은 각각 등간격. 정확한 수량과 광량은 전체 링에서 판정한다.
+// 1차 공간 고조파와 양쪽 반사상의 중첩으로 초기 피치와 폭 분포를 예측한다.
+// 기존 80% 링의 피치/광학 거리 2.34에 맞춘 가우시안 근사이며 판정에는 쓰지 않는다.
+export function ringForecast(width,gap,target,rows,arm,R){
+  const contrast=u=>Math.log(2*(1+u)/(1-u));
+  const pitch=2.34*gap*Math.sqrt(contrast(.8)/contrast(Math.min(.99,Math.max(.1,target))));
+  const sigma=2.34*gap*Math.sqrt(contrast(.8)/(2*Math.PI**2));
+  let lo=Infinity,hi=0;
+  for(let i=0;i<=32;i++){
+    const w=width*(i/32-.5);
+    let y=0;
+    for(let j=0;j<rows;j++){
+      const x=arm*(1-2*j/(rows-1));
+      const g=t=>Math.exp(-.5*((w-t)/sigma)**2);
+      y+=g(x)+R*(g(width-x)+g(-width-x));
+    }
+    lo=Math.min(lo,y);hi=Math.max(hi,y);
+  }
+  return {pitch,width:lo/hi};
+}
+
 export async function searchCavity(cfg,io,current,stop){
   const {cavity:C,obs}=cfg,steps=[],seen=new Set(),pool=[],tested=new Map();
   const make=p=>cavityLayout(C,p,C.half,C.minWall);
@@ -125,10 +145,23 @@ export async function searchCavity(cfg,io,current,stop){
   const maxArm=Math.floor(10*(Math.min(C.outer.hi-C.R,C.R-C.inner.lo)-bottom-C.half-margin-.2))/10;
   const base={n:56,rows:3,arm:Math.min(maxArm,7.85),dz,wall:W,flare,kind:'specular',R:C.limits?.wallR??.95,milky:7,coated:true,lip:W-(C.limits?.tooling ? C.limits.seat:.2),white:true};
   const cap=cfg.milkyMax??10;
-  const pass=v=>v?.screen && !v.sharpErr && !v.stats.quick && !v.stats.empty &&
+  const pass=v=>v?.screen && !v.cut && !v.sharpErr && !v.stats.quick && !v.stats.empty &&
     Number.isFinite(v.stats.Uwid) && Number.isFinite(v.stats.Ulen) &&
     v.stats.Ulen>=obs.targetLen && v.stats.Uwid>=obs.targetWid && judgeStats(v.stats,obs).all==='ok';
-  const verify=async p=>{
+  const width=C.cover.hi-C.cover.lo;
+  const forecast=(rows,arm)=>ringForecast(width,C.gap-dz,obs.targetLen,rows,arm,base.R);
+  // 실제 조립 가능한 배치에서 폭 예측이 가장 좋은 열 간격을 선택한다.
+  function spacing(rows,n,initial){
+    let arm=initial,score=-1;
+    for(let i=-6;i<=6;i++){
+      const a=Math.round((initial+i*.05)*100)/100;
+      if(a>maxArm || !make({...base,n,rows,arm:a}))continue;
+      const u=forecast(rows,a).width;
+      if(u>score){arm=a;score=u;}
+    }
+    return arm;
+  }
+  const verify=async (p,reducing=false)=>{
     const key=JSON.stringify(p);
     if(tested.has(key))return tested.get(key);
     const d=make(p); if(!d || stop())return null;
@@ -137,27 +170,36 @@ export async function searchCavity(cfg,io,current,stop){
       steps.push({stage:'ringRejected',p,why:inspection.added?.slice(0,2)??inspection.state});
       return null;
     }
-    io.progress?.('verify',.5,d.layoutText+' · 고화질 정밀 검증');
-    const v=await io.cavityJudge(d);
+    const predicted=ringForecast(width,d.cavity.gap,obs.targetLen,p.rows,p.arm,p.R).width;
+    const reuse=cfg.ringResume?.key===key && pass(cfg.ringResume.verified);
+    io.progress?.('verify',.5,d.layoutText+(reuse?' · 앞서 통과한 정밀 결과 재사용':' · 고화질 검증'));
+    const v=reuse ? cfg.ringResume.verified : await io.cavityJudge(d,{reducing,predicted});
     if(stop())return null;
     const score=Math.min(v.stats.Ulen-obs.targetLen,v.stats.Uwid-obs.targetWid),ok=pass(v);
-    const why=ok ? '' : v.sharpErr || (!v.screen || v.stats.quick || v.stats.empty || !Number.isFinite(score)
+    const why=ok ? '' : v.cut ? '중간 계산에서 목표 미달이 분명해 추가 검증 생략' : v.sharpErr || (!v.screen || v.stats.quick || v.stats.empty || !Number.isFinite(score)
       ? '정밀 계산 미완료' : score<0 ? '목표 미달' : '계산 오차를 고려하면 통과 미확정');
-    steps.push({stage:'countCheck',layout:d.layoutText,count:d.positions.length,milky:p.milky,stats:v.stats,ok,why});
+    const elapsed=io.ringSeconds?.();
+    steps.push({stage:'countCheck',elapsed,predicted,reuse,layout:d.layoutText,count:d.positions.length,milky:p.milky,stats:v.stats,ok,why});
+    if(ok)io.progress?.('verify',.5,d.positions.length+'개 고화질 통과'+(cfg.minimizeLeds && !C.limits?.fast?' · 더 적은 수량 확인':''));
     const r={p,d,v,score,ok};
     tested.set(key,r);return r;
   };
   // 이전 통과안의 무차원 열 간격과 광학 거리 대비 피치로 시작하되 매번 원본 전체를 다시 검증한다.
   if(C.limits?.fast || (C.limits && cfg.minimizeLeds)){
-    const n=Math.max(3,Math.ceil(2*Math.PI*C.R/(3*2.34*(C.gap-dz))));
-    const arm=Math.min(maxArm,Math.round((C.cover.hi-C.cover.lo)*.315*100)/100);
-    const candidate={...base,n,arm,milky:Math.min(base.milky,cap)};
-    io.progress?.('leds',1,'링 초기 배치 '+n+'개 × 3열');
+    // 예측치 바로 아래 정수부터 검증한다. 통과하지 못하면 기존 보수적인 배치로 되돌아간다.
+    const estimate=2*Math.PI*C.R/(3*forecast(3,base.arm).pitch);
+    const n=Math.max(3,Math.floor(estimate));
+    const arm=Math.min(maxArm,Math.round(width*.315*100)/100);
+    const fallback={...base,n:Math.max(3,Math.ceil(estimate)),arm,milky:Math.min(base.milky,cap)};
+    const smaller={...fallback,n,arm:spacing(3,n,arm)};
+    const candidate=cfg.ringResume?.p ?? (C.limits.fast ? fallback : smaller);
+    io.progress?.('leds',1,'링 초기 배치 '+candidate.n+'개 × '+candidate.rows+'열');
     io.progress?.('milky',1,'초기 Milky '+candidate.milky.toFixed(2));
     io.progress?.('shape',1,'초기 반사벽·PCB 치수 검사');
-    const r=await verify(candidate);
+    let r=await verify(candidate);
+    if(!stop() && !r?.ok)r=await verify(C.limits.fast ? smaller : fallback);
     if(stop())return {cancelled:true};
-    if(r?.ok && C.limits.fast)return {best:r.d,verified:r.v,feasible:true,current,steps,cancelled:false,reason:''};
+    if(r?.ok && C.limits.fast)return {best:r.d,verified:r.v,feasible:true,current,steps,cancelled:false,reason:'',ringSeed:r.p};
   }
   const sample=async (stage,opts)=>{
     for(const o of opts){
@@ -178,7 +220,9 @@ export async function searchCavity(cfg,io,current,stop){
   const order=(a,b)=>b.score-a.score;
   if(seed){
     // 통과한 3열의 인접 수량과 더 적은 2열 대안부터 검증한다.
-    pool.push({p:{...seed.p,rows:2,arm:Math.min(6.1,maxArm),n:Math.floor((seed.d.positions.length-1)/2)}});
+    const rows=seed.p.rows===3 ? 2 : 3;
+    const n=Math.floor((seed.d.positions.length-1)/rows);
+    pool.push({p:{...seed.p,rows,arm:spacing(rows,n,Math.min(width*(rows===2 ? .265 : .315),maxArm)),n}});
   }else{
     await sample('leds',[{rows:2,n:52,arm:6.1},{rows:2,n:60,arm:6.6},{n:40,arm:7.25},{n:48},{},{arm:maxArm}]);
     if(stop())return {cancelled:true};
@@ -194,7 +238,7 @@ export async function searchCavity(cfg,io,current,stop){
   }
   let best=seed??[...tested.values()].filter(r=>Number.isFinite(r.score)).sort(order)[0]??null;
   for(const x of seed ? [] : pool.sort(order)){
-    if(tested.size>=3)break;
+    if(tested.size>=(C.limits ? 5 : 3))break;
     const r=await verify(x.p);
     if(stop())return {cancelled:true};
     if(!r || !Number.isFinite(r.v.stats.Uwid) || r.v.stats.empty)continue;
@@ -204,27 +248,32 @@ export async function searchCavity(cfg,io,current,stop){
   if(!best)throw Error('링 구조 후보가 간섭·지지면 검사에서 탈락했습니다. '+(steps.find(s=>s.stage==='ringRejected')?.why??''));
   if(best.ok && cfg.minimizeLeds && !C.limits?.fast){
     const choices=[best.p,...[2,3].filter(rows=>rows!==best.p.rows).map(rows=>pool.find(x=>x.p.rows===rows)?.p).filter(Boolean)];
-    for(const x of choices){
+    for(let x of choices){
       let lo=2,hi=Math.min(x.n,Math.floor((best.d.positions.length-1)/x.rows)+1);
       if(x!==choices[0]){
-        const r=await verify({...x,n:Math.min(x.n,Math.floor((best.d.positions.length-1)/x.rows))});
+        const r=await verify({...x,n:Math.min(x.n,Math.floor((best.d.positions.length-1)/x.rows))},true);
         if(stop())return {cancelled:true};
         if(!r?.ok)continue;
         best=r;hi=r.p.n;
       }
       if(seed && hi>3){
-        const next=await verify({...x,n:hi-1});
-        if(stop())return {cancelled:true};
-        if(!next?.ok)continue;
-        best=next;hi--;
+        // 경계 가까이서 시작하므로 1, 2, 4개씩 줄여 첫 미통과 구간만 이분 탐색한다.
+        for(let jump=1;hi>3;jump*=2){
+          const n=Math.max(3,hi-jump);
+          const arm=spacing(x.rows,n,x.arm);
+          const next=await verify({...x,arm,n},true);
+          if(stop())return {cancelled:true};
+          if(!next?.ok){lo=n;break;}
+          best=next;x=next.p;hi=n;
+        }
       }
       while(hi-lo>1){
-        const n=Math.floor((hi+lo)/2),r=await verify({...x,n});
+        const n=Math.floor((hi+lo)/2),r=await verify({...x,n},true);
         if(stop())return {cancelled:true};
         if(r?.ok){best=r;hi=n;}else lo=n;
       }
     }
   }
-  return {best:best.d,verified:best.v,feasible:best.ok,current,steps,cancelled:false,
+  return {best:best.d,verified:best.v,feasible:best.ok,current,steps,cancelled:false,ringSeed:best.ok?best.p:null,
     reason:best.ok?'':'링 구조 변경 후에도 고화질 목표 통과를 확인하지 못했습니다.'};
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ringInputs, cavityLayout, ringMesh, searchCavity } from '../src/engine/mech3d/ring-cavity.js';
+import { ringForecast, ringInputs, cavityLayout, ringMesh, searchCavity } from '../src/engine/mech3d/ring-cavity.js';
 const C={R:106.5,c:[0,0],sign:-1,half:2.27,minWall:.8,gap:3.8,faces:[3,4],
   cover:{i:2,lo:95,hi:118,b:10,t:12.5},pcb:{i:4,lo:99,hi:114,b:2,t:3.6},
   inner:{i:14,lo:95,hi:97,b:2,t:10},outer:{i:13,lo:116,hi:118,b:2,t:10},
@@ -53,7 +53,24 @@ assert.ok(Math.abs(q.mods[2].low[1]-95.9)<1e-6);
 const minimum=await searchCavity({...cfg,cavity:{...C,limits:ringInputs()}},{...io,
   cavityProbe:()=>{throw Error('검증된 초기안을 다시 탐색함');},
   cavityJudge:async d=>({screen:true,stats:{Ulen:d.positions.length>=60 ? .88 : .71,Uwid:.89,relNoise:.01}})},null,()=>false);
-assert.deepEqual(minimum.steps.map(s=>s.count),[60,57,58]);
+assert.deepEqual(minimum.steps.map(s=>s.count),[57,60,58]);
 assert.equal(minimum.best.positions.length,60);
 assert.ok(minimum.feasible && !minimum.best.cavity.fast);
+const forecast=ringForecast(23,4.8,.8,3,7.25,.95);
+assert.ok(Math.abs(forecast.pitch-2.34*4.8)<1e-6);
+assert.ok(ringForecast(23,4.8,.9,3,7.25,.95).pitch<forecast.pitch);
+assert.ok(ringForecast(23,4.8,.8,2,6.1,.95).width<forecast.width);
+const resume={p:fast.ringSeed,key:JSON.stringify(fast.ringSeed),verified:fast.verified};
+const calls=[];
+const continued=await searchCavity({...controlled,cavity:{...C,limits:{...limits,fast:false}},ringResume:resume},
+  {...io,ringSeconds:()=>12,cavityJudge:async (d,opts)=>{
+    calls.push(d.positions.length);
+    assert.ok(opts.reducing && opts.predicted>0 && opts.predicted<=1);
+    // 조기 종료값은 표시값이 좋아도 추천할 수 없다.
+    return {screen:true,cut:true,stats:{Ulen:.93,Uwid:.9,relNoise:.01}};
+  }},null,()=>false);
+assert.deepEqual(calls,[57,58]);
+assert.ok(continued.feasible && continued.best.positions.length===60);
+assert.ok(continued.steps[0].reuse && continued.steps[0].elapsed===12);
+assert.ok(continued.steps.slice(1).every(s=>!s.ok && s.why.includes('생략')));
 console.log('all PASS');
