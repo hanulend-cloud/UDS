@@ -778,9 +778,12 @@ export async function runAutoDesign(cfg, io) {
   // 도중에 멈춘 후보가 최종안이 되면 남은 계산을 이어서 끝냄 — 최종 판정 기준은 그대로
   const finish = async (e, v) => (!v.cut || stop() ? v : { ...await sharpTo({ ...v, cut: false }, (o) => io.verify(e, o), cfg.screenGrid ? { screen: true } : {}), sharp: true, stalled: false, short: false });
   if(useCavity){
-    const cavityJudge=async e=>{
-      const initial=await io.verify(e,{estimate:true});
-      return judge(e,initial);
+    const cavityJudge=async (e,{reducing,predicted})=>{
+      const initial=await io.verify(e,{estimate:true,screen:true});
+      // 폭 예측만으로 탈락시키지 않는다. 이미 통과안이 있을 때만 광선 통계로 조기 중단한다.
+      if(reducing && predicted<obs.targetWid && !initial.stats.empty && clearMiss(initial.stats,obs))
+        return {...initial,cut:true};
+      return judge(e,initial,{early:reducing});
     };
     const found=await searchCavity({...cfg,milkyMax:sCap},{...io,cavityJudge},currentVerified,stop);
     if(found?.cancelled || stop())return {cancelled:true};
