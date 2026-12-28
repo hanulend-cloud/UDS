@@ -223,7 +223,11 @@ globalThis.__m3 = () => A;   // 브라우저 점검용: __m3().prog.snapshot(), 
 
 function getView() {
   viewP ??= import('../mech3d-view.js').then(({ createMech3dView }) => {
-    const v = createMech3dView($('#mech3d-canvas'), { onPick: (s) => { if (A) onPick(s); }, onContext: (c) => { if (A) onViewContext(c); }, gizmo: $('#m3-axes'), rightInset: () => rightInset($('#mech3d-canvas')?.getBoundingClientRect(), $('#m3-views')?.getBoundingClientRect()), onTurn: () => { if (A) syncDirBtns(); }, onRestored: () => { setStatus('3D 화면 복구됨 — 그대로 이어서 쓰면 됩니다'); if (A) renderView(); }, onInteract: (on) => { noteInteract(on); pool?.setInteractive?.(on); },
+    const v = createMech3dView($('#mech3d-canvas'), { onPick: (s) => {
+      if (!A) return;
+      pickingView = true;
+      try { onPick(s); } finally { pickingView = false; }
+    }, onContext: (c) => { if (A) onViewContext(c); }, gizmo: $('#m3-axes'), rightInset: () => rightInset($('#mech3d-canvas')?.getBoundingClientRect(), $('#m3-views')?.getBoundingClientRect()), onTurn: () => { if (A) syncDirBtns(); }, onRestored: () => { setStatus('3D 화면 복구됨 — 그대로 이어서 쓰면 됩니다'); if (A) renderView(); }, onInteract: (on) => { noteInteract(on); pool?.setInteractive?.(on); },
       onLost: () => { const n = getMech3d()?.combined?.partOf?.length ?? 0; reportError('3D 화면', `3D 화면 끊김 — 그래픽 메모리 부족으로 보임(삼각형 ${Math.round(n / 1e4)}만 개)`); setStatus(`3D 화면이 끊겨 도면이 안 보임 — 그래픽 메모리 부족으로 보임(삼각형 ${Math.round(n / 1e4)}만 개). 다른 프로그램·탭을 닫고 새로고침하세요`); } });
     const el = $('#m3-views');
     el.innerHTML = viewBarHtml();
@@ -331,6 +335,7 @@ export function unmount() {
 
 // ---- 변경 처리 ----
 const paint = afterPaint();
+let pickingView = false;
 function onChange(tag) {
   if (!A) return;
   const M = A.store.mspec;
@@ -350,6 +355,14 @@ function onChange(tag) {
   if (PHYSICS.has(tag)) restartCalc();
   if (tag === 'target') A.prog.setJudge({ obs: M.observe, targetNoise: M.observe.targetNoise ?? 0.01, fluxLm: M.light.spec.fluxLm ?? 0 });
   if (tag === 'observe') paint.later('geom', () => { if (A) rerunGeomChecks(); }); else if (GEOM_CHECK.has(tag)) { paint.cancel('geom'); rerunGeomChecks(); }   // 면 클릭 = 강조를 먼저 그린 뒤 점검(2026-12-24)
+  if (pickingView && tag === 'session') {
+    // 3D 강조를 먼저 그리고, 연속 선택에서는 마지막 속성창과 트리만 갱신한다.
+    const owner = A;
+    renderView();
+    paint.later('pickPanels', () => { if (owner === A) renderAll(tag, true); });
+    return;
+  }
+  if (tag !== 'view') paint.cancel('pickPanels');
   renderAll(tag);
 }
 // ---- 되돌리기·다시 실행(2026-11-02) ----
@@ -2847,14 +2860,14 @@ function renderMaterialReview(store) {
   };
 }
 
-function renderAll(tag = 'all') {
+function renderAll(tag = 'all', viewReady = false) {
   const st = A.store, M = st.mspec, S = st.session;
   document.documentElement.dataset.lum = M.observe.targetLumOn ? 'on' : 'off';   // 휘도·효율 표시(styles.css .lum-only · .lum-off)
   const LS = ledsNow();
   if (A.ledTotal > 0 && LS.list.length > 0 && A.ledTotal !== LS.list.length && S.hiddenLeds?.length) S.hiddenLeds = [];   // 개수가 바뀌면(최적화 적용 등) 번호가 달라짐. 라인·LED 를 읽는 중(0개)은 판단 안 함 — 저장된 숨김이 새로고침 때 지워지지 않게
   if (LS.list.length > 0) A.ledTotal = LS.list.length;
   if (S.ledSel != null && !(S.ledSel < LS.list.length)) S.ledSel = null;   // 배치가 바뀌어 번호가 없어짐
-  renderView();
+  if (!viewReady) renderView();
   const lay = M.light.kind === 'step' ? L.stepLayout(M, S.line) : undefined;   // LED STEP 실제 배치(가상 실패 표시용)
   renderMaterialReview(st);
   S.ledChange = ledChangeNow();   // 트리 LED 노드 표시용
