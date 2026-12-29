@@ -1,4 +1,4 @@
-import { shapeLayout, axisTicks, facePixels, orientStep, orientShape, orientRev, orientIsId, ORIENT0 } from './map-shape.js';
+import { shapeLayout, axisTicks, facePixels, orientStep, orientShape, orientRev, flatOrientation, orientIsId, ORIENT0 } from './map-shape.js';
 import { bothUniformitiesMet, requiredFlux, fmtProg, needText, needShort, PREVIEW, lumFor } from './progressive.js';
 import { mountSplit, mountHeightHandle } from './pane-split.js';
 import { clampRect, fitRect, winTop, dragBy, raiseWin, mountResizers, COLLAPSED_W, maxRect, DEF_RECT, flyWin, collapsedRect } from './monitor.js';
@@ -399,42 +399,37 @@ function maxRing(x, px, py, r, dpr) {
   x.strokeStyle = MAX_COLOR; x.lineWidth = 2 * dpr; x.stroke();
 }
 export const minDotR = (w, h, dpr = 1) => Math.max(1.5 * dpr, Math.min(3.5 * dpr, Math.min(w, h) * 0.02));
-// 지도 배치(순수) — 한 줄(가로 = 길이 s, 1D 프로파일과 같은 가로축). 길고 좁은 관측면(예: 440 × 5.5 mm)은 상자 높이를 다 쓰면
-// 폭이 수십 배 과장되므로 폭 확대를 EXAG_MAX 배까지만(띠 높이 최소 28 px) — 띠는 상자 가운데. (예전엔 여러 줄로 접었지만 1D 프로파일과 맞춰 보기 어려움)
-// equal = 가로세로 같은 축척(확대 창에서 선택) — 줄 안에서 정확히 1:1.
-// 반환 { ox, oy, PW, rowH, pitch, K, segL, w0, w1, L, xy(s, w) → [x, y], at(x, y) → [s, w] | null, exag(폭 과장 배수) }
-// view(선택, 2026-11-12) = 보이는 범위 { s0, s1, w0, w1 } mm(큰 창 확대) — 상자(ox·oy·PW·rowH)는 전체 보기 그대로, 안의 mm 범위만 바꿈
+// 펼친 분포의 원본 이미지는 오른쪽이 +s, 아래가 -w. 90°·270°에서는 길이가 세로다.
+// 그림, 눈금, 클릭, 드래그 모두 같은 축 방향을 사용한다. 원자료와 확대 범위는 s·w(mm) 그대로다.
 export function mapLayout(G, W, H, dpr = 1, equal = false, view = null, rev = null) {
-  const B = mapLayout0(G, W, H, dpr, equal, view);
-  if (!rev?.s && !rev?.w) return B;
-  // 뒤집기(2026-11-19) — 상자 안에서 거울. xy 는 그림 좌표만 거울, at 은 원래 s·w 를 돌려줌(클릭·영역·확대가 그대로 맞음)
-  const mx = (px) => (rev.s ? 2 * B.ox + B.PW - px : px), my = (py) => (rev.w ? 2 * B.oy + B.rowH - py : py), xy0 = B.xy, at0 = B.at;
-  return { ...B, rev: { s: !!rev.s, w: !!rev.w }, xy: (sv, w) => { const [px, py] = xy0(sv, w); return [mx(px), my(py)]; }, at: (px, py) => at0(mx(px), my(py)) };
-}
-function mapLayout0(G, W, H, dpr, equal, view) {
-  const w0 = G.w0, w1 = G.w0 + G.nw * G.cell, wd = w1 - w0 || 1, L = G.L;
-  let ox = MAP_PAD.l * dpr, oy = MAP_PAD.t * dpr, PW = W - (MAP_PAD.l + MAP_PAD.r) * dpr;
-  const PH = H - (MAP_PAD.t + MAP_PAD.b) * dpr, gap = 16 * dpr;
-  const K = 1;
-  const segL = L / K;
-  let rowH = Math.min(PH, Math.max(28 * dpr, wd * (PW / L) * EXAG_MAX));
-  if (!equal) oy += (PH - rowH) / 2;
-  if (equal) { const sc = Math.min(PW / segL, rowH / wd), pw = segL * sc, rh = wd * sc; ox += (PW - pw) / 2; oy += K > 1 ? 0 : (PH - rh) / 2; PW = pw; rowH = rh; }
-  const pitch = rowH + (K > 1 ? gap : 0);
-  const rowOf = (s) => Math.max(0, Math.min(K - 1, Math.floor(s / segL - 1e-9)));
-  const xy = (s, w) => { const r = rowOf(s); return [ox + ((s - r * segL) / segL) * PW, oy + r * pitch + ((w1 - w) / wd) * rowH]; };
-  const at = (px, py) => {
-    const r = Math.floor((py - oy) / pitch), y = py - oy - r * pitch;
-    if (r < 0 || r >= K || y < 0 || y > rowH || px < ox || px > ox + PW) return null;
-    return [r * segL + ((px - ox) / PW) * segL, w1 - (y / rowH) * wd];
+  const swap = !!rev?.swap, L = G.L, width = G.nw * G.cell || 1;
+  const availX = Math.max(1, W - (MAP_PAD.l + MAP_PAD.r) * dpr);
+  const availY = Math.max(1, H - (MAP_PAD.t + MAP_PAD.b) * dpr);
+  const along = swap ? availY : availX, across = swap ? availX : availY;
+  const scale = Math.min(along / L, across / width);
+  const lenPx = equal ? L * scale : along;
+  const widPx = equal ? width * scale : Math.min(across, Math.max(28 * dpr, width * lenPx / L * EXAG_MAX));
+  const PW = swap ? widPx : lenPx, rowH = swap ? lenPx : widPx;
+  const ox = MAP_PAD.l * dpr + (availX - PW) / 2, oy = MAP_PAD.t * dpr + (availY - rowH) / 2;
+  const { s0: sA, s1, w0, w1 } = view ?? { s0: 0, s1: L, w0: G.w0, w1: G.w0 + width };
+  const segL = s1 - sA || 1, spanW = w1 - w0 || 1;
+  // 단위 정사각형 → 화면. 첫 열은 원본 이미지의 가로축, 둘째 열은 세로축이다.
+  const ds = rev?.s ? -lenPx : lenPx, dw = rev?.w ? -widPx : widPx;
+  const x0 = ox + ((swap ? dw : ds) < 0 ? PW : 0);
+  const y0 = oy + ((swap ? ds : dw) < 0 ? rowH : 0);
+  const transform = swap ? [0, ds, dw, 0, x0, y0] : [ds, 0, 0, dw, x0, y0];
+  const xy = (s, w) => {
+    const u = (s - sA) * ds / segL, v = (w1 - w) * dw / spanW;
+    return swap ? [x0 + v, y0 + u] : [x0 + u, y0 + v];
   };
-  if (view) {
-    const vs = view.s1 - view.s0 || 1, vw = view.w1 - view.w0 || 1;
-    const vxy = (s, w) => [ox + ((s - view.s0) / vs) * PW, oy + ((view.w1 - w) / vw) * rowH];
-    const vat = (px, py) => (px < ox || px > ox + PW || py < oy || py > oy + rowH ? null : [view.s0 + ((px - ox) / PW) * vs, view.w1 - ((py - oy) / rowH) * vw]);
-    return { ox, oy, PW, rowH, pitch, K, segL: vs, sA: view.s0, w0: view.w0, w1: view.w1, L, xy: vxy, at: vat, exag: rowH / vw / (PW / vs), view };
-  }
-  return { ox, oy, PW, rowH, pitch, K, segL, sA: 0, w0, w1, L, xy, at, exag: rowH / wd / (PW / segL) };
+  const delta = (dx, dy) => [(swap ? dy : dx) * segL / ds, -(swap ? dx : dy) * spanW / dw];
+  const at = (px, py) => {
+    if (px < ox || px > ox + PW || py < oy || py > oy + rowH) return null;
+    const [s, w] = delta(px - x0, py - y0);
+    return [sA + s, w1 + w];
+  };
+  return { ox, oy, PW, rowH, pitch: rowH, K: 1, segL, sA, w0, w1, L, xy, at, delta, view, rev, swap, transform,
+    exag: (widPx / spanW) / (lenPx / segL) };
 }
 // 1D 가로축을 값이 있는 칸 범위로 자름(모든 곡선 중 처음·마지막 유한 칸) — 관측면 밖(NaN) 칸 때문에 폭 프로파일 양끝이 비던 것(2026-10-29). 값이 없으면 그대로 — 순수
 export function cropFinite(curves, x0, x1) {
@@ -521,7 +516,10 @@ export function mapViewG(G) {
   const v = jB < 0 ? { ...G, jA: 0, jB: G.nw - 1 } : { ...G, w0: G.w0 + jA * G.cell, nw: jB - jA + 1, jA, jB };
   VIEWG.set(G, v); return v;
 }
-function mapBox(cv, G, dpr, equal) { return mapLayout(mapViewG(G), cv.width, cv.height, dpr, equal, cv._view ?? null, cv._mapv?.v?.rev ?? null); }   // rev = 돌리기·뒤집기에 따른 길이·폭 방향(2026-11-19)   // cv._view = 큰 창 확대 범위(mm)
+function mapBox(cv, G, dpr, equal) {
+  const v = cv._mapv?.v;
+  return mapLayout(mapViewG(G), cv.width, cv.height, dpr, equal, cv._view, v?.flat ?? v?.rev);
+}
 // 색 막대(0~100%) — 펼친 띠·모양 그림 공용
 function colorBar(x, W, H, dpr, v = null) {   // v.lumMax 가 있고 단위가 휘도면 cd/m² 눈금
   const cTop = MAP_PAD.t * dpr, PH = H - (MAP_PAD.t + MAP_PAD.b) * dpr, bx = W - (MAP_PAD.r - 12) * dpr, bw = 11 * dpr;
@@ -654,15 +652,48 @@ function drawShapeMap(cv, v, dpr, hover, mode) {
     x.fillStyle = '#e6ebf2'; x.textAlign = 'left'; x.textBaseline = 'top'; x.fillText(lbl, box.x + 4 * dpr, box.y + 2 * dpr);
   }
 }
+// 눈금 글자와 광량 범례는 화면에 고정하고 s·w 축과 좌표만 돌린다.
+function flatAxes(x, B, dpr) {
+  const { ox, oy, PW, rowH, sA, segL, w0, w1, xy, swap } = B;
+  x.font = `${10.5 * dpr}px sans-serif`;
+  x.fillStyle = '#8a93a6'; x.strokeStyle = 'rgba(128,140,160,.6)';
+  function ticks(length) {
+    const horiz = length !== swap, pixels = horiz ? PW : rowH;
+    const lo = length ? sA : w0, hi = length ? sA + segL : w1;
+    const step = niceStep(hi - lo, Math.max(1, Math.round(pixels / ((horiz ? 65 : 28) * dpr))));
+    x.textAlign = horiz ? 'center' : 'right';
+    x.textBaseline = horiz ? 'top' : 'middle';
+    for (let t = Math.ceil(lo / step - 1e-9) * step; t <= hi + 1e-9; t += step) {
+      const [px, py] = length ? xy(t, w0) : xy(sA, t);
+      const label = String(+t.toFixed(2));
+      x.beginPath();
+      if (horiz) {
+        x.moveTo(px, oy + rowH); x.lineTo(px, oy + rowH + 3 * dpr);
+        x.fillText(label, px, oy + rowH + 4 * dpr);
+      } else {
+        x.moveTo(ox - 3 * dpr, py); x.lineTo(ox, py);
+        x.fillText(label, ox - 5 * dpr, py, Math.min(ox - 20 * dpr, 26 * dpr));
+      }
+      x.stroke();
+    }
+  }
+  ticks(true); ticks(false);
+  x.textAlign = 'center'; x.textBaseline = 'top';
+  const extra = B.exag > 1.6 ? ` · 폭 ×${B.exag.toFixed(1)} 확대` : '';
+  x.fillText((swap ? 'w (mm)' : 's (mm)') + extra, ox + PW / 2, oy + rowH + 17 * dpr);
+  x.save(); x.translate(Math.max(10 * dpr, ox - 40 * dpr), oy + rowH / 2); x.rotate(-Math.PI / 2);
+  x.textBaseline = 'middle'; x.fillText(swap ? 's (mm)' : 'w (mm)', 0, 0); x.restore();
+}
 export function drawMap(cv, v, dpr = 1, hover = null, equal = false) {
   cv._mapv = { v, dpr, equal };
   LUT ??= buildLut();
   const mode = equal && v.shape ? 'real' : v.G.closed && !cv._flat ? 'ring' : null;   // _flat = 큰 창에서 확대·영역 선택하려고 링을 펼침(전체 보기·더블클릭이면 다시 링)   // 링 = 링 모양(두께 확대) · 실제 비율 = 실제 모양(모양 정보가 있을 때)
   if (mode) return drawShapeMap(cv, v, dpr, hover, mode);
-  const { G, map } = v, x = cv.getContext('2d'), W = cv.width, H = cv.height, B = mapBox(cv, G, dpr, equal), { ox, oy, PW, rowH, pitch, K, segL, sA, w0, w1, L, xy } = B;
+  const { G, map } = v, x = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const B = mapBox(cv, G, dpr, equal), { ox, oy, PW, rowH, xy } = B;
   x.clearRect(0, 0, W, H);
   let mx = 0; for (let k = 0; k < map.length; k++) if (G.valid[k] && map[k] > mx) mx = map[k];
-  // 칸 그림(가로 = s, 세로 위 = +w) → 줄마다 잘라 붙임(전체 띠를 K 배 길이로 그리고 그 줄 영역만 보이게)
+  // 원본 칸 그림은 가로 = s, 세로 위 = +w로 유지한다.
   const tmp = document.createElement('canvas'); tmp.width = G.ns; tmp.height = G.nw;
   const tx = tmp.getContext('2d'), img = tx.createImageData(G.ns, G.nw), d = img.data, [nr, ng, nb] = NO_DATA_RGB, dm = v.draw ?? map;   // 색 = 다듬은 지도 · 최저점·최대·마우스 값 = 원자료
   let kMin = -1;
@@ -673,33 +704,16 @@ export function drawMap(cv, v, dpr = 1, hover = null, equal = false) {
     d[q + 3] = 255;
   }
   tx.putImageData(img, 0, 0);
-  x.imageSmoothingEnabled = !!v.smooth || (PW * K) / G.ns > 6;   // 부드럽게 = 칸 중심 사이 선형 보간(칸 중심 값 = 원자료 그대로), 끄면 칸 그대로(칸이 크게 보일 때만 보간)
-  x.font = `${10.5 * dpr}px sans-serif`;
-  const ss = niceStep(segL, Math.max(2, Math.round(PW / (70 * dpr))));
-  for (let r = 0; r < K; r++) {
-    const ry = oy + r * pitch, s0 = sA + r * segL, s1 = s0 + segL;
-    const VG = mapViewG(G);   // 빈 줄을 뺀 w 줄만(그림 위 = +w = 큰 j)
-    x.save(); x.beginPath(); x.rect(ox, ry, PW, rowH); x.clip();
-    if (B.rev) { x.translate(ox + PW / 2, ry + rowH / 2); x.scale(B.rev.s ? -1 : 1, B.rev.w ? -1 : 1); x.translate(-(ox + PW / 2), -(ry + rowH / 2)); }   // 뒤집기 = 상자 안 거울(눈금 글씨는 아래에서 바로 씀)
-    if (B.view) { const V = B.view; x.drawImage(tmp, V.s0 / G.ds, G.nw - (V.w1 - G.w0) / G.cell, (V.s1 - V.s0) / G.ds, (V.w1 - V.w0) / G.cell, ox, ry, PW, rowH); }   // 확대 = 보이는 칸 범위만
-    else x.drawImage(tmp, 0, G.nw - 1 - VG.jB, G.ns, VG.nw, ox - r * PW, ry, PW * K, rowH);
-    x.restore();
-    x.strokeStyle = 'rgba(128,140,160,.7)'; x.lineWidth = dpr; x.strokeRect(ox, ry, PW, rowH);
-    x.fillStyle = '#8a93a6'; x.textAlign = 'center'; x.textBaseline = 'top';   // s 눈금(줄 아래)
-    for (let sv = Math.ceil(s0 / ss - 1e-9) * ss; sv <= s1 + 1e-9; sv += ss) {
-      const px0 = ox + ((sv - s0) / segL) * PW, px = B.rev?.s ? 2 * ox + PW - px0 : px0;
-      x.strokeStyle = 'rgba(128,140,160,.6)'; x.beginPath(); x.moveTo(px, ry + rowH); x.lineTo(px, ry + rowH + 3 * dpr); x.stroke();
-      x.fillText(`${+sv.toFixed(1)}`, px, ry + rowH + 4 * dpr);
-    }
-  }
-  const yEnd = oy + (K - 1) * pitch + rowH;
-  x.fillStyle = '#8a93a6'; x.textAlign = 'right'; x.textBaseline = 'top';
-  x.fillText(`s (mm)${B.exag > 1.6 ? ` · 폭 ×${B.exag.toFixed(1)} 확대` : ''}`, ox + PW, yEnd + 17 * dpr);
-  // w 눈금(첫 줄 왼쪽)
-  const ws = niceStep(w1 - w0, Math.max(2, Math.round(rowH / (28 * dpr)))), WY = (w) => { const y = oy + ((w1 - w) / (w1 - w0)) * rowH; return B.rev?.w ? 2 * oy + rowH - y : y; };
-  x.textBaseline = 'middle'; x.strokeStyle = 'rgba(128,140,160,.6)';
-  for (let w = Math.ceil(w0 / ws - 1e-9) * ws; w <= w1 + 1e-9; w += ws) { x.beginPath(); x.moveTo(ox - 3 * dpr, WY(w)); x.lineTo(ox, WY(w)); x.stroke(); x.fillText(`${+w.toFixed(1)}`, ox - 5 * dpr, WY(w)); }
-  x.save(); x.translate(10 * dpr, oy + rowH / 2); x.rotate(-Math.PI / 2); x.textAlign = 'center'; x.fillText('w (mm)', 0, 0); x.restore();
+  x.imageSmoothingEnabled = !!v.smooth || (B.swap ? rowH : PW) / G.ns > 6;
+  x.save();
+  x.transform(...B.transform);
+  // 확대 범위와 빈 줄을 뺀 전체 범위 모두 원본 칸에서 자른 뒤 한 번만 변환한다.
+  const V = B.view, VG = mapViewG(G);
+  if (V) x.drawImage(tmp, V.s0 / G.ds, G.nw - (V.w1 - G.w0) / G.cell, (V.s1 - V.s0) / G.ds, (V.w1 - V.w0) / G.cell, 0, 0, 1, 1);
+  else x.drawImage(tmp, 0, G.nw - 1 - VG.jB, G.ns, VG.nw, 0, 0, 1, 1);
+  x.restore();
+  x.strokeStyle = 'rgba(128,140,160,.7)'; x.lineWidth = dpr; x.strokeRect(ox, oy, PW, rowH);
+  flatAxes(x, B, dpr);
   // 색 막대(0~100%) + 최저 위치
   colorBar(x, W, H, dpr, v);
   x.save(); x.beginPath(); x.rect(ox, oy, PW, rowH); x.clip();   // 확대 때 상자 밖으로 나간 표시는 자름
@@ -728,11 +742,11 @@ export function drawMap(cv, v, dpr = 1, hover = null, equal = false) {
   // 마우스 위치 읽기(칸 [i, j]) — 그 줄 안에서 십자선
   if (hover && mx > 0) {
     const [i, j] = hover, k = i * G.nw + j, [cs, cw] = mapCellSW(G, i, j), val = G.valid[k] ? levelText(map[k] / mx, lumU(), v.lumMax) : '관측면 밖';
-    const [px, py] = xy(cs, cw), ry = oy + Math.max(0, Math.min(K - 1, Math.floor(cs / segL - 1e-9))) * pitch;
+    const [px, py] = xy(cs, cw), ry = oy;
     x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = dpr; x.setLineDash([3 * dpr, 3 * dpr]);
     x.beginPath(); x.moveTo(px, ry); x.lineTo(px, ry + rowH); x.moveTo(ox, py); x.lineTo(ox + PW, py); x.stroke(); x.setLineDash([]);
     const lbl = `s ${cs.toFixed(1)} · w ${cw.toFixed(1)} mm · ${val}`, tw = x.measureText(lbl).width;
-    const lx = Math.max(ox + 3 * dpr, px + tw + 14 * dpr > ox + PW ? px - tw - 10 * dpr : px + 6 * dpr);
+    const lx = Math.max(4 * dpr, Math.min(W - tw - 4 * dpr, px + tw + 14 * dpr > ox + PW ? px - tw - 10 * dpr : px + 6 * dpr));
     x.fillStyle = 'rgba(20,26,38,.88)'; x.fillRect(lx - 3 * dpr, ry + 3 * dpr, tw + 6 * dpr, 15 * dpr);
     x.fillStyle = '#e6ebf2'; x.textAlign = 'left'; x.textBaseline = 'top'; x.fillText(lbl, lx, ry + 5 * dpr);
   }
@@ -794,7 +808,7 @@ export function mapToolsHtml(large = false) {
   const toolsId = large ? 'm3-big-map-tools' : 'm3-map-tools';
   return `<button type="button" ${large ? 'data-big-lit' : 'data-r="lit"'} title="실제 비율 · 단색 시뮬레이션 · 노출 고정(1000 cd/m² 기준). 광속 미입력 시 가정값 사용" aria-pressed="false" aria-label="점등 보기">점등<span> 보기</span></button>
     <label class="m3-map-eq" title="가로세로를 같은 축척으로 — 끄면 좁은 폭을 늘려 보여 줌"><input type="checkbox" ${large ? 'data-big-eq' : 'data-r="mapEq"'} aria-label="실제 비율"> 실제<span>비율</span></label>
-    <span class="m3-orient" data-orient-box><button type="button" data-orient="rot" title="2D 를 시계 방향으로 90° 돌림 — 링·실제 비율 그림이 돌아감(펼친 그림·1D 는 길이·폭 방향만 따라감)" aria-label="2D 돌리기">⟳<span> 회전</span></button>
+    <span class="m3-orient" data-orient-box><button type="button" data-orient="rot" title="2D 분포를 시계 방향으로 90°씩 회전합니다. 네 번 누르면 처음 방향으로 돌아옵니다." aria-label="2D 돌리기">⟳<span> 회전</span></button>
     <button type="button" data-orient="h" title="2D 좌우 뒤집기 — 1D·CSV 도 화면 방향대로" aria-label="2D 좌우 뒤집기">⇋</button>
     <button type="button" data-orient="v" title="2D 상하 뒤집기 — 1D·CSV 도 화면 방향대로" aria-label="2D 상하 뒤집기">⇅</button>
     <button type="button" data-orient="reset" title="돌리기·뒤집기 원래대로" aria-label="2D 방향 원래대로" disabled>↺</button></span>
@@ -879,7 +893,7 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
   let pin = null;
   // 2D 돌리기·뒤집기(2026-11-19) — 관측면이 바뀌면 처음으로. 판정·원자료는 그대로, 그림·1D 가로축·CSV 순서만
   let orient = ORIENT0, oKey = null, oMemo = { src: null, o: null, out: null };
-  const orientedShape = (sh) => { if (oMemo.src !== sh || oMemo.o !== orient) oMemo = { src: sh, o: orient, out: orientShape(sh, orient) }; return oMemo.out; };
+  const orientedShape = (sh) => { if (oMemo.src !== sh || oMemo.o !== orient) oMemo = { src: sh, o: orient, out: orientShape(sh, orient, true) }; return oMemo.out; };
   const orientLabel = () => { if (orientIsId(orient)) return '처음 방향'; return [orient.rot ? `시계 ${orient.rot * 90}°` : '', orient.fh ? '좌우 뒤집음' : '', orient.fv ? '상하 뒤집음' : ''].filter(Boolean).join(' · '); };
   // 두 창은 방향을 공유하고 화면 이동과 확대는 각각 유지한다.
   const syncOrient = () => { for (const b of [el, big?.el]) b?.querySelectorAll('[data-orient-box]').forEach((x) => { const r = x.querySelector('[data-orient="reset"]'); r.disabled = orientIsId(orient) && !(b === el ? mainPan : big?.pan)?.moved(); r.title = `방향·화면 원래대로 — 지금: ${orientLabel()}`; x.classList.toggle('on', !orientIsId(orient)); }); };
@@ -926,13 +940,34 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
   }
   const mainPan = wirePan(q('map'), q('pan'));
   function resetPan() { mainPan.reset(); big?.pan?.reset(); }
-  const setOrient = (op) => { if (op === 'reset') resetPan(); orient = orientStep(orient, op); syncOrient(); if (last) update(last); };
+  function mapDirection(shape) {
+    return { shape: orientedShape(shape), flat: flatOrientation(orient), rev: orientRev(shape, orient) };
+  }
+  const setOrient = (op) => {
+    if (op === 'reset') resetPan();
+    orient = orientStep(orient, op);
+    syncOrient();
+    if (!VIEW.map) return;
+    // 회전만 할 때는 원자료 보간과 균일도·결과 패널 갱신을 반복하지 않는다.
+    const direction = mapDirection(last.shape ?? null);
+    Object.assign(VIEW.map, direction);
+    paint('map', q('map'));
+    for (const [kind, rev] of [['prof', direction.rev.s], ['wprof', direction.rev.w]]) {
+      const opt = VIEW[kind]?.opt;
+      if (opt && opt.rev !== rev) { opt.rev = rev; paint(kind, q(kind)); }
+    }
+    paintBig();
+  };
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-orient]'); if (b) setOrient(b.dataset.orient); });
   const onPin = ([i, j], G) => { const s = (i + 0.5) * G.ds, w = G.w0 + (j + 0.5) * G.cell; pin = pin && Math.abs(pin.s - s) < G.ds / 2 && Math.abs(pin.w - w) < G.cell / 2 ? null : { s, w }; if (last) update(last); };
   const pinOff = () => { if (!pin) return; pin = null; if (last) update(last); };
   q('map')._onPin = onPin; q('map')._onPinOff = pinOff; q('map')._onMenu = (e, c, cv) => mapMenu(e, c, cv);
-  // 지도 밖을 클릭하면 선택 선 해제 — 지도·우클릭 메뉴·창 제목 줄(옮기기·접기)·경계선 끌기는 빼고
-  PIN_OUTSIDE = (e) => { const t = e.target; if (t === q('map') || t === big?.cvs.map || t.closest?.('.m3-ctx, .m3-big-hd, .m3-psplit')) return; pinOff(); };
+  // 회전·뒤집기·확대는 지도를 보는 조작이다. 같은 지점의 1D 곡선을 유지한다.
+  PIN_OUTSIDE = (e) => {
+    const t = e.target;
+    if (t === q('map') || t === big?.cvs.map || t.closest?.('.m3-map-actions, .m3-big-ct, [data-c="sim"], .m3-ctx, .m3-big-hd, .m3-psplit')) return;
+    pinOff();
+  };
   if (!pinOutsideOn && typeof document !== 'undefined') { pinOutsideOn = true; document.addEventListener('click', (e) => PIN_OUTSIDE?.(e)); }
   // 해상도 드롭다운(저·중·고·직접 입력) — 직접 입력을 고르면 길이×폭 칸을 보임(값을 넣어야 바뀜) · 프리셋 = 직접 값 지움(app onQuality)
   let customOpen = false;
@@ -1092,7 +1127,10 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
       if (!drag) return; const m = M(); if (!m) return; const p = P(e), dx = p[0] - drag.p[0], dy = p[1] - drag.p[1];
       if (Math.hypot(dx, dy) > 4 * m.dpr) drag.moved = true; if (!drag.moved) return;
       if (!drag.pan && drag.sw) { const B = mapBox(cv, m.v.G, m.dpr, m.equal), q2 = B.at(Math.max(B.ox, Math.min(B.ox + B.PW, p[0])), Math.max(B.oy, Math.min(B.oy + B.rowH, p[1]))); if (q2) cv._drag = { s0: drag.sw[0], w0: drag.sw[1], s1: q2[0], w1: q2[1] }; }
-      else { const v = drag.v; const fs = drag.B.rev?.s ? -1 : 1, fw = drag.B.rev?.w ? -1 : 1; cv._view = panBy(v, full(m.v.G), (-fs * dx / drag.B.PW) * (v.s1 - v.s0), (fw * dy / drag.B.rowH) * (v.w1 - v.w0)); }   // 뒤집은 그림 = 끄는 방향 그대로 따라가게
+      else {
+        const [ds, dw] = drag.B.delta(dx, dy);
+        cv._view = panBy(drag.v, full(m.v.G), -ds, -dw);
+      }
       redraw();
     });
     const end = () => {
@@ -1298,8 +1336,8 @@ ${uTip(c.dataset.u, tipWinS)}` : ''); if (c.title !== t) c.title = t; } };   // 
     if (pin && !(pi >= 0 && pi < G.ns && pj >= 0 && pj < G.nw)) pin = null;
     const FG = fullG(G), mapF = st.mapAll ?? st.map, pp = pin ? pointProfiles(FG, mapF, pi, pj) : null, ring = G.closed ? '원주' : '길이', rad = G.closed ? '반경(폭)' : '폭';
     { const k = JSON.stringify([observe?.faces ?? null, observe?.dir ?? null]); if (k !== oKey) { if (oKey != null) { orient = ORIENT0; resetPan(); } oKey = k; } }
-    const rev = orientRev(args.shape ?? null, orient);   // 펼친 2D·1D·CSV 가 따라갈 길이·폭 방향
-    tipWinS = G?.winS ?? null; VIEW.map = { G: FG, map: mapF, draw: smoothMap(FG, mapF, leds.map((p) => p.s)), leds, pin, smooth: true, shape: orientedShape(args.shape ?? null), rev, showMax: showMax(st) };
+    const direction = mapDirection(args.shape ?? null), { rev } = direction;
+    tipWinS = G?.winS ?? null; VIEW.map = { G: FG, map: mapF, draw: smoothMap(FG, mapF, leds.map((p) => p.s)), leds, pin, smooth: true, ...direction, showMax: showMax(st) };
     { const ph = snap.photometry, real = ph?.lum != null && Number.isFinite(ph.lum), avg = real ? ph.lum : lumFor(ph, ASSUMED_FLUX); let mx = 0; for (let k = 0; k < mapF.length; k++) if (FG.valid[k] && mapF[k] > mx) mx = mapF[k];
       VIEW.map.meanFrac = mapMeanFrac(G, st.map, mx); VIEW.map.litMax = avg > 0 && VIEW.map.meanFrac > 0 ? avg / VIEW.map.meanFrac : null; VIEW.map.lumMax = real ? VIEW.map.litMax : null; VIEW.map.lumAssumed = !real; }   // 2D 휘도 눈금(2026-11-24) — 최대 칸 휘도
     { const k = JSON.stringify([observe?.faces ?? null, observe?.dir ?? null]); if (k !== regKey) { if (regKey != null) { region = null; if (big) big.cvs.map._view = null; } regKey = k; } }

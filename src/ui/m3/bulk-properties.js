@@ -1,7 +1,6 @@
 import { surfaceKinds, FINISH_KINDS, partNames } from '../../engine/mech3d/materials.js';
-import { materialGroups, pickOf } from '../../engine/mech3d/material-pick.js';
+import { materialGroups, pickOf, assumedMaterialText } from '../../engine/mech3d/material-pick.js';
 import { partFinishEdit } from '../../engine/mech3d/housing-led.js';
-import { fmtMilky } from '../../engine/mech3d/tally.js';
 import { groupMembers, matchingParts } from './feature-tree.js';
 
 function surfaceText(p) {
@@ -50,7 +49,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const option = (id, text) => `<option value="${esc(id)}">${esc(text)}</option>`;
 
 const filters = {
-  auto: ['확인 필요', '빛이 지나는 부품인데 소재가 정해지지 않아 PC Milky 3.00으로 가정해 계산합니다. 실제 쓸 소재인지 확인하세요.'],
+  auto: ['확인 필요', '광원과 관측면 위치로 추정한 소재와 표면입니다. 실제 사양과 다르면 바꿔 주세요.'],
   unset: ['미지정 소재', '소재를 지정하지 않아 불투명으로 계산하는 부품입니다. LED와 PCB는 제외됩니다.'],
 };
 
@@ -59,14 +58,13 @@ export function renderPartMaterials(el, M, S, ui, h) {
   const mode = S.partsTab ?? (lists.auto.length ? 'auto' : 'unset');
   const ids = lists[mode], auto = mode === 'auto', names = partNames(M.parts);
   const groups = materialGroups({ milky: ui.dbList, clear: ui.clearList, refl: ui.catalog }, { all: true });
-  const key = JSON.stringify([mode, lists, ids.map(i => [names[i], M.parts[i].material, M.parts[i].finish]), groups]);
+  const key = JSON.stringify([mode, lists, ids.map(i => [names[i], M.parts[i].material, M.parts[i].finish, M.parts[i].reflMaterial]), groups]);
   if (el.querySelector('[data-part-materials]')?.panelKey === key) return;
   const tabs = Object.entries(filters).map(([k, [name, tip]]) =>
     `<button type="button" role="tab" aria-selected="${mode === k}" data-material-tab="${k}" title="${tip}">${name} ${lists[k].length}</button>`).join('');
   const rows = ids.map(i => {
-    const m = M.parts[i].material;
-    const value = auto ? `가정값 ${esc(m.resin)} Milky ${fmtMilky(m.milky)}` : '불투명';
-    return `<label><input type="checkbox" value="${i}" ${ids.length === 1 ? 'checked' : ''}><span title="${esc(names[i])}">${esc(names[i])}</span><small>${value}</small></label>`;
+    const value = auto ? esc(assumedMaterialText(M.parts[i], ui.catalog)) : '불투명';
+    return `<label title="${esc(surfaceText(M.parts[i]))}"><input type="checkbox" value="${i}" ${ids.length === 1 ? 'checked' : ''}><span title="${esc(names[i])}">${esc(names[i])}</span><small>${value}</small></label>`;
   }).join('');
   const choices = groups.map(g => `<optgroup label="${esc(g.label.split(' — ')[0])}">${g.items.filter(x => x.id !== 'opaque').map(x => option(x.id, x.name)).join('')}</optgroup>`).join('');
   el.innerHTML = `<div class="m3-h">속성 · 부품</div><div class="m3-tabs parts-tabs" role="tablist" aria-label="소재 지정 상태">${tabs}</div>

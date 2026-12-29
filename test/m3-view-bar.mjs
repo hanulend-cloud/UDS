@@ -7,7 +7,8 @@ ok(oppositeView('top') === 'bottom' && oppositeView('bottom') === 'top' && oppos
 ok(oppositeView('iso') === null && oppositeView(undefined) === null, '등각·모름 = 반대 없음');
 ok(baseView('bottom') === 'top' && baseView('back') === 'front' && baseView('iso') === 'iso', '반대쪽을 보는 중에도 원래 단추가 켜짐');
 const H = viewBarHtml();
-for (const q of ['data-view="top"', 'data-view="iso"', 'data-flip', 'data-fit', 'data-xray', 'data-lines', 'data-paths', 'data-obs', 'data-theme-toggle']) ok(H.includes(q), `단추 있음: ${q}`);
+for (const q of ['data-view="top"', 'data-view="iso"', 'data-flip', 'data-fit', 'data-solo', 'data-solid', 'data-section', 'data-xray', 'data-lines', 'data-paths', 'data-obs', 'data-theme-toggle']) ok(H.includes(q), `단추 있음: ${q}`);
+ok(/data-solid aria-pressed="true"/.test(H) && /data-xray aria-pressed="false"/.test(H) && /data-lines aria-pressed="false"/.test(H), '기본은 일반 보기만 켜짐');
 ok(!/data-view="bottom"/.test(H), '반대 방향은 단추 하나(반대)로');
 ok((H.match(/title="/g) ?? []).length >= 10, '모든 단추에 마우스 올리면 설명');
 { // 전후 비교 화면의 보기 막대(2026-12-20 사용자) — 주 3D 와 같은 시점·반대·맞춤 + 모습 네 가지(하나만 켜짐)

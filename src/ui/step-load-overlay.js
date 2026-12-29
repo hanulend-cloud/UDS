@@ -8,7 +8,7 @@ export function showStepLoad(file, { onCancel }) {
   let el = doc.getElementById('step-load');
   if (!el) {
     el = doc.createElement('div'); el.id = 'step-load'; el.setAttribute('role', 'status');
-    el.innerHTML = `<canvas class="sl-cv"></canvas><div class="sl-empty">형상을 읽는 중 — 끝나면 저해상도 도면이 여기에 나타납니다</div>
+    el.innerHTML = `<canvas class="sl-cv"></canvas><div class="sl-empty">도면 형상을 읽는 중입니다</div>
       <div class="sl-bar"><div class="sl-top"><b class="sl-name"></b><span class="sl-pct"></span><span class="sl-sp"></span><span class="sl-time"></span><button type="button" class="sl-cancel">취소</button></div>
       <div class="sl-track"><div class="sl-fill"></div></div><div class="sl-text"></div><details class="sl-info"><summary>불러오기 상세</summary><div class="sl-note"></div></details></div>`;
     doc.body.appendChild(el);
@@ -25,7 +25,7 @@ export function showStepLoad(file, { onCancel }) {
     $('.sl-pct').textContent = `${estimated(key) ? '약 ' : ''}${last}%`;
     $('.sl-fill').style.width = `${last}%`;
     const s = Math.floor((Date.now() - t0) / 1000); $('.sl-time').textContent = `경과 ${s >= 60 ? `${Math.floor(s / 60)}분 ` : ''}${s % 60}초`;
-    $('.sl-text').textContent = `${LOAD_LABEL[key] ?? ''}`;
+    $('.sl-text').textContent = (key === 'mesh' && note.startsWith('부품 ')) || key === 'preview' && note.startsWith('화면 준비 ') ? note : LOAD_LABEL[key] ?? '';
     $('.sl-note').textContent = [note, `최근 진행 신호 ${Math.floor((Date.now() - updated) / 1000)}초 전`, estimated(key) ? '이 단계의 진행률은 예상값입니다.' : ''].filter(Boolean).join(' · ');
     $('.sl-info').hidden = !$('.sl-note').textContent;
   };
@@ -35,7 +35,11 @@ export function showStepLoad(file, { onCancel }) {
   const close = () => { if (closed) return; closed = true; clearInterval(tick); el.hidden = true; clear(); };
   $('.sl-cancel').onclick = () => { close(); onCancel?.(); };
   return {
-    stage(k, f = 0, text = '') { updated = Date.now(); if (k !== key) since = Date.now(); if (k === 'transfer' && f > 0) realT = true; key = k; frac = f; note = text; paint(); },
+    stage(k, f = 0, text = '') {
+      if (k === 'read' && list.length) {
+        clear(); list = []; $('.sl-empty').hidden = false;
+      }
+      updated = Date.now(); if (k !== key) since = Date.now(); if (k === 'transfer' && f > 0) realT = true; key = k; frac = f; note = text; paint(); },
     async preview(mesh) {
       list.push(mesh); $('.sl-empty').hidden = true;
       const v = await view(); if (closed) return;

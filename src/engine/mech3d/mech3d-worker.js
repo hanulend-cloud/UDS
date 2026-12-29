@@ -6,7 +6,7 @@ import { readStepParts, stepProfile, BIG_MESH, mergeMeshes } from '../shape/step
 import { splitTransfer, planSplit, splitRough, splitFine } from '../shape/step-split.js';
 import { stepRootEstimate, stepRootProfile } from '../shape/step-roots.js';
 import { compactTranslations } from '../shape/step-repeat.js';
-import { cutStep, cutStepUnits } from '../shape/step-cut.js';
+import { cutStep, cutStepUnits, cutSolidStep } from '../shape/step-cut.js';
 import { readStepPartsFast, shouldUseFastStep, FAST_BIG_MESH, fastWorkers, mergeFastPieces } from '../shape/fast-step-import.js';
 import { prepScene, prepTransfer } from './scene-prep.js';
 
@@ -87,6 +87,90 @@ function fastSplitLoad(texts, units, go, post, repeat, early) {
   });
 }
 
+// 독립 솔리드마다 같은 정밀도 규칙을 적용한다. 새 도면은 모든 부품의 면 번호가
+// 검증된 화면용 메시를 먼저 열고, 광학 계산용 메시는 원래 정밀도로 계속 만든다.
+async function solidPiece({ piece, early }) {
+  const oc = await loadOc();
+  let keys;
+  const send = (parts, coarse) => {
+    if (parts.length !== piece.indices.length ||
+        parts.some((p, i) => p.faceCount !== keys[i].faceCount || !Number.isFinite(keys[i].sv))) {
+      throw new Error('분할한 STEP 부품 또는 면 수 불일치');
+    }
+    self.postMessage({ parts, keys, coarse }, parts.flatMap(meshBufs));
+  };
+  const parts = readStepParts(oc, piece.text, {
+    profile: { big: false, preview: early },
+    onStage: key => self.postMessage({ key }),
+    onOrder(order) {
+      keys = order.map(({ sv, k }) => ({ sv, index: piece.indices[k], faceCount: piece.faces[k] }));
+    },
+    onCoarse: rough => send(rough, true),
+    onPart: i => self.postMessage({ key: 'mesh', done: i }),
+  });
+  send(parts, false);
+}
+
+async function parallelSolids(pieces, early, go, post) {
+  const workers = [], total = pieces.reduce((n, p) => n + p.indices.length, 0);
+  const done = pieces.map(() => 0), stages = ['oc', 'read', 'transfer', 'preview', 'mesh'];
+  const rough = [];
+  let step = 0, opened = false, received = 0, previewTriangles = 0;
+  const ordered = list => list.sort((a, b) => b.sv - a.sv || a.index - b.index).map(it => it.part);
+  const progress = () => {
+    if (early && !opened) return { key: stages[step], frac: rough.length / total, text: '화면 준비 ' + rough.length + '/' + total };
+    const n = done.reduce((sum, x) => sum + x, 0);
+    const remaining = pieces.find((p, i) => done[i] === 0 && p.indices.length === 1);
+    const detail = total - n === 1 && remaining ? '남은 부품 ' + remaining.faces[0].toLocaleString('ko-KR') + '면 변환 중' : '병렬 변환 중';
+    return { key: stages[step], frac: n / total, text: '부품 ' + n + '/' + total + (n < total ? ' · ' + detail : ' 완료') };
+  };
+  const preview = parts => {
+    previewTriangles += parts.reduce((n, p) => n + p.triangles.length / 3, 0);
+    if (previewTriangles > 900000) return;
+    const mesh = mergeMeshes(parts);
+    post({ ...progress(), preview: mesh }, meshBufs(mesh));
+  };
+  try {
+    const lists = await Promise.all(pieces.map((piece, h) => new Promise((resolve, reject) => {
+      const w = new Worker(new URL('./mech3d-worker.js', import.meta.url), { type: 'module' });
+      workers.push(w);
+      w.onerror = e => reject(new Error(e.message));
+      w.onmessage = ({ data }) => {
+        try {
+          if (data.error) throw new Error(data.error);
+          if (data.parts) {
+            const entries = data.parts.map((part, i) => ({ part, ...data.keys[i] }));
+            if (data.coarse) {
+              rough.push(...entries);
+              if (rough.length < total) { preview(data.parts); return; }
+              const coarse = prepScene(ordered(rough), { contacts: false });
+              post({ coarse }, prepTransfer(coarse));
+              rough.length = 0;
+              opened = true;
+              step = stages.indexOf('mesh');
+              go('mesh');
+              return;
+            }
+            w.terminate();
+            if (!early && ++received < pieces.length) preview(data.parts);
+            resolve(entries);
+            return;
+          }
+          const current = stages.indexOf(data.key);
+          if (data.done) done[h] = data.done;
+          if (data.key === 'mesh' && early && !opened) return;
+          if (current > step) { step = current; go(data.key); }
+          if (current === step) post(progress());
+        } catch (e) { reject(e); }
+      };
+      w.postMessage({ piece, early });
+    })));
+    return ordered(lists.flat());
+  } finally {
+    for (const w of workers) w.terminate();
+  }
+}
+
 // ---- 합치는 쪽 ----
 function splitLoad(pieces, profile, early, go, post) {
   const K = pieces.length;
@@ -136,6 +220,7 @@ function splitLoad(pieces, profile, early, go, post) {
 }
 
 self.onmessage = async (ev) => {
+  if (ev.data.piece) { try { await solidPiece(ev.data); } catch (e) { self.postMessage({ error: String(e?.message ?? e) }); } return; }
   if (ev.data.fastPiece) { try { await fastPiece(ev.data); } catch (e) { self.postMessage({ error: String(e?.message ?? e) }); } return; }
   if (ev.data.helper || ev.data.qs) { try { await helper(ev); } catch (e) { self.postMessage({ error: String(e?.message ?? e) }); } return; }
   try {
@@ -200,6 +285,21 @@ self.onmessage = async (ev) => {
         console.warn('[불러오기] 고속 경로 실패 — 기존 엔진으로', e);
         self.postMessage({ key: 'oc', text: '고속 엔진 호환 안 됨 — 기존 엔진으로 다시 읽는 중' });
         info.fastError = String(e?.message ?? e);
+      }
+    }
+    // 파일 크기가 작아도 곡면이 많은 단일 제품은 부품별 형상 변환과 삼각화가 오래 걸린다.
+    const nav = self.navigator ?? {};
+    if (!parts && !ev.data.noSplit && rootsEst === 1 && !baseProfile.big && text.length >= 2e6 && (nav.deviceMemory ?? 8) >= 4) {
+      const k = Math.min((nav.deviceMemory ?? 8) >= 8 ? 3 : 2, (nav.hardwareConcurrency ?? 4) - 1);
+      try {
+        const pieces = cutSolidStep(text, k);
+        if (pieces) {
+          parts = await parallelSolids(pieces, !!ev.data.early, go, post);
+          info = { workers: pieces.length, roots: 1, cut: true, solids: true };
+        }
+      } catch (e) {
+        console.warn('[불러오기] 독립 솔리드 분할 실패 — 통째로 다시 읽음', e);
+        post({ key:'read', text:'부품 분할을 확인할 수 없어 원본으로 다시 읽는 중' });
       }
     }
     const K = parts || ev.data.noSplit ? 1 : splitWorkers(baseProfile, self.navigator ?? {});

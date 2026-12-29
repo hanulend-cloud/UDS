@@ -69,7 +69,8 @@ export function finishLimit(part, catalog = DEFAULT_FINISH_CATALOG) {
 }
 // 부품 편집기 면 처리 고침(face = null → 부품 기본) — 같은 종류 R 이 상한 초과면 상한으로(clamped). 부품 기본 종류가 특수 처리와 달라지면 특수 표시 해제
 export function partFinishEdit(part, face, f, catalog = DEFAULT_FINISH_CATALOG) {
-  let q = { ...part };
+  // 사용자가 기본 반사율과 같은 값을 입력해도 다음 자동 지정에서 덮어쓰지 않는다.
+  let q = face == null ? { ...part, finishKeep: true } : { ...part };
   if (face == null && q.coating && f?.kind !== catalog.find((x) => x.id === q.coating)?.kind) delete q.coating;
   // 상한 = 소재(같은 종류일 때) · 종류 자체 상한(광택면 99%, FINISH_KINDS.max) 중 작은 쪽
   const lim0 = finishLimit(q, catalog), kMax = FINISH_KINDS[f?.kind]?.max;

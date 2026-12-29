@@ -124,13 +124,55 @@ export function orientStep(o = ORIENT0, op) {
 }
 export const orientIsId = (o) => !o || (!(o.rot % 4) && !o.fh && !o.fv);
 // 모양(mapShape 결과)을 돌림 — 칸 모서리 좌표·시작점 각도·도는 방향(뒤집으면 반대). +w 안팎은 그대로
-export function orientShape(shape, o) {
-  if (!shape || orientIsId(o)) return shape;
-  const [a, b, c, d] = orientMatrix(o), turn = (src) => { const q = new Float32Array(src.length); for (let k = 0; k < q.length; k += 2) { const x = src[k], y = src[k + 1]; q[k] = a * x + b * y; q[k + 1] = c * x + d * y; } return q; }, xy = turn(shape.xy), face = shape.face ? { ...shape.face, xy: turn(shape.face.xy) } : shape.face;
+// 열린 관측면은 도면의 좌표축과 분포의 길이·폭 축이 다를 수 있다.
+// 양 끝의 중심을 잇는 방향을 +s, 폭이 커지는 쪽을 +w로 맞춘 뒤 화면 회전을 적용한다.
+// 직교 변환만 사용해 굽은 윤곽과 치수를 보존한다. 링은 시작점과 진행 방향이 이미 일치한다.
+function mapBasis(shape) {
+  const { ns, nw, xy } = shape;
+  if (shape.closed || !ns || !nw || !xy) return null;
+  const stride = (nw + 1) * 2;
+  const mid = (i, a) => (xy[i * stride + a] + xy[i * stride + 2 * nw + a]) * 0.5;
+  const x = mid(ns, 0) - mid(0, 0), y = mid(ns, 1) - mid(0, 1);
+  const length = Math.hypot(x, y);
+  if (!(length > 1e-6)) return null;
+  let cross = 0;
+  for (let i = 0; i <= ns; i++) {
+    const k = i * stride, j = k + 2 * nw;
+    cross += x * (xy[j + 1] - xy[k + 1]) - y * (xy[j] - xy[k]);
+  }
+  const sign = cross < 0 ? -1 : 1;
+  return [x / length, y / length, -sign * y / length, sign * x / length];
+}
+
+export function orientShape(shape, o, alignOpen = false) {
+  if (!shape) return shape;
+  const basis = alignOpen ? mapBasis(shape) : null;
+  let [a, b, c, d] = orientMatrix(o ?? ORIENT0);
+  if (basis) {
+    const [u, v, p, q] = basis;
+    [a, b, c, d] = [a * u + b * p, a * v + b * q, c * u + d * p, c * v + d * q];
+  }
+  if (a === 1 && b === 0 && c === 0 && d === 1) return shape;
+  const turn = src => {
+    const out = new Float32Array(src.length);
+    for (let k = 0; k < out.length; k += 2) {
+      const x = src[k], y = src[k + 1];
+      out[k] = a * x + b * y;
+      out[k + 1] = c * x + d * y;
+    }
+    return out;
+  };
+  const xy = turn(shape.xy), face = shape.face ? { ...shape.face, xy: turn(shape.face.xy) } : shape.face;
   const ux = Math.cos(shape.start), uy = -Math.sin(shape.start), det = a * d - b * c;   // start = 화면 각도(아래 = +)
   return { ...shape, xy, face, ccw: det > 0 ? shape.ccw : !shape.ccw, start: Math.atan2(-(c * ux + d * uy), a * ux + b * uy) };
 }
-// 펼친 2D·1D·CSV 가 따라갈 방향 { s, w }(true = 반대로) — 화면에서 길이·폭 방향이 처음과 반대가 됐는지.
+// 펼친 지도는 화면 오른쪽이 s 증가, 아래가 w 감소인 직사각형이다.
+// 각 축의 화면 방향과 가로·세로 교환을 분리해 뒤집은 뒤에도 시계 방향으로 회전한다.
+export function flatOrientation(o) {
+  const [a, b, c, d] = orientMatrix(o);
+  return { swap: b !== 0, s: a < 0 || c > 0, w: b > 0 || d < 0 };
+}
+// 1D·CSV 가 따라갈 방향 { s, w }(true = 반대로) — 화면에서 길이·폭 방향이 처음과 반대가 됐는지.
 // 링 = 뒤집으면(도는 방향 반대) 길이 반대, 돌리기만은 그대로 · 열린 선 = 처음 길이·폭 방향과 돌린 방향의 내적 < 0(90° = 그대로)
 export function orientRev(shape, o) {
   if (orientIsId(o)) return { s: false, w: false };

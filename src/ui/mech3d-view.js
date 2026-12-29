@@ -49,11 +49,17 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   const inset = () => { const w = canvas.clientWidth, p = rightInset?.() ?? 0; return w > 0 && p > 0 && p < w * 0.5 ? p : 0; };
   const aspect = () => (canvas.clientWidth > 0 ? (canvas.clientWidth - inset()) / (canvas.clientHeight || 400) : 1);   // 맞춤용 = 남은 영역 가로세로비
   let pendingFit = false;
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xa8b0bd, 1.25); scene.add(hemi);
-  const amb = new THREE.AmbientLight(0xffffff, 0.9); scene.add(amb);   // 밝은 테마 주변광 — 어두운 테마는 낮춤   // 아래쪽 보조광: 밝은 테마는 밝게(측면이 검게 가라앉지 않게)
-  const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(1, -1, 2); scene.add(sun);
+  // 화면 좌상단 주광과 측후면 보조광. 모델을 뒤집어도 곡면·턱이 읽히도록 카메라와 함께 회전한다.
+  const lights = new THREE.Group();
+  const key = new THREE.DirectionalLight(0xfff9f2, 2.15), rim = new THREE.DirectionalLight(0xd8e8ff, 1.25);
+  key.position.set(-0.65, 0.95, 1);
+  rim.position.set(1, 0.35, -0.45);
+  lights.add(new THREE.HemisphereLight(0xffffff, 0xbac6db, 1.05), key, rim);
+  scene.add(lights);
   // 원점 축: x 빨강 · y 초록 · z 파랑. CAD 관례대로 원점에 두고(모델 구석으로 옮기지 않음) 길이만 모델 크기(r)에 맞춘다
-  const axes = new THREE.AxesHelper(10); scene.add(axes);
+  const annotations = new THREE.Group();
+  scene.add(annotations);
+  const axes = new THREE.AxesHelper(10); annotations.add(axes);
   // 자유 회전(2026-11-06): 위·아래 끝에서 멈추던 OrbitControls 대신 TrackballControls — 어느 방향으로든 계속 돎. 왼쪽 = 회전, 휠 = 확대, 우클릭·Shift/Ctrl 드래그 = 이동
   const controls = new TrackballControls(camera, canvas);
   controls.rotateSpeed = 2.5; controls.zoomSpeed = 1.2; controls.panSpeed = 0.8;
@@ -158,7 +164,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   const partMat = (op) => {
     const k = Math.round(op * 1000);
     let m = partMats.get(k);
-    if (!m) { m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, clippingPlanes: clip, opacity: k / 1000, transparent: k < 1000, depthWrite: k >= 1000 }); partMats.set(k, m); }
+    if (!m) { m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.49, polygonOffset: k === 1000, polygonOffsetFactor: 1, polygonOffsetUnits: 1, clippingPlanes: clip, opacity: k / 1000, transparent: k < 1000, depthWrite: k >= 1000 }); partMats.set(k, m); }
     return m;
   };
   const clip = [];                       // 단면 평면(0 또는 1개) — 부품·덧그림 재질이 같은 배열을 공유
@@ -190,6 +196,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     if (obsUi || ledUi || pathItems.length) declutterLabels();   // 글자 겹침 풀기(2026-11-30 사용자) — 화면 px 기준, 관측면 글자는 그대로
     for (const d of [obsMinDot, obsMaxDot]) if (d?.visible) d.scale.setScalar(OBS_MIN_PX * worldPerPx(d.position));
     obsStart?.children.forEach((o) => { if (o.isSprite && obsStart.visible) o.scale.setScalar(o.userData.px * worldPerPx(o.position)); });   // '0' 글자 = 화면 크기 고정   // 화면 크기 고정(최저·최고 같은 크기)
+    lights.quaternion.copy(camera.quaternion);
     renderer.render(scene, camera);
     if (displayed?.type !== camera.type) displayed = camera.clone(false);
     else displayed.copy(camera, false);
@@ -200,6 +207,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   // 보이는 범위 = 부품 + 가상 관측면(관측 거리, 2026-11-30 사용자: 멀리 있는 관측면이 잘림)
   let extraBox = null;
   function viewBounds() {
+    if (solo) return solo.bounds;
     if (!extraBox || extraBox.isEmpty()) return model;
     const s = new THREE.Sphere(model.c.clone(), model.r), e = extraBox.getBoundingSphere(new THREE.Sphere()); s.union(e);
     return { c: s.center, r: s.radius };
@@ -212,9 +220,10 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   }
   controls.addEventListener('change', () => { if (dragging && !moved) { moved = true; wake(Infinity); interact(true); } noteTurn(); fitDepth(); renderNow(); });
 
+  let solo = null;
   let xray = false, dim = null, lines = false, obsShow = true;   // obsShow = 관측면 보이기(테두리·채움·화살표·색지도)
   // 선 보기(2026-11-08): 면은 감추고(클릭 판정은 그대로) 부품마다 다른 색의 외곽 모서리선만 — 부품 구조 확인용
-  const HIDE_MAT = new THREE.MeshBasicMaterial({ visible: false });
+  const HIDE_MAT = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
   // 색 = 부품 소재·면 처리(looks[i].line, part-look.js lineLook) · LED 도면 부품은 종류별. 같은 계열끼리도 구분되게 밝기를 부품마다 조금씩
   const LINE_KIND = { led: 0x8e4fd0, pcb: 0x2f6b3a, opaque: 0x7a808a };
   const lineColor = (i) => {
@@ -222,17 +231,76 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const l = hsl.l + (((i * 0.37) % 1) - 0.5) * 0.14 + (theme === 'dark' ? 0.18 : 0);
     return c.setHSL(hsl.h, hsl.s, Math.max(0.2, Math.min(0.8, l)));
   };
-  // 부품 모서리선 — 선 보기와 선택 외곽선이 같이 씀(부품마다 한 번만 계산)
+  // 일반·투시·선·선택 강조가 모서리 기하를 공유한다. 면 위에는 깊이 검사를 통과한 선만 겹친다.
   const edgeCache = new WeakMap();
-  function edgeGeo(g) {
+  function edgeGeo(g, positions) {
     let e = edgeCache.get(g);
-    if (!e) { e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.BufferAttribute(hardEdges(g.getAttribute('position').array, g.index.array, 25), 3)); edgeCache.set(g, e); }
+    if (!e) {
+      e = new THREE.BufferGeometry();
+      e.setAttribute('position', new THREE.BufferAttribute(positions ?? hardEdges(g.getAttribute('position').array, g.index.array, 25), 3));
+      edgeCache.set(g, e);
+    }
     return e;
   }
-  function edgeOf(m) {
-    let e = m.userData.edges;
-    if (!e) { e = new THREE.LineSegments(edgeGeo(m.geometry), new THREE.LineBasicMaterial({ clippingPlanes: clip, transparent: true })); m.add(e); m.userData.edges = e; }
-    return e;
+  const highlighted = i => !solo?.ids.has(i) && (sel?.part === i || multiSel.has(i));
+  function styleEdges(m) {
+    const e = m.userData.edges, i = m.userData.part;
+    if (!e) return;
+    const picked = highlighted(i);
+    const faded = !solo?.ids.has(i) && (ghost?.(i) || dim?.(i)) && !picked;
+    if (lowRes && !lines && e.visible) { moveHidden.push(e); e.visible = false; }
+    if (lines) {
+      e.material.color.copy(picked ? (kinds[i] === 'led' ? LED_SEL : SEL_TINT) : lineColor(i));
+      e.material.opacity = faded ? 0.25 : 1;
+    } else {
+      e.material.color.set(xray && theme === 'dark' ? 0xb4c9e1 : 0x142136);
+      e.material.opacity = faded ? 0.08 : xray ? 0.25 : 0.68;
+    }
+  }
+  function attachEdges(m, positions) {
+    if (m.userData.edges) return;
+    const g = edgeGeo(m.geometry, positions);
+    if (!g.getAttribute('position').count) return;
+    const e = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ clippingPlanes: clip, transparent: true, depthWrite: false }));
+    e.renderOrder = 1.5;
+    m.add(e);
+    m.userData.edges = e;
+    styleEdges(m);
+  }
+  // 첫 화면과 선택을 막지 않게 작은 부품은 몇 ms씩, 큰 부품은 한 번에 하나씩 별도 스레드에서 준비.
+  let edgeJob = 0, edgeWorker = null;
+  function stopEdges() {
+    cancelAnimationFrame(edgeJob);
+    edgeWorker?.terminate();
+    edgeWorker = null;
+  }
+  function prepareEdges() {
+    const todo = meshes.filter(m => m.visible && !m.userData.edges);
+    let next = 0, fallback = false;
+    function step() {
+      const until = performance.now() + 6;
+      while (next < todo.length) {
+        const m = todo[next++], g = m.geometry;
+        if (!m.visible || m.userData.edges) continue;
+        if (!fallback && !edgeCache.has(g) && g.index.count > 60000) {
+          try {
+            edgeWorker ??= new Worker(new URL('./m3/edge-worker.js', import.meta.url), { type: 'module' });
+            edgeWorker.onmessage = ({ data }) => { attachEdges(m, data); render(); edgeJob = requestAnimationFrame(step); };
+            edgeWorker.onerror = () => { stopEdges(); fallback = true; next--; edgeJob = requestAnimationFrame(step); };
+            // 광학 엔진과 공유 중인 배열은 전송으로 분리하지 않는다.
+            edgeWorker.postMessage([g.getAttribute('position').array, g.index.array]);
+            render();
+            return;
+          } catch { fallback = true; }
+        }
+        attachEdges(m);
+        if (performance.now() >= until) break;
+      }
+      render();
+      if (next < todo.length) edgeJob = requestAnimationFrame(step);
+      else stopEdges();
+    }
+    if (todo.length) edgeJob = requestAnimationFrame(step);
   }
   const fatMats = new Set();   // 굵은 선 재질 — 창 크기가 바뀌면 resolution 갱신
   let pathGroup = null, pathItems = [], obsUi = null, obsFillMesh = null, obsMinDot = null, obsMaxDot = null;   // obsMinDot = 2D 최저점과 같은 위치의 빨간 점(2026-11-17)   // 광경로 그룹 · 화면 크기 맞춤 항목 · 관측면 표시(render 가 쓰므로 위에 선언)
@@ -257,29 +325,34 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   new ResizeObserver(resize).observe(canvas);
 
   function colorize(i) {
-    proxyDirty = true;
     const m = meshes[i], p = partsRef[i], col = m.geometry.getAttribute('color');
-    const base = new THREE.Color(looks[i]?.color ?? KIND_COLOR[kinds[i]]), op0 = looks[i]?.opacity ?? KIND_OPACITY[kinds[i]];
-    const picked = sel?.part === i || multiSel.has(i), partCol = picked ? (kinds[i] === 'led' ? LED_SEL : base.clone().lerp(SEL_TINT, 0.6)) : base;
+    const base = new THREE.Color(looks[i]?.color ?? KIND_COLOR[kinds[i]]);
+    const partCol = highlighted(i) ? (kinds[i] === 'led' ? LED_SEL : base.clone().lerp(SEL_TINT, 0.6)) : base;
     const T = p.triangles;
     // 이 부품의 관측면 면 번호를 한 번만 모아 둔다 — 삼각형마다 문자열 키를 만들면 큰 도면에서 느림(2026-11-11)
     const obsF = new Set();
     for (const k of obsSet) { const sep = k.indexOf('|'); if (+k.slice(0, sep) === i) obsF.add(+k.slice(sep + 1)); }
+    const isolated = solo?.ids.has(i);
     const selFace = sel?.part === i ? sel.face : undefined;
+    const faceColor = isolated && selFace != null ? base.clone().lerp(FACE_COLOR, 0.45) : FACE_COLOR;
     for (let t = 0; t < T.length / 3; t++) {
       const isSel = selFace !== undefined && selFace === p.faceIds[t];
-      const c = isSel ? FACE_COLOR : obsF.has(p.faceIds[t]) ? OBS_COLOR : partCol;
+      const c = isSel ? faceColor : !isolated && obsF.has(p.faceIds[t]) ? OBS_COLOR : partCol;
       for (let j = 0; j < 3; j++) col.setXYZ(T[t * 3 + j], c.r, c.g, c.b);
     }
     col.needsUpdate = true;
-    const op = partOpacity({ kind: kinds[i], op0, xray, ghost: !!ghost?.(i), dim: !!dim?.(i), picked });
-    m.material = partMat(op); m.renderOrder = m.material.transparent ? 1 : 0;
-    if (lines) {
-      const e = edgeOf(m); e.visible = true;
-      e.material.color.copy(picked ? (kinds[i] === 'led' ? LED_SEL : SEL_TINT) : lineColor(i));
-      e.material.opacity = dim?.(i) || (ghost?.(i) && !picked) ? 0.25 : 1;
-      m.material = HIDE_MAT;
-    } else if (m.userData.edges) m.userData.edges.visible = false;
+    applyDisplay(i, m);
+  }
+  function applyDisplay(i, m) {
+    proxyDirty = true;
+    const picked = highlighted(i);
+    const op0 = looks[i]?.opacity ?? KIND_OPACITY[kinds[i]];
+    const op = partOpacity({ kind: kinds[i], op0, xray, ghost: !!ghost?.(i), dim: !solo?.ids.has(i) && !!dim?.(i), picked });
+    m.material = lines ? HIDE_MAT : partMat(op);
+    m.renderOrder = m.material.transparent ? 1 : 0;
+    // 면을 숨긴 상태에서는 모서리가 아직 없는 부품도 바로 보이도록 한다.
+    if (lines && m.visible && !m.userData.edges) attachEdges(m);
+    else styleEdges(m);
   }
 
   // 보기 전환: 등각 = 원근, 나머지 = 정투영. 모델 외곽 구(model)에 맞춘다
@@ -299,13 +372,16 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     setLimits();
     fitDepth(); camera.updateProjectionMatrix();   // resize() 가 숨김으로 건너뛰어도 near/far·zoom 반영
     if (canvas.clientWidth === 0) pendingFit = true;   // 가로세로비를 모름 → 첫 표시 때 다시 맞춤
-    noteTurn(true); resize(); controls.update(); render();
+    noteTurn(true);
+    if (solo && !pendingFit) { fitAll(); return; }
+    resize(); controls.update(); render();
   }
   const fit = () => setView(viewName);
   // 맞춤(2026-10-30): 지금 보이는(숨기지 않은) 부품 전체를 창에 꽉 차게 — 보는 방향(회전)은 그대로, 중심·거리·확대만.
-  // 정투영 = 보이는 외곽 상자 8꼭짓점을 화면 축에 투영한 크기에 맞춤, 원근 = 외곽 구에 맞춤
+  // 정투영은 화면 가로·세로 크기에 맞춤, 원근은 모든 점이 화각 안에 들어오는 가장 가까운 거리로 맞춤
   // only = 부품 번호 배열(2026-11-30 3D 우클릭 '이 부품에 맞춤') — 그 부품만(숨김 상관없이), 가상 관측면은 안 넣음
   function fitAll(only = null) {
+    if (solo) only = [...solo.ids];
     const box = new THREE.Box3(), pick = Array.isArray(only) && only.length ? new Set(only) : null;
     if (pick) meshes.forEach((m, i) => { if (pick.has(i)) box.expandByObject(m); });
     else { meshes.forEach((m) => { if (m.visible) box.expandByObject(m); }); if (box.isEmpty()) meshes.forEach((m) => box.expandByObject(m)); }
@@ -314,30 +390,85 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 || 10;
     const d = camera.position.clone().sub(controls.target); if (d.lengthSq() < 1e-12) d.set(...VIEW_DIR[viewName] ?? [1, 1, 1]); d.normalize();
     const a = aspect();
+    camera.updateMatrixWorld();
+    const rt = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const tv = Math.tan((persp.fov * Math.PI) / 360) / 1.15, th = tv * a;
+    let ex = 0, ey = 0, dist = 0;
+    const p = new THREE.Vector3();
+    function include(x, y, z) {
+      p.set(x, y, z).sub(c);
+      const w = Math.abs(p.dot(rt)), h = Math.abs(p.dot(up));
+      if (camera.isOrthographicCamera) { ex = Math.max(ex, w); ey = Math.max(ey, h); }
+      else dist = Math.max(dist, p.dot(d) + Math.max(w / th, h / tv));
+    }
+    if (solo) {
+      // 원형 부품을 사각 상자로 맞추면 등각에서 빈 여백이 크다. 단독 확대 시 실제 꼭짓점을 투영한다.
+      for (const i of solo.ids) {
+        const xyz = meshes[i].geometry.getAttribute('position').array;
+        for (let j = 0; j < xyz.length; j += 3) include(xyz[j], xyz[j + 1], xyz[j + 2]);
+      }
+    } else {
+      for (let k = 0; k < 8; k++) include(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
+    }
     if (camera.isOrthographicCamera) {
-      camera.updateMatrixWorld();   // 화면 가로·세로 축 = 카메라 행렬 열(평면 보기처럼 up ∥ 보는 방향이어도 됨 — 회전은 바꾸지 않으므로 그대로)
-      const rt = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      let ex = 0, ey = 0;
-      for (let k = 0; k < 8; k++) { const p = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).sub(c); ex = Math.max(ex, Math.abs(p.dot(rt))); ey = Math.max(ey, Math.abs(p.dot(up))); }
       orthoHalf = Math.max(ey, ex / a, r * 0.02) * Math.min(1, a) * 1.12; camera.zoom = 1;
       camera.position.copy(c).addScaledVector(d, r * 4); camera.near = Math.max(1e-3, r / 100); camera.far = r * 104; setLimits();
       controls.target.copy(c); camera.updateProjectionMatrix(); resize(); controls.update(); render(); return;   // lookAt 다시 안 함(평면 보기 회전 유지)
     } else {
-      // 원근: 상자 8꼭짓점이 화각 안에 들도록 하는 가장 가까운 거리(꼭짓점의 화면 가로·세로 / tan 반화각 + 앞뒤 깊이)
-      camera.updateMatrixWorld();
-      const rt = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      const tv = Math.tan((camera.fov * Math.PI) / 360) / 1.15, th = tv * a;   // 1.15 = 여백(오른쪽 보기 단추 자리 포함)
-      let dist = 0;
-      for (let k = 0; k < 8; k++) { const p = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).sub(c); const z = p.dot(d); dist = Math.max(dist, z + Math.abs(p.dot(rt)) / th, z + Math.abs(p.dot(up)) / tv); }
       camera.position.copy(c).addScaledVector(d, Math.max(dist, r * 0.05));
     }
     controls.target.copy(c); camera.lookAt(c);
     fitDepth(); camera.updateProjectionMatrix(); resize(); controls.update(); render();
   }
 
+  // 선택만 보기 — 트리의 숨김 설정과 카메라를 보존한다. 덧그림은 그룹 단위로 꺼서
+  // 보는 동안 결과가 갱신되어도 관측면·LED 등이 다시 나타나거나 클릭을 가로채지 않는다.
+  function selectedParts() {
+    return [...new Set([sel?.part, ...multiSel])].filter(i => meshes[i]?.geometry.index.count && !hiddenFn?.(i));
+  }
+  function setSolo(ids) {
+    if (!ids?.length && !solo) return null;
+    setLowRes(false);
+    const before = solo?.before ?? { camera: camera.clone(false), target: controls.target.clone(),
+      orthoHalf, viewName, isTurned, dir: dir0.clone() };
+    const prev = solo;
+    if (ids?.length) {
+      const box = new THREE.Box3();
+      const visible = new Set(ids.filter(i => meshes[i]?.geometry.index.count && !hiddenFn?.(i)));
+      for (const i of visible) box.expandByObject(meshes[i]);
+      if (box.isEmpty()) return null;
+      solo = { ids: visible, before, bounds: { c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).length() / 2 || 1 },
+        box: [...box.min.toArray(), ...box.max.toArray()] };
+    } else solo = null;
+    annotations.visible = !solo;
+    setHidden(hiddenFn);
+    for (const i of new Set([...(prev?.ids ?? []), ...(ids ?? [])])) if (meshes[i]) colorize(i);
+    updateOutline();
+    if (solo) {
+      setLimits();
+      fitAll();
+      return solo.box;
+    }
+    camera = before.camera.isOrthographicCamera ? ortho : persp;
+    camera.copy(before.camera, false);
+    viewName = before.viewName;
+    orthoHalf = before.orthoHalf;
+    isTurned = before.isTurned;
+    dir0.copy(before.dir);
+    controls.object = camera;
+    controls.target.copy(before.target);
+    setLimits();
+    resize();
+    controls.update();
+    render();
+    return null;
+  }
+
   // parts: 런타임 scene.parts, kindsOf: 부품별 소재 종류 배열, keepCamera: 카메라를 다시 맞추지 않음(LED 위치 보정 등)
   function setParts(parts, kindsOf, { keepCamera = false, looks: lookOf = [] } = {}) {
-    for (const m of meshes) { scene.remove(m); m.geometry.dispose(); m.userData.edges?.geometry.dispose(); m.userData.edges?.material.dispose(); }   // 재질은 공유 — 버리지 않음
+    if (solo) setSolo(null);
+    clearMeshes();
     dropProxies(); proxyDirty = true;
     partsRef = parts; kinds = kindsOf.slice(); looks = lookOf;
     meshes = parts.map((p, i) => {
@@ -353,6 +484,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       return m;
     });
     meshes.forEach((_, i) => colorize(i));
+    prepareEdges();
     rebuildGuides();   // 부품이 바뀌었으므로 면 경계 안내선도 다시
     updateOutline();   // 메쉬가 새로 만들어졌으므로 선택 외곽선도 다시
     const box = new THREE.Box3(); meshes.forEach((m) => box.expandByObject(m));
@@ -390,7 +522,8 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     return m;
   }
   // 원뿔 윤곽 점선: 꼭짓점→테두리 선 CONE_RAYS 개(테두리 원은 그리지 않음 — LED 마다 노란 원이 화면을 가림)
-  function coneLines(list, color, opacity) {
+  // 일반 보기에서는 가려진 LED가 앞쪽 확산판 위에 비치지 않게 한다. 선택 LED는 계속 강조한다.
+  function coneLines(list, color, opacity, selected = false) {
     const pts = [];
     list.forEach((c) => {
       const a = new THREE.Vector3(...c.axis).normalize(), u = new THREE.Vector3(Math.abs(a.x) < 0.9 ? 1 : 0, Math.abs(a.x) < 0.9 ? 0 : 1, 0).cross(a).normalize(), w = a.clone().cross(u);
@@ -399,7 +532,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       for (let i = 0; i < CONE_RAYS; i++) pts.push(o.clone(), rim((2 * Math.PI * i) / CONE_RAYS));
     });
     const g = new THREE.BufferGeometry().setFromPoints(pts);
-    const ls = new THREE.LineSegments(g, new THREE.LineDashedMaterial({ color, dashSize: 0.5, gapSize: 0.35, transparent: true, opacity, depthWrite: false, depthTest: false }));
+    const ls = new THREE.LineSegments(g, new THREE.LineDashedMaterial({ color, dashSize: 0.5, gapSize: 0.35, transparent: true, opacity, depthWrite: false, depthTest: !selected, clippingPlanes: clip }));
     ls.computeLineDistances(); ls.renderOrder = 2;
     return ls;
   }
@@ -409,8 +542,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     theme = t === 'dark' ? 'dark' : 'light';
     scene.background = new THREE.Color(BG[theme]);
     CONE_COLOR = theme === 'dark' ? CONE_DARK : CONE_LIGHT;
-    hemi.groundColor.set(theme === 'dark' ? 0x404050 : 0xa8b0bd); hemi.intensity = theme === 'dark' ? 1.0 : 1.25; amb.intensity = theme === 'dark' ? 0 : 0.9;
-    if (lines) meshes.forEach((_, i) => colorize(i));
+    for (const m of meshes) styleEdges(m);
     if (lastOver) setOverlay(lastOver); else render();
   }
   // 관측면 선택 표시(2026-12-24 사용자: 골랐는지 안 보임) — 덧그림을 다시 만들지 않고 색·두께·이름표만 바꿈(obsLook). 새로 만들면 setOverlay 끝에서 다시 적용
@@ -482,9 +614,20 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     });
   }
   function setDim(fn) { dim = fn; meshes.forEach((_, i) => colorize(i)); render(); }
-  function setLines(on) { lines = !!on; meshes.forEach((_, i) => colorize(i)); render(); }
+  function setDisplay(mode) {
+    const xr = mode === 'xray', wire = mode === 'lines';
+    if (xr === xray && wire === lines) return;
+    setLowRes(false);
+    const changeFill = xr !== xray;
+    lines = wire;
+    xray = xr;
+    meshes.forEach((m, i) => applyDisplay(i, m));
+    if (changeFill && lastOver) setOverlay(lastOver);
+    render();
+  }
+  const setLines = on => setDisplay(on ? 'lines' : xray ? 'xray' : 'solid');
   function setObsShow(on) { obsShow = !!on; if (obsMesh) obsMesh.visible = obsShow; if (obsStart) obsStart.visible = obsShow && !!obsMesh; for (const d of [obsMinDot, obsMaxDot]) if (d) d.visible = obsShow && d.userData.on; if (lastOver) setOverlay(lastOver); else render(); }
-  function setXray(on) { xray = !!on; meshes.forEach((_, i) => colorize(i)); if (lastOver) setOverlay(lastOver); else render(); }
+  const setXray = on => setDisplay(on ? 'xray' : lines ? 'lines' : 'solid');
   // 화면 1 px 이 pos 에서 몇 mm 인지 — 광경로 화살표·글씨를 확대·축소와 상관없이 같은 화면 크기로(render 마다)
   function worldPerPx(pos) {
     const h = canvas.clientHeight || 400;
@@ -524,7 +667,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     }
   }
   function setLightPaths(paths) {
-    if (pathGroup) { scene.remove(pathGroup); pathGroup.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); pathGroup = null; }
+    if (pathGroup) { annotations.remove(pathGroup); pathGroup.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); pathGroup = null; }
     pathItems = [];
     if (paths?.length) {
       pathGroup = new THREE.Group();
@@ -560,7 +703,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
         it.pct = spriteText(p.label, 120, 36, 'bold 24px sans-serif', '#' + col.toString(16).padStart(6, '0'), 'rgba(20,26,38,.75)'); pathGroup.add(it.pct);
         pathItems.push(it);
       }
-      scene.add(pathGroup);
+      annotations.add(pathGroup);
     }
     render();
   }
@@ -569,7 +712,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const prev = obsSet;
     const oFaces = obsShow ? over.obsFaces ?? [] : [];
     obsSet = new Set(oFaces.map((f) => `${f.part}|${f.face}`));
-    if (overlay) { scene.remove(overlay); overlay.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
+    if (overlay) { annotations.remove(overlay); overlay.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
     overlay = new THREE.Group(); coneMeshes = []; obsMarks = [];
     if (over.line3d?.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(over.line3d, 3));
@@ -614,10 +757,10 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     }
     const cs = over.cones ?? [], on = cs.filter((c) => c.n === over.coneSel), off = cs.filter((c) => c.n !== over.coneSel);
     if (off.length) { coneMeshes.push(coneMesh(off, CONE_COLOR, 0)); overlay.add(coneLines(off, CONE_COLOR, 0.45)); }
-    if (on.length) { coneMeshes.push(coneMesh(on, CONE_SEL, 0)); overlay.add(coneLines(on, CONE_SEL, 0.9)); }
+    if (on.length) { coneMeshes.push(coneMesh(on, CONE_SEL, 0)); overlay.add(coneLines(on, CONE_SEL, 0.9, true)); }
     coneMeshes.forEach((m) => overlay.add(m));
     markObs();
-    scene.add(overlay);
+    annotations.add(overlay);
     const touched = new Set([...prev, ...obsSet].map((k) => +k.split('|')[0]));
     meshes.forEach((_, i) => { if (touched.has(i)) colorize(i); }); render();
   }
@@ -626,7 +769,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   let ledGrp = null, ledUi = null;
   const LED_RING_PX = 9, LED_EDGE_MAX = 60000;
   function setLedMark(q) {
-    if (ledGrp) { scene.remove(ledGrp); ledGrp.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); }
+    if (ledGrp) { annotations.remove(ledGrp); ledGrp.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); }
     ledGrp = null; ledUi = null;
     if (q) {
       ledGrp = new THREE.Group();
@@ -655,7 +798,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
         const label = spriteText(q.text, wd, 34, 'bold 22px sans-serif', '#2a1a00', 'rgba(255,176,32,.95)');
         ledGrp.add(label); Object.assign(ledUi, { base: new THREE.Vector3(...q.at.pos), a, label });
       }
-      scene.add(ledGrp);
+      annotations.add(ledGrp);
     }
     render();
   }
@@ -674,7 +817,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   function updateOutline() {
     if (selOutline) { scene.remove(selOutline); selOutline.material.dispose(); selOutline = null; }   // 모서리 기하는 캐시가 가짐 — 여기서 버리지 않음
     const id = ++outlineReq, draw = () => {
-      if (id !== outlineReq || selOutline) return;
+      if (id !== outlineReq || selOutline || solo) return;
       const m = sel?.part != null ? meshes[sel.part] : null;
       if (!m || !m.visible) return;   // 숨긴 부품은 외곽선도 감춤
       selOutline = new THREE.LineSegments(edgeGeo(m.geometry), new THREE.LineBasicMaterial({ color: 0xffb020, clippingPlanes: clip, depthTest: false, transparent: true, opacity: 0.95 }));
@@ -701,8 +844,11 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   // 바뀐 것이 없으면 그대로 — 갱신마다 안내선·외곽선을 새로 만들지 않게(2026-12-24)
   function setHidden(hiddenOf) {
     hiddenFn = hiddenOf; let ch = false;
-    meshes.forEach((m, i) => { const v = !hiddenFn?.(i); if (m.visible !== v) { m.visible = v; ch = true; } });
+    meshes.forEach((m, i) => { const v = (!solo || solo.ids.has(i)) && !hiddenFn?.(i); if (m.visible !== v) { m.visible = v; ch = true; } });
     if (!ch) return;
+    setLowRes(false);
+    stopEdges();
+    prepareEdges();
     proxyDirty = true; rebuildGuides();
     updateOutline(); render();
   }
@@ -726,7 +872,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   }
   function setObsSurface(geom) {
     const had = !!obsMesh;
-    if (obsMesh) { scene.remove(obsMesh); obsMesh.geometry.dispose(); obsMesh.material.dispose(); obsMesh = null; }
+    if (obsMesh) { annotations.remove(obsMesh); obsMesh.geometry.dispose(); obsMesh.material.dispose(); obsMesh = null; }
     if (geom) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(geom.positions, 3));
@@ -737,7 +883,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       obsMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, clippingPlanes: clip, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
       obsMesh.renderOrder = 2.5;
       obsDir = geom.dir ?? null; liftObs(); obsMesh.visible = obsShow;
-      scene.add(obsMesh);
+      annotations.add(obsMesh);
     }
     if (!obsMesh) for (const d of [obsMinDot, obsMaxDot]) if (d) { d.userData.on = false; d.visible = false; }
     if (!obsMesh && obsStart) obsStart.visible = false;   // 색지도가 없어지면 최저·최고점도
@@ -752,7 +898,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const x = cv.getContext('2d'); x.beginPath(); x.arc(32, 32, 26, 0, 2 * Math.PI);
     if (fill) { x.fillStyle = '#e5484d'; x.fill(); x.lineWidth = 6; x.strokeStyle = '#ffffff'; x.stroke(); } else { x.lineWidth = 13; x.strokeStyle = '#e5484d'; x.stroke(); }   // 최고점 = 빨간 선만, 안은 비움
     const d = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, depthWrite: false, transparent: true, clippingPlanes: clip }));
-    d.renderOrder = fill ? 4 : 3.9; scene.add(d); return d;
+    d.renderOrder = fill ? 4 : 3.9; annotations.add(d); return d;
   }
   function placeDot(d, pos) { d.userData.on = !!pos; if (pos) d.position.set(...pos); d.visible = !!pos && obsShow; }
   function setObsMin(pos) {
@@ -768,7 +914,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   // 링 시작점 s = 0 단면(2026-11-18 사용자) — 흰 점선(폭 방향) + 진행 방향 화살표 + '0'. sec = { line:[p], arrow:[a0,a1]|null } | null. 색지도와 함께 보이고 숨음, 가려도 보임
   let obsStart = null;
   function setObsStart(sec) {
-    if (obsStart) { scene.remove(obsStart); obsStart.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); obsStart = null; }
+    if (obsStart) { annotations.remove(obsStart); obsStart.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); obsStart = null; }
     if (sec?.line?.length >= 2) {
       const grp = new THREE.Group(), lift = obsMesh ? obsMesh.position.clone() : new THREE.Vector3(), V = (p) => new THREE.Vector3(...p).add(lift);
       const mat = (o) => ({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true, clippingPlanes: clip, ...o });
@@ -786,7 +932,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
         const lb = new THREE.Sprite(new THREE.SpriteMaterial(mat({ map: new THREE.CanvasTexture(cv) })));
         lb.position.copy(a0).addScaledVector(u, -h * 1.2); lb.userData.px = 16; lb.renderOrder = 4.3; grp.add(lb);
       }
-      grp.visible = obsShow && !!obsMesh; obsStart = grp; scene.add(grp);
+      grp.visible = obsShow && !!obsMesh; obsStart = grp; annotations.add(grp);
     }
     render();
   }
@@ -809,7 +955,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   }
   function setCheckMarkers(list) {
     // Sprite 기하는 three 가 공유하므로 버리지 않는다(재질만 — 원 텍스처는 ringTex 캐시가 유지)
-    if (markers) { scene.remove(markers); markers.traverse((o) => { if (!o.isSprite) o.geometry?.dispose(); o.material?.dispose(); }); }
+    if (markers) { annotations.remove(markers); markers.traverse((o) => { if (!o.isSprite) o.geometry?.dispose(); o.material?.dispose(); }); }
     markers = new THREE.Group();
     for (const m of list ?? []) {
       let o;
@@ -825,8 +971,8 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
         const a = new THREE.Vector3(...m.axis).normalize(), L = m.len > 0 ? m.len : 1, hl = 0.3 * L;
         o = new THREE.Group();
         const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...m.pos), new THREE.Vector3(...m.pos).addScaledVector(a, L - hl)]);
-        const shaft = new THREE.Line(g, new THREE.LineBasicMaterial({ color: m.color, depthTest: false })); shaft.renderOrder = 3; o.add(shaft);
-        const head = new THREE.Mesh(new THREE.ConeGeometry(0.35 * hl, hl, 12), new THREE.MeshBasicMaterial({ color: m.color, depthTest: false }));
+        const shaft = new THREE.Line(g, new THREE.LineBasicMaterial({ color: m.color, clippingPlanes: clip, depthWrite: false, transparent: true })); shaft.renderOrder = 3; o.add(shaft);
+        const head = new THREE.Mesh(new THREE.ConeGeometry(0.35 * hl, hl, 12), new THREE.MeshBasicMaterial({ color: m.color, clippingPlanes: clip, depthWrite: false, transparent: true }));
         head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a);
         head.position.set(...m.pos).addScaledVector(a, L - hl / 2); head.renderOrder = 3; o.add(head);
       } else if (m.type === 'tris') {
@@ -835,7 +981,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
       } else continue;
       o.renderOrder = 3; markers.add(o);
     }
-    scene.add(markers); render();
+    annotations.add(markers); render();
   }
 
   // 관측면 선택 안내선(2026-11-11): 같은 부품 안에서 면 번호가 바뀌는 경계를 가는 선으로 표시 — 관측면을 고르는 중에만
@@ -852,7 +998,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   let guideReq = 0;
   function rebuildGuides() {
     const id = ++guideReq;
-    if (guide) { scene.remove(guide); guide.geometry.dispose(); guide = null; }
+    if (guide) { annotations.remove(guide); guide.geometry.dispose(); guide = null; }
     if (!showGuides) return;
     // 아직 안 만든 큰 부품은 화면을 먼저 그리고 한 부품씩(2026-12-24: 큰 도면에서 [선택한 면 변경] 첫 클릭이 0.6초 멈춤) — 다 되면 안내선 표시
     const todo = meshes.filter((m) => m.visible && !segCache.has(partsRef[m.userData.part])).map((m) => partsRef[m.userData.part]);
@@ -870,7 +1016,7 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     const all = new Float32Array(n);
     let o = 0; for (const s of list) { all.set(s, o); o += s.length; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(all, 3));
-    guide = new THREE.LineSegments(g, guideMat); guide.renderOrder = 2; scene.add(guide);
+    guide = new THREE.LineSegments(g, guideMat); guide.renderOrder = 2; annotations.add(guide);
   }
   // 화면에 그린 카메라로 누른 순간의 광선을 보존한다. 휠·맞춤 직후에는 다음 프레임의 투영이 이미 바뀌었을 수 있다.
   const ray = new THREE.Raycaster();
@@ -915,14 +1061,14 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
   }
   const ppFace = pp => pp ? { part: pp.part, face: partsRef[pp.part].faceIds[pp.tri], t: pp.t } : null;
   function obsWins(pp) {
-    if (!obsShow) return false;
+    if (solo || !obsShow) return false;
     // 실제 면은 이미 검사했다. 거리를 띄운 가상 관측면만 표시 위치에서 따로 검사한다.
     if (!lastOver?.screen) return obsPickWins(ppFace(pp), obsSet, null);
     const screen = obsMesh ?? obsFillMesh;
     const hit = screen && ray.intersectObject(screen, false).find(h => !clip.length || clip[0].distanceToPoint(h.point) >= 0);
     return !!hit && (!pp || hit.distance < pp.t);
   }
-  const coneHit = () => ray.intersectObjects([...coneMeshes].reverse(), false).find(h => !clip.length || clip[0].distanceToPoint(h.point) >= 0);
+  const coneHit = () => solo ? null : ray.intersectObjects([...coneMeshes].reverse(), false).find(h => !clip.length || clip[0].distanceToPoint(h.point) >= 0);
   let down = null, rdown = null;
   const movedPast = (p, e, limit) => Math.hypot(e.clientX - p.x, e.clientY - p.y) > limit;
   canvas.addEventListener('pointerdown', e => {
@@ -975,7 +1121,18 @@ export function createMech3dView(canvas, { onPick, onContext = null, gizmo = nul
     onPick({ part: pp.part, face: partsRef[pp.part].faceIds[pp.tri], ray: rr, worldPerPixel: wpp, add });
   });
 
+  function clearMeshes() {
+    stopEdges();
+    setLowRes(false);
+    for (const m of meshes) {
+      scene.remove(m);
+      m.geometry.dispose();
+      edgeCache.get(m.geometry)?.dispose();
+      m.userData.edges?.material.dispose();
+    }
+    meshes = [];
+  }
   // 다 쓴 보기(불러오기 미리보기)의 그래픽 메모리를 돌려줌 — 큰 도면에서 3D 문맥 두 개가 메모리를 나눠 쓰지 않게
-  function dispose() { if (rq) { cancelAnimationFrame(rq); rq = 0; } dropProxies(); for (const m of meshes) { scene.remove(m); m.geometry.dispose(); } meshes = []; for (const m of partMats.values()) m.dispose(); partMats.clear(); renderer.dispose(); renderer.forceContextLoss(); }
-  return { dispose, setTheme, theme: () => theme, setLightPaths, setXray, xray: () => xray, setLines, lines: () => lines, setObsShow, obsShow: () => obsShow, setDim, setParts, setKinds, setHidden, setSelection, setOverlay, setObsSelected, setLedMark, setPickMode, render, setView, fit, fitAll, viewName: () => viewName, turned: () => isTurned, setSection, setObsSurface, setObsColors, setObsMin, setObsMax, setObsStart, setCheckMarkers };
+  function dispose() { if (rq) { cancelAnimationFrame(rq); rq = 0; } dropProxies(); clearMeshes(); HIDE_MAT.dispose(); for (const m of partMats.values()) m.dispose(); partMats.clear(); renderer.dispose(); renderer.forceContextLoss(); }
+  return { dispose, selectedParts, setSolo, setDisplay, setTheme, theme: () => theme, setLightPaths, setXray, xray: () => xray, setLines, lines: () => lines, setObsShow, obsShow: () => obsShow, setDim, setParts, setKinds, setHidden, setSelection, setOverlay, setObsSelected, setLedMark, setPickMode, render, setView, fit, fitAll, viewName: () => viewName, turned: () => isTurned, setSection, setObsSurface, setObsColors, setObsMin, setObsMax, setObsStart, setCheckMarkers };
 }

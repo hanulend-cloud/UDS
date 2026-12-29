@@ -43,6 +43,14 @@ export function pickOf(part) {
     default: return '';
   }
 }
+// 부품 일괄 확인·단일 확인·CAD 변경표에서 같은 자동 지정 값을 보여 준다.
+export function assumedMaterialText(part, catalog = []) {
+  const m = part.material;
+  if (m.kind === 'milky') return `${m.resin} Milky ${Number(m.milky).toFixed(2)}`;
+  if (m.kind === 'clear') return `투명 ${m.resin}`;
+  const id = part.reflMaterial;
+  return catalog.find(e => e.id === id)?.name ?? id ?? '불투명';
+}
 // 고른 소재의 핵심 물성 한 줄(읽기 전용) — 설계자가 무엇이 들어갔는지만 확인
 export function materialSummary(part, { milky = [], refl = [], thick = null, beadWt = null } = {}) {
   const m = part.material ?? {};

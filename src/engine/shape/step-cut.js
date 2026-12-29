@@ -94,3 +94,82 @@ export function cutStepUnits(text, K) {
   });
   return { texts, units };
 }
+
+// 한 제품 안의 독립 솔리드들. 배치 변환이 있는 조립품이나 섞인 표현은 통째로 읽는다.
+// 8개부터는 작은 부품의 메시 간격이 도면 전체 구성에 의존한다(qualityPlan).
+export function cutSolidStep(text, workers) {
+  if (!Number.isInteger(workers) || workers < 2 || /NEXT_ASSEMBLY_USAGE_OCCURRENCE|MAPPED_ITEM|CONTEXT_DEPENDENT_SHAPE_REPRESENTATION|REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION|BREP_WITH_VOIDS/.test(text)) return null;
+  const count = text.match(/=\s*MANIFOLD_SOLID_BREP\s*\(/g)?.length ?? 0;
+  if (count < 2 || count >= 8) return null;
+  const parsed = stepEntities(text);
+  if (!parsed) return null;
+  const { ents, head, tail } = parsed;
+  const roots = [], solids = [], links = [];
+  let rep, items;
+  for (const [id, s] of ents) {
+    const type = /^#\d+\s*=\s*(\w+)\s*\(/.exec(s)?.[1];
+    if (type === 'MANIFOLD_SOLID_BREP') solids.push(id);
+    if (type === 'SHAPE_DEFINITION_REPRESENTATION') roots.push(id);
+    if (type === 'SHAPE_REPRESENTATION_RELATIONSHIP') links.push(id);
+    if (type === 'ADVANCED_BREP_SHAPE_REPRESENTATION') {
+      if (rep) return null;
+      const m = /\(\s*'[^']*'\s*,\s*\((\s*#\d+(?:\s*,\s*#\d+)*\s*)\)\s*,\s*#\d+\s*\)\s*;$/.exec(s);
+      if (!m) return null;
+      rep = id; items = m[1];
+    }
+  }
+  if (!rep || roots.length !== 1 || links.length > 1 || solids.length !== count) return null;
+  // 제품이 표현을 직접 가리키거나, 축만 있는 기본 표현을 통해 한 번 연결된 경우만 허용한다.
+  const refs = s => refsOf(s.replace(/'(?:''|[^'])*'/g, "''"));
+  const base = refs(ents.get(roots[0]))[1];
+  if (links.length) {
+    const [from, to] = refs(ents.get(links[0]));
+    if (from !== base || to !== rep || !/=\s*SHAPE_REPRESENTATION\s*\(/.test(ents.get(base))) return null;
+    const axes = refs(ents.get(base)).slice(0, -1);
+    if (axes.some(id => !/=\s*AXIS2_PLACEMENT_3D\s*\(/.test(ents.get(id)))) return null;
+  } else if (base !== rep) return null;
+  const order = items.split(',').map(s => Number(s.trim().slice(1)));
+  if (order.length !== count || !solids.every(id => order.includes(id))) return null;
+  const closure = (start, omit) => {
+    const stack = [...start], seen = new Set();
+    while (stack.length) {
+      const i = stack.pop();
+      if (seen.has(i) || omit?.has(i)) continue;
+      const s = ents.get(i);
+      if (!s) return null;
+      seen.add(i);
+      for (const ref of refs(s)) stack.push(ref);
+    }
+    return seen;
+  };
+  const frame = closure([...roots, ...links], new Set(solids));
+  if (!frame?.has(rep)) return null;
+  const groups = Array.from({ length: Math.min(workers, count) }, () => ({ ids: new Set(frame), indices: [] }));
+  const pieces = order.map(id => closure([id]));
+  if (pieces.some(set => !set)) return null;
+  const faceCounts = order.map(() => 0), topology = new Set();
+  for (const [i, set] of pieces.entries()) for (const id of set) {
+    const type = /^#\d+\s*=\s*(ADVANCED_FACE|EDGE_CURVE|CLOSED_SHELL)\s*\(/.exec(ents.get(id))?.[1];
+    if (!type) continue;
+    if (topology.has(id)) return null;
+    topology.add(id);
+    if (type === 'ADVANCED_FACE') faceCounts[i]++;
+  }
+  if (faceCounts.includes(0)) return null;
+  // 무거운 솔리드부터 배분하고, 원래 표현의 순번을 동부피 정렬에 사용한다.
+  const ranked = order.map((_, i) => i).sort((a, b) => pieces[b].size - pieces[a].size);
+  for (const i of ranked) {
+    const g = groups.reduce((a, b) => a.ids.size <= b.ids.size ? a : b);
+    for (const id of pieces[i]) g.ids.add(id);
+    g.indices.push(i);
+  }
+  return groups.map(({ ids, indices }) => {
+    indices.sort((a, b) => a-b);
+    const src = ents.get(rep), at = src.lastIndexOf(items);
+    const line = src.slice(0, at) + indices.map(i => '#' + order[i]).join(',') + src.slice(at + items.length);
+    const body = [head];
+    for (const [id, s] of ents) if (ids.has(id)) body.push(id === rep ? line : s);
+    body.push(tail);
+    return { text: body.join('\n'), indices, faces: indices.map(i => faceCounts[i]) };
+  });
+}

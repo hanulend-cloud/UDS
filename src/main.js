@@ -331,6 +331,7 @@ function setupMenubar() {
       { id: 'show-all', label: '모든 부품 보기', enabled: m3 },
       '-',
       { id: 'theme', label: '어두운 화면', tip: '3D 배경 포함', checked: () => m3app.theme() === 'dark', enabled: m3 },
+      { id: 'solid', label: '일반 보기', tip: '면 음영과 모서리', checked: () => !m3app.linesOn() && !m3app.xrayOn(), enabled: m3 },
       { id: 'xray', label: '투시 보기', tip: '전체 반투명', checked: () => m3app.xrayOn(), enabled: m3 },
       { id: 'lines', label: '선 보기', tip: '부품별 색 외곽선', checked: () => m3app.linesOn(), enabled: m3 },
       { id: 'obs', label: '관측면 표시', checked: () => m3app.obsOn(), enabled: m3 },
@@ -369,6 +370,7 @@ function setupMenubar() {
     if (id === 'sym') return m3app.setSymOn(!m3app.symOn());
     if (id === 'admin') { setAdmin(!isAdmin()); return m3app.adminChanged(); }
     if (id === 'paths') return m3app.setPathsOn(!m3app.pathsOn());
+    if (id === 'solid') return m3app.setDisplayMode('solid');
     if (id === 'xray') return m3app.setXrayOn(!m3app.xrayOn());
     if (id === 'lines') return m3app.setLinesOn(!m3app.linesOn());
     if (id === 'obs') return m3app.setObsOn(!m3app.obsOn());
@@ -505,8 +507,8 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
           M.contacts = initialMech3dSpec(m.data.prep?.contacts ?? null).contacts;
           if (applyPartMods(M.parts)) M.contacts = redetectContacts(M.contacts);
           tabLock.write('mech3dIDB', () => saveMech3dIDB().catch(() => {}));
-          const nLed = m3app.meshRefined(); persist(); keep();
-          say(`정밀 메시로 바꿈: ${file.name} · ${partCountText(M.parts)}${nLed ? ` · LED 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 계산을 시작합니다${after()}`);
+          const nLed = m3app.meshRefined(), matNote = m3app.setStepMaterials(M); persist(); keep();
+          say(`정밀 메시로 바꿈: ${file.name} · ${partCountText(M.parts)}${nLed ? ` · LED 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''}${matNote} — ${M.observe.faces.length ? '계산을 시작합니다' : '관측면을 지정하세요'}${after()}`);
         } catch (e) { m3app.setRefining(false); say(`정밀 메시로 바꾸기 실패: ${e.message ?? e}`); }
         return;
       }
@@ -570,10 +572,12 @@ function importMech3d(file, onDone = null, { noSplit = false, onMore = null, wor
         tabLock.write('mech3dIDB', () => saveMech3dIDB().catch(() => {})); keep();
         persist(); applyMode(); onDone?.();
         if (!restored) for (let i = 0; i < 200 && !m3app.isMounted(); i++) await new Promise((r) => setTimeout(r, 50));   // mount 는 비동기
+        const matTarget = spec.mech3d;
         const nLed = restored ? null : m3app.autoMechLight();   // 새 기구: 반복되는 작은 부품(LED)을 광원으로 자동 지정
+        const matNote = restored ? '' : m3app.setStepMaterials(matTarget);
         m3app.setStatus(restored
           ? `설정 복원 · ${sceneName} · ${partCountText(ms.parts)}${pend.name && pend.name !== sceneName ? ` (저장 이름 ${pend.name})` : ''}${after()}`
-          : `불러옴: ${file.name} · 부품 ${m.data.parts.length - (nLed ?? 0)}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''} — 다음: ${nLed ? '' : 'LED 지정 → '}관측면 지정 → 소재 확인 → 기본 목표 유지 또는 변경${after()}`);
+          : `불러옴: ${file.name} · 부품 ${m.data.parts.length - (nLed ?? 0)}개${nLed ? ` · LED ${nLed}개 자동 인식(틀리면 광원에서 다시 지정)${m3app.pcbNote()}` : ''}${matNote} — 다음: ${nLed ? '' : 'LED 지정 → '}관측면 지정${matNote ? '' : ' 시 소재·표면 자동 설정'}${after()}`);
         ov?.close();
       } catch (e) { ov?.close(); say(`불러오기 실패: ${e.message ?? e}`); }
       doneReading();   // 복원 끝(성공이면 보관 설정이 없어 띠가 숨음)
