@@ -54,7 +54,7 @@ const P = (material, finish, extra = {}) => ({ material, finish, ...extra });
 // 일반 = 불투명, 투시 = 전체 반투명(2026-11-10) — 두 보기가 확실히 달라야 함
 { const op0s = { milky: 0.75, clear: 0.31, opaque: 1, pcb: 1 };
   for (const [kind, op0] of Object.entries(op0s)) {
-    ok(partOpacity({ kind, op0 }) === (kind === 'milky' ? op0 : 1), `일반 보기: ${kind} ${kind === 'milky' ? 'partLook 투명도 유지(2026-11-11)' : '불투명'}`);
+    ok(partOpacity({ kind, op0 }) === 1, `일반 보기: ${kind} 불투명`);
     ok(partOpacity({ kind, op0, xray: true }) <= 0.16, `투시: ${kind} 반투명`);
   }
   ok(partOpacity({ kind: 'led', op0: 1, xray: true }) === 0.55, '투시: LED 는 더 잘 보이게');

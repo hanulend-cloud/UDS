@@ -131,7 +131,7 @@ export function surfaceKinds(part) {
 }
 
 export function matchSurface(part, entry = null) {
-  const { coating, reflMaterial, ...base } = part;
+  const { coating, reflMaterial, finishKeep, ...base } = part;
   if (base.material.kind === 'opaque' && entry && !entry.special) {
     return { ...base, reflMaterial: entry.id, finish: { kind: entry.kind, R: Math.min(entry.R, entry.max ?? 1) } };
   }
@@ -200,14 +200,18 @@ export function syncPcb(parts, ids) { const S = new Set(ids); return numberPcb(p
 
 // 반사 소재·특수 처리 표시(spec P4 §2.3d)는 면 처리가 기본값으로 돌아가므로 해제
 export function setPartMaterial(part, kind) {
-  const material = defaultMaterial(kind), { reflMaterial, coating, ...rest } = part;
+  const material = defaultMaterial(kind), { reflMaterial, coating, finishKeep, ...rest } = part;
   return { ...rest, material, finish: finishForMaterial(material), faceFinish: {} };
 }
 
-// 광경로 위 불투명 부품 자동 소재(2026-12-14 사용자) — Milky 3.0(PC) · matAuto = 자동으로 바꿈 표시
+// 자동 지정 전후의 광학 속성만 보관한다. 사용자가 변경한 값과 최적화 결과는 복원하지 않는다.
 // matOrig = 바꾸기 전 소재·면 처리(2026-12-25) — 관측면을 잘못 눌렀다가 고치면 restoreAutoPart 로 되돌림
-const MAT_KEYS = ['material', 'finish', 'faceFinish', 'reflMaterial', 'coating'];
+const MAT_KEYS = ['material', 'finish', 'faceFinish', 'reflMaterial', 'coating', 'finishKeep'];
 const matOf = (part) => Object.fromEntries(MAT_KEYS.filter((k) => part[k] !== undefined).map((k) => [k, part[k]]));
+// 기존 파일은 matAssigned 없이 PC Milky 3.0만 자동 지정했다.
+export function recordAutoMaterial(part, assigned) {
+  return { ...assigned, matAuto: true, matOrig: structuredClone(matOf(part)), matAssigned: structuredClone(matOf(assigned)) };
+}
 export function autoMilkyPart(part) {
   const { matKeep, ...p } = setPartMaterial(part, 'milky');
   return { ...p, material: { ...p.material, milky: 3, resin: 'PC' }, matAuto: true, matOrig: structuredClone(matOf(part)) };
@@ -215,15 +219,15 @@ export function autoMilkyPart(part) {
 // 자동으로 바꾼 부품을 원래 소재로. 자동으로 넣은 값 그대로가 아니면(사용자·최적화가 고침, 옛 파일이라 원래 값을 모름) null = 건드리지 않음
 export function restoreAutoPart(part) {
   if (!part?.matAuto || !part.matOrig) return null;
-  const { matAuto, matOrig, matFirst, ...p } = part;
+  const { matAuto, matOrig, matAssigned, matFirst, ...p } = part;
   for (const k of MAT_KEYS) delete p[k];
-  const orig = { ...p, ...structuredClone(matOrig) }, auto = matOf(autoMilkyPart(orig)), now = matOf(part);
+  const orig = { ...p, ...structuredClone(matOrig) }, auto = matAssigned ?? matOf(autoMilkyPart(orig)), now = matOf(part);
   if (MAT_KEYS.some((k) => JSON.stringify(auto[k]) !== JSON.stringify(now[k]))) return null;
   return matFirst && JSON.stringify(matFirst) !== JSON.stringify(auto.material) ? { ...orig, matFirst } : orig;   // 처음 지정한 소재가 자동 값이었으면 그 기록도 지움
 }
 // 사용자가 소재를 고른 뒤의 부품(소재 바꾸기는 그대로) — 자동 표시를 지우고, 불투명이면 matKeep(광경로 위라도 다시 자동으로 바꾸지 않음)
 export function userMaterialPart(part) {
-  const { matAuto, matKeep, matOrig, ...p } = part;
+  const { matAuto, matKeep, matOrig, matAssigned, ...p } = part;
   return p.material?.kind === 'opaque' ? { ...p, matKeep: true } : p;
 }
 

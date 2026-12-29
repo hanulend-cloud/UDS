@@ -1,3 +1,5 @@
+import { meshFillets } from './step-fillet.js';
+
 // STEP 불러오기 — 형상 몸체 spec 2026-10-10 §3.1 (G0) + 3D 기구 spec 2026-10-14 §3.1. oc = 초기화된 opencascade.js(브라우저 Worker·Node 공용).
 // readStepMesh: 체적 최대 솔리드 1개(L3 몸체·높이맵용). readStepParts: 모든 솔리드를 부품별 메쉬로(3D 기구 모드).
 
@@ -44,11 +46,20 @@ function readSolids(oc, text, onStage, onRoot = null) {
 
 // 솔리드 → 삼각 메쉬(위치 변환·면 방향 반영). faceIds = 삼각형별 B-rep 면 번호(TopExp 순서, 삼각화 없는 면도 번호 소비).
 // linDefl: 메시 현 오차(mm) — 곡면 표본화 정확도. angDefl: 각도 오차(rad).
-export function meshSolid(oc, shape, linDefl, angDefl) {
-  new oc.BRepMesh_IncrementalMesh_2(shape, linDefl, false, angDefl, false).delete?.();
+export function meshSolid(oc, shape, linDefl, angDefl, checkFillets = false) {
+  const patches = checkFillets ? meshFillets(oc, shape, linDefl, angDefl) : null;
+  if (!patches) new oc.BRepMesh_IncrementalMesh_2(shape, linDefl, false, angDefl, false).delete?.();
   const pos = [], tri = [], fid = [];
   let f = 0;
   for (const ex = new oc.TopExp_Explorer_2(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next(), f++) {
+    const patch = patches?.get(f);
+    if (patch) {
+      const offset = pos.length / 3;
+      for (const x of patch.pos) pos.push(x);
+      for (const v of patch.tri) tri.push(offset + v);
+      for (let i = 0; i < patch.tri.length; i += 3) fid.push(f);
+      continue;
+    }
     const face = oc.TopoDS.Face_1(ex.Current());
     const loc = new oc.TopLoc_Location_1();
     const h = oc.BRep_Tool.Triangulation(face, loc, 0);
@@ -63,7 +74,8 @@ export function meshSolid(oc, shape, linDefl, angDefl) {
     }
     loc.delete();
   }
-  return { positions: Float32Array.from(pos), triangles: Uint32Array.from(tri), faceIds: Uint32Array.from(fid), faceCount: f };
+  return { positions: Float32Array.from(pos), triangles: Uint32Array.from(tri), faceIds: Uint32Array.from(fid), faceCount: f,
+    ...(patches ? { filletFaces: [...patches.keys()], filletError: Math.max(...[...patches.values()].map(p => p.maxError)) } : {}) };
 }
 
 export function readStepMesh(oc, text, { linDefl = 0.01, angDefl = 0.1 } = {}) {
@@ -105,7 +117,7 @@ export function qualityPlan(diag, profile, { linDefl = 0.01, angDefl = 0.1, coar
   const big = Math.max(...diag), small = diag.map((d) => d <= smallDiag && d <= big * 0.2), useCoarse = small.filter(Boolean).length >= smallMin, fine = { linDefl, angDefl };
   return diag.map((_, i) => (useCoarse && small[i] ? (profile.big ? BIG_SMALL : coarse) : profile.big ? BIG_MESH : fine));
 }
-export function readStepParts(oc, text, { linDefl = 0.01, angDefl = 0.1, coarse = { linDefl: 0.03, angDefl: 0.35 }, smallDiag = 20, smallMin = 8, profile = stepProfile(text.length), onStage = null, onPreview = null, onPart = null, onTransfer = null, onCoarse = null } = {}) {
+export function readStepParts(oc, text, { linDefl = 0.01, angDefl = 0.1, coarse = { linDefl: 0.03, angDefl: 0.35 }, smallDiag = 20, smallMin = 8, profile = stepProfile(text.length), onStage = null, onPreview = null, onPart = null, onTransfer = null, onCoarse = null, onOrder = null } = {}) {
   let batch = [], tB = Date.now(), sent = false;
   const pre = [];   // 변환 중 만든 거친 메시(변환 순서) — 뒤에서 다시 만들지 않음
   const PRE = profile.big ? BIG_SMALL : PREVIEW;   // 큰 파일 = 작은 부품의 최종 간격으로 만들어 그대로 최종에 씀(다시 안 만듦)
@@ -116,6 +128,7 @@ export function readStepParts(oc, text, { linDefl = 0.01, angDefl = 0.1, coarse 
     if (batch.length && (i === n || Date.now() - tB > 500)) { onPreview(mergeMeshes(batch), i, n, 'transfer'); batch = []; tB = Date.now(); sent = true; }
   };
   const { rd, solids } = readSolids(oc, text, onStage, onRoot);
+  onOrder?.(solids.map(({ sv, k }) => ({ sv, k })));
   const diag = solids.map(({ s }) => diagOf(oc, s)), plan = qualityPlan(diag, profile, { linDefl, angDefl, coarse, smallDiag, smallMin }), qOf = (i) => plan[i];
   const kept = new Array(solids.length);   // 큰 파일의 작은 부품 = 미리보기 메시가 곧 최종(다시 만들지 않음)
   if (profile.preview) {   // 부품별 거친 메시(변환 중에 이미 만든 면은 그대로 씀) — 먼저 화면을 열 때 씀. 변환 중 미리보기를 못 보냈으면 여기서
@@ -134,7 +147,7 @@ export function readStepParts(oc, text, { linDefl = 0.01, angDefl = 0.1, coarse 
   onStage?.('mesh');
   const parts = solids.map(({ s, v }, i) => {
     let m = kept[i];
-    if (!m) { const q = qOf(i); if (profile.preview) oc.BRepTools.Clean(s, true); m = meshSolid(oc, s, q.linDefl, q.angDefl); }
+    if (!m) { const q = qOf(i); if (profile.preview) oc.BRepTools.Clean(s, true); m = meshSolid(oc, s, q.linDefl, q.angDefl, q.linDefl === 0.01 && q.angDefl === 0.1 && text.length >= 2e6); }
     onPart?.(i + 1, solids.length);
     return { ...m, volume: v };
   });

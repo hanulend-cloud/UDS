@@ -1,6 +1,6 @@
 // 2D 광량분포 돌리기·뒤집기(2026-11-19): node test/map-orient.mjs
 import { readFileSync } from 'node:fs';
-import { mapShape, shapeLayout, orientStep, orientMatrix, orientShape, orientRev, ORIENT0 } from '../src/ui/m3/map-shape.js';
+import { mapShape, shapeLayout, orientStep, orientMatrix, flatOrientation, orientShape, orientRev, ORIENT0 } from '../src/ui/m3/map-shape.js';
 import { mapLayout, mapTxt, lineTxt, profileTxt } from '../src/ui/m3/results-panel.js';
 import { ok, done } from './mech3d-util.mjs';
 
@@ -55,7 +55,7 @@ const sh = mapShape(ring, G), box = { x: 0, y: 0, w: 400, h: 300 };
   ok(rv({ rot: 0, fh: true, fv: false }) === '10', '막대 좌우 = 길이 반대');
   ok(rv({ rot: 0, fh: false, fv: true }) === '01', '막대 상하 = 폭 반대');
   ok(rv({ rot: 2, fh: false, fv: false }) === '11', '막대 180° = 둘 다 반대');
-  ok(rv({ rot: 1, fh: false, fv: false }) === '00', '막대 90° = 펼친 그림·1D 는 그대로');
+  ok(rv({ rot: 1, fh: false, fv: false }) === '00', '막대 90° = 1D 축 순서 유지');
   ok(rv(ORIENT0) === '00' && rv({ rot: 0, fh: false, fv: false }) === '00', '처음 = 지금과 같음(회귀 없음)');
   ok(orientRev(null, { rot: 0, fh: true, fv: false }).s, '모양 정보 없음 = 좌우 기준으로');
 }
@@ -69,6 +69,64 @@ const sh = mapShape(ring, G), box = { x: 0, y: 0, w: 400, h: 300 };
   ok(mapLayout(GV, 600, 200, 1, false, null).xy(10, 1).join() === A.xy(10, 1).join(), '뒤집기 없음 = 기존과 같음');
   const Z = mapLayout(GV, 600, 200, 1, false, { s0: 5, s1: 15, w0: -1, w1: 1 }, { s: true, w: false }), [zx] = Z.xy(5, 0);
   ok(near(zx, Z.ox + Z.PW, 1e-9) && near(Z.at(...Z.xy(12, 0.5))[0], 12, 1e-9), '확대 + 뒤집기 = 확대 범위 시작이 오른쪽');
+}
+
+// 펼친 지도: 원본의 좌상단이 회전할 때마다 우상단 → 우하단 → 좌하단으로 이동한다.
+{
+  const grid = { w0: -3, nw: 8, cell: 1, L: 120, ns: 120 };
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (const view of [null, { s0: 25, s1: 48, w0: -1, w1: 4 }]) {
+    const { s0, s1, w0, w1 } = view ?? { s0: 0, s1: 120, w0: -3, w1: 5 };
+    const s = s0 + (s1 - s0) * 0.25, w = w1 - (w1 - w0) * 0.375;
+    for (const flip of [null, 'h', 'v']) {
+      let o = flip ? orientStep(ORIENT0, flip) : ORIENT0;
+      for (let k = 0; k < 4; k++, o = orientStep(o, 'rot')) {
+        const B = mapLayout(grid, 960, 420, 1.5, false, view, flatOrientation(o));
+        const [u, v] = corners[(k + (flip === 'h' ? 1 : flip === 'v' ? 3 : 0)) % 4];
+        const [tx, ty] = B.xy(s0, w1), [px, py] = B.xy(s, w);
+        const [i, j] = B.at(px, py), [ds, dw] = B.delta(10, -7);
+        const [qx, qy] = B.xy(s + ds, w + dw);
+        const [a, b, c, d, x, y] = B.transform;
+        ok(B.swap === !!(k % 2) && near(tx, B.ox + B.PW * u) && near(ty, B.oy + B.rowH * v)
+          && near(px, a * 0.25 + c * 0.375 + x) && near(py, b * 0.25 + d * 0.375 + y)
+          && near(i, s) && near(j, w) && near(qx, px + 10) && near(qy, py - 7)
+          && B.at(B.ox - 1, B.oy) === null,
+        `펼침 ${view ? '확대' : '전체'} ${flip ?? '기본'} ${90 * k}°: 이미지·클릭·이동 일치`);
+      }
+    }
+  }
+  const B = mapLayout(grid, 960, 420, 1.5, true, null, flatOrientation(orientStep(ORIENT0, 'rot')));
+  ok(near(B.rowH / B.PW, 120 / 8) && near(B.exag, 1), '가로세로 교환 뒤에도 실제 비율 유지');
+}
+
+// 세로 도면, 역방향 도면, 경사진 도면에서 실제 비율을 전환해도 같은 칸이 같은 방향에 있어야 한다.
+{
+  const grid = { ns: 40, nw: 4, ds: 1, w0: -2, cell: 1, L: 40, closed: false };
+  for (const [name, fromSW] of [
+    ['세로', (s, w) => [w, s]],
+    ['반대', (s, w) => [90 - s, -w]],
+    ['경사', (s, w) => [0.6 * s - 0.8 * w, 0.8 * s + 0.6 * w]],
+  ]) {
+    const src = mapShape({ closed: false, fromSW }, grid);
+    src.face = { xy: Float32Array.from([[0, 2], [0, -2], [40, -2], [40, 2]].flatMap(p => fromSW(...p))) };
+    const initial = src.xy.slice(), outline = src.face.xy.slice();
+    for (const flip of [null, 'h', 'v']) {
+      let o = flip ? orientStep(ORIENT0, flip) : ORIENT0;
+      for (let i = 0; i < 4; i++, o = orientStep(o, 'rot')) {
+        const shape = orientShape(src, o, true);
+        const real = shapeLayout(grid, shape, box, [0, 3], 'real');
+        const flat = mapLayout(grid, 600, 450, 1, false, null, flatOrientation(o));
+        const [x, y] = real.toPx(7.5, 1.5), [a, b] = flat.xy(7.5, 1.5);
+        const [ox, oy, w, h] = real.info.rect, [px, py] = real.faceToPx(shape.face.xy[0], shape.face.xy[1]);
+        const [qx, qy] = real.P(0, 4);
+        ok(near((x - ox) / w, (a - flat.ox) / flat.PW, 1e-5) && near((y - oy) / h, (b - flat.oy) / flat.rowH, 1e-5)
+          && near(px, qx, 1e-5) && near(py, qy, 1e-5) && near(w / h, i % 2 ? 0.1 : 10, 1e-4)
+          && real.at(x, y)?.join() === '7,3', `${name} ${i * 90}° ${flip ?? ''} 실제 비율 방향·면 윤곽·선택 일치`);
+      }
+    }
+    ok(src.xy.every((x, k) => x === initial[k]) && src.face.xy.every((x, k) => x === outline[k]), '원본 좌표 유지');
+  }
+  ok(orientShape(sh, ORIENT0, true) === sh, '닫힌 링의 원래 방향 유지');
 }
 
 // CSV = 화면 순서(좌표 값은 원래 값)

@@ -2,7 +2,7 @@
 // 같은 파일 = 이름·크기·수정 시각이 같음. 메시 규칙이 바뀌면 RULES 를 올려 옛 저장을 쓰지 않게. 최근 KEEP 개만 보관(용량)
 const RULES = 'mesh-2026-11-13',   // 2026-11-13 = 면이 아주 많은 부품의 각도 간격 완화(fast-step-import FAST_HEAVY) — 옛 저장은 다시 읽음
   KEEP = 2, DB = 'uds-step-cache', STORE = 'c', INDEX = '__index';
-export const stepCacheKey = (file) => `${RULES}|${file.name}|${file.size}|${file.lastModified ?? 0}`;
+export const stepCacheKey = (file) => `${file.size >= 2e6 && file.size < 30e6 ? 'mesh-fillet-v1' : RULES}|${file.name}|${file.size}|${file.lastModified ?? 0}`;
 export const cacheWorthy = (file) => (file?.size ?? 0) >= 2e6;   // 2026-11-13: 10 MB → 2 MB(.uds 를 다시 열 때도 바로)
 
 // 큰 배열 조각 저장(2026-11-13) — IndexedDB 한 값은 ≈133 MB 까지(Chromium). 432만 삼각형 도면의 변환 결과가 이를 넘어 말없이 저장 안 되던 것.

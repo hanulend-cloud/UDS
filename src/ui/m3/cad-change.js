@@ -1,5 +1,7 @@
 // CAD 변경표(순수, 2026-12-14 기구설계자 검토 3-1) — 원래 도면 대비 바뀐 것을 원본 CAD 에 옮기기 쉽게 한 줄씩.
 // LED = 개수·피치(led-change.js ledChange) · 부품 = 위치(xform.offset)·크기(xform.scale × 원래 크기 size0)·형상(shapeMod)·소재(처음 지정한 값 matFirst 대비)
+import { assumedMaterialText } from '../../engine/mech3d/material-pick.js';
+import { DEFAULT_FINISH_CATALOG } from '../../engine/mech3d/housing-led.js';
 import { pitchText } from './led-change.js';
 
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
@@ -71,7 +73,7 @@ export function cadChangeRows({ parts = [], size0 = [], led = null, ranks = new 
       rows.push({ part: name, item: '형상', orig: '원본', cur: '입광면 변경',
         delta: [...dims, '상세 단면은 STEP 참조'].join(' · ') });
     }
-    if (p?.matAuto) rows.push({ part: name, item: '가정한 소재', orig: '–', cur: matText(p.material), delta: '실제 사양 확인 필요' });
+    if (p?.matAuto) rows.push({ part: name, item: '가정한 소재', orig: '–', cur: assumedMaterialText(p, DEFAULT_FINISH_CATALOG), delta: '실제 사양 확인 필요' });
     const m0 = p?.matFirst, m1 = p?.material;
     if (m0 && m1) {
       if (m0.kind !== m1.kind || (['clear', 'milky'].includes(m0.kind) && m0.resin !== m1.resin)) rows.push({ part: name, item: '소재', orig: matText(m0), cur: matText(m1), delta: '' });

@@ -67,7 +67,7 @@ const M = (o = {}) => ({ parts: [{ name: '하우징', material: { kind: 'opaque'
 { // 비교 화면의 모습(2026-12-20 사용자: 반투명·투명 보기) — 강조(예전과 같음) · 실물 · 투시 · 선
   const { compareOpacity: op } = await import('../src/ui/m3/part-look.js'), house = { kind: 'opaque', op0: 1 }, milk = { kind: 'milky', op0: 0.6 };
   ok(op({ look: 'mark', ...house }) === 0.1 && op({ look: 'mark', ...milk, on: true }) === 1 && op({ look: 'mark', ...milk, on: true, value: true }) === 0.6 && op({ look: 'mark', kind: 'led' }) === 1, '강조 = 바뀐 부품만 또렷하게');
-  ok(op({ look: 'solid', ...house }) === 1 && op({ look: 'solid', ...milk }) === 0.6, '실물 = 주 3D 일반 보기와 같음');
+  ok(op({ look: 'solid', ...house }) === 1 && op({ look: 'solid', ...milk }) === 1, '실물 = 주 3D 일반 보기와 같음');
   ok(op({ look: 'xray', ...house }) === 0.16 && op({ look: 'xray', ...milk, on: true }) === 0.45 && op({ look: 'xray', kind: 'led' }) === 0.55, '투시 = 모두 반투명, 바뀐 부품은 조금 진하게');
   ok(op({ look: 'lines', ...house }) === 0 && op({ look: 'lines', ...milk, on: true }) === 0, '선 = 면 없음');
 }

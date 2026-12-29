@@ -39,8 +39,8 @@ export function badgeStyle(p) {
 // 화면 불투명도(2026-11-10) — 일반 보기 = 소재와 상관없이 불투명, 투시 = 전체 반투명. op0 = partLook 불투명도(투시·흐림의 상한)
 // ghost = LED 고르는 동안 가리는 기구물, dim = 추적 제외 부품, picked = 선택 부품(투시에서도 잘 보이게)
 export function partOpacity({ kind, op0 = 1, xray = false, ghost = false, dim = false, picked = false }) {
-  // 확산 소재는 일반 보기에서도 partLook 의 투명도를 쓴다(2026-11-11) — 나머지 소재는 여전히 불투명
-  let op = ghost ? Math.min(0.15, op0) : kind === 'milky' ? op0 : 1;
+  // 일반 보기는 확산판도 앞면에서 깊이를 기록해 뒤쪽 형상이 비치지 않도록 한다.
+  let op = ghost ? Math.min(0.15, op0) : 1;
   if (xray) op = kind === 'led' ? 0.55 : Math.min(op, op0, 0.16);
   if (dim) op = Math.min(op, 0.12);
   if (picked && !ghost) op = Math.max(op, xray ? 0.45 : 0.7);

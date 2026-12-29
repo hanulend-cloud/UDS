@@ -71,6 +71,25 @@ try {
   check('가상 관측면 선택',hits[0]?.obs && hits[0].part===null);
   v.setObsShow(false);await frame();click(350);
   check('관측면 숨김 후 뒤쪽 부품 선택',hits[0]?.face===7);
+  v.setObsShow(true);v.setSelection({part:2,face:null});
+  const box=v.setSolo(v.selectedParts());
+  check('선택만 외형 치수',box?.join() === '-25,-30,-5,25,30,-5');
+  await frame();click(350);
+  check('선택만 보기에서 앞쪽 부품과 가상 관측면 제외',hits[0]?.face===15);
+  v.setXray(true);await frame();click(350);
+  check('투시 상태에서 선택',v.xray() && !v.lines() && hits[0]?.face===15);
+  v.setLines(true);await frame();click(350);
+  check('선 보기만 활성화하고 면 클릭 유지',!v.xray() && v.lines() && hits[0]?.face===15);
+  v.setDisplay('solid');
+  check('일반으로 전환',!v.xray() && !v.lines());
+  v.setView('side');v.setSolo(null);await frame();click(350);
+  check('원래 시점과 관측면 복구',v.viewName()==='top' && hits[0]?.obs);
+  v.setObsShow(false);v.setHidden(i=>i===0);
+  v.setSelection({part:0,face:null},[1,2]);
+  check('여러 부품 선택 시 숨긴 부품은 제외',v.selectedParts().join()==='1,2');
+  v.setSolo(v.selectedParts());v.setSolo(null);await frame();click(345);
+  check('선택만 종료 후 숨김 유지',hits[0]?.part===2);
+  check('광학 계산용 배열 유지',parts[0].positions.length===3*271**2 && parts[0].triangles.length===6*270**2);
   lines.push('all PASS');
 } catch(e) { lines.push('ERROR '+e.stack); }
 window.__result=document.querySelector('#out').textContent=lines.join('\n');
